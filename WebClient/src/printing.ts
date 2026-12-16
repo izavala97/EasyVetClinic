@@ -1,23 +1,51 @@
+import { noteSummary } from './notes.ts'
+import { stylePrintWindow } from './themes.ts'
 import type { AccountReceipt } from './commerce'
 import i18n from './i18n.ts'
 import { formatDate, formatDateTime, formatMoney } from './format.ts'
-import type { ClinicProfile, Consultation } from './api'
+import type { ClinicProfile, Consultation, VaccinationRecord } from './api'
 import { clinicDateTime } from './schedule.ts'
 
-export function canPrintPrescription(visit: Consultation) {
-  return visit.status === 'Completed' && visit.prescriptionItems.length > 0
+export function hasPrescriptionContent(visit: Pick<Consultation, 'instructions' | 'prescriptionItems'>) {
+  return visit.prescriptionItems.length > 0 || noteSummary(visit.instructions).trim().length > 0
 }
 
-export function prescriptionHeader(clinic: ClinicProfile, visit: Consultation) {
-  const issued = visit.prescriptionLastUpdatedAt ?? visit.startedAt
+export function canPrintPrescription(visit: Consultation) {
+  return visit.status === 'Completed' && hasPrescriptionContent(visit)
+}
+
+export function documentHeader(clinic: ClinicProfile, issued: Date | string) {
   return {
     clinicName: clinic.name,
     address: clinic.address,
     logo: /^https:\/\//i.test(clinic.logoUrl) ? clinic.logoUrl : '',
     date: formatDate(clinicDateTime(issued, clinic.timeZoneId).date),
+  }
+}
+
+export function prescriptionHeader(clinic: ClinicProfile, visit: Consultation) {
+  return {
+    ...documentHeader(clinic, visit.prescriptionLastUpdatedAt ?? visit.startedAt),
     clinician: [visit.clinicianTitles, visit.clinicianName].filter(Boolean).join(' '),
     license: visit.clinicianLicenseNumber,
   }
+
+}
+
+export function certificateVaccines(records: VaccinationRecord[]) {
+  return records.map(record => ({
+    id: record.id, product: record.vaccineName, lot: record.lotNumber, date: formatDate(record.administeredOn),
+  }))
+}
+
+export function certificateAge(birth: string | null, today: string) {
+  if (!birth || birth > today) return ''
+  const [year, month, day] = today.split('-').map(Number)
+  const [y, m, d] = birth.split('-').map(Number)
+  const months = (year - y) * 12 + month - m - Number(day < d)
+  const unit = (value: number, unit: 'year' | 'month') =>
+    new Intl.NumberFormat(i18n.language, { style: 'unit', unit, unitDisplay: 'long' }).format(value)
+  return months < 12 ? unit(months, 'month') : [unit(Math.floor(months / 12), 'year'), months % 12 ? unit(months % 12, 'month') : ''].join(' ').trim()
 }
 
 export type PrintableDocument = { title: string; fields: Record<string, string>; preparedBy: string }
@@ -26,6 +54,7 @@ export async function printDocument(load: () => Promise<PrintableDocument>) {
   const preview = window.open('', '_blank')
   if (!preview) throw new Error(i18n.t('Allow pop-ups to print the document.'))
   preview.opener = null
+  stylePrintWindow(preview.document)
   preview.document.documentElement.lang = i18n.language
   preview.document.title = i18n.t('Preparing document')
   preview.document.body.textContent = i18n.t('Preparing document...')
@@ -63,6 +92,7 @@ export function printReceipt(receipt: AccountReceipt) {
   const style = doc.createElement('style')
   style.textContent = 'body{font:16px Arial,sans-serif;max-width:680px;margin:40px auto;color:#222}h1{font-size:24px}table{width:100%;border-collapse:collapse;margin:24px 0}th,td{text-align:left;padding:10px;border-bottom:1px solid #ccc}td:last-child,th:last-child{text-align:right}@media print{button{display:none}}'
   doc.head.append(style)
+  stylePrintWindow(doc)
   const append = (parent: HTMLElement, tag: string, text = '') => {
     const element = doc.createElement(tag)
     element.textContent = text

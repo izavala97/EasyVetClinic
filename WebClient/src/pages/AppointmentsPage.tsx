@@ -99,7 +99,7 @@ export function AppointmentsPage() {
         {!appointments.length && <p>{t("No appointments this month.")}</p>}
       </section>
       {selected ? <section className="panel"><h2>{selected.patientName}</h2>
-        {selected.consultationId ? <Link to={`/consultations/${selected.consultationId}`}>{t("Open linked consultation")}</Link> :
+        {selected.consultationId ? <Link className="secondary-action" to={`/consultations/${selected.consultationId}`}>{canStart && selected.status === 'InProgress' ? t("Resume consultation") : t("Open linked consultation")}</Link> :
           <form onSubmit={event => void save(event)}><fieldset disabled={pending}>
             <label>{t("Date")}<input type="date" value={date} required onChange={event => setDate(event.target.value)} /></label>
             <label>{t("Clinic-local time")}<input type="time" value={time} required onChange={event => setTime(event.target.value)} /></label>
@@ -112,8 +112,8 @@ export function AppointmentsPage() {
               {['Scheduled', 'CheckedIn', 'Cancelled', 'NoShow'].map(value => <option value={value} key={value}>{t(value)}</option>)}</select></label>
             <button className="primary-action" type="submit">{t("Save appointment")}</button>
           </fieldset></form>}
-        {canStart && ['Scheduled', 'CheckedIn', 'InProgress'].includes(selected.status) &&
-          <button className="secondary-action" type="button" disabled={pending} onClick={() => void start()}>{selected.consultationId ? t("Resume consultation") : t("Start consultation")}</button>}
+        {canStart && !selected.consultationId && ['Scheduled', 'CheckedIn', 'InProgress'].includes(selected.status) &&
+          <button className="secondary-action" type="button" disabled={pending} onClick={() => void start()}>{t("Start consultation")}</button>}
       </section> : <p>{t("Select an appointment.")}</p>}
     </section>
   </>

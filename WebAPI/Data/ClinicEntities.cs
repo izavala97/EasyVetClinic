@@ -10,6 +10,7 @@ public sealed class Clinic
     public string SuspensionReason { get; set; } = string.Empty;
     public string TimeZoneId { get; set; } = "UTC";
     public string Language { get; set; } = "en";
+    public string Theme { get; set; } = "forest";
     public int SchedulingVersion { get; set; }
     public List<Guardian> Guardians { get; } = [];
     public List<ClinicUser> Users { get; } = [];

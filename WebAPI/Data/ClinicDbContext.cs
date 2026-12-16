@@ -37,6 +37,7 @@ public class ClinicDbContext(DbContextOptions options) : DbContext(options)
             entity.Property(clinic => clinic.SuspensionReason).HasMaxLength(500);
             entity.Property(clinic => clinic.TimeZoneId).HasMaxLength(100);
             entity.Property(clinic => clinic.Language).HasMaxLength(10).HasDefaultValue("en").IsRequired();
+            entity.Property(clinic => clinic.Theme).HasMaxLength(20).HasDefaultValue("forest").IsRequired();
         });
 
         modelBuilder.Entity<ClinicInvitation>(entity =>

@@ -22,6 +22,7 @@ function Start-ClinicalApi([string]$identity, [string]$email) {
     $start.Environment['ConnectionStrings__ClinicDatabase'] = "Data Source=$database"
     $start.Environment['Database__Provider'] = 'Sqlite'
     $start.Environment['PatientStorage__Directory'] = Join-Path $directory 'attachments'
+    $start.Environment['PatientStorage__ContainerUri'] = ''
     $start.Environment['PlatformAdministration__OwnerObjectId'] = 'owner'
     $start.Environment['DevelopmentIdentity__ObjectId'] = $identity
     $start.Environment['DevelopmentIdentity__DisplayName'] = $identity
@@ -77,11 +78,21 @@ try {
     $profile.timeZoneId = 'America/Mexico_City'
     $savedProfile = Request $owner 'clinic' 'PUT' $profile 200 $clinic.id
     Check ($savedProfile.language -eq 'en') 'Existing clinics must default to English.'
+    Check ($savedProfile.theme -eq 'forest') 'New clinics must receive the default theme.'
+    foreach ($theme in @('rose', 'forest', 'ocean', 'lavender', 'terracotta')) {
+        $profile.theme = $theme
+        $themed = Request $admin 'clinic' 'PUT' $profile
+        Check ($themed.theme -eq $theme) 'Clinic administrators can select each theme.'
+    }
+    $profile.theme = 'unsupported'
+    $null = Request $admin 'clinic' 'PUT' $profile 400
+    $profile.Remove('theme')
     $profile.language = 'es'
     $savedLanguage = Request $owner 'clinic' 'PUT' $profile 200 $clinic.id
     Check ($savedLanguage.language -eq 'es') 'Clinic language must be saved.'
     $staffProfile = Request $staff 'clinic'
     Check ($staffProfile.language -eq 'es') 'All clinic members must receive the same language.'
+    Check ($staffProfile.theme -eq 'terracotta') 'Invalid or omitted themes must preserve the clinic-wide selection.'
     $null = Request $staff 'clinic' 'PUT' $profile 403
     $profile.language = 'fr'
     $null = Request $owner 'clinic' 'PUT' $profile 400 $clinic.id
@@ -132,9 +143,19 @@ try {
     Check ($updated.photoUrl -eq "/api/$path/$($file.id)") 'The portrait should reference the private image.'
     Check ([Convert]::ToBase64String($download.Content) -eq [Convert]::ToBase64String($bytes)) 'File bytes must round trip.'
     $other = Request $owner 'onboarding/clinic' 'POST' @{ name = 'Other clinic'; address = ''; logoUrl = '' } 201
+    Check ((Request $owner 'clinic' 'GET' $null 200 $other.id).theme -eq 'forest') 'Themes must not leak across clinics.'
     $null = Request $owner "$path/$($file.id)" 'GET' $null 404 $other.id
     Remove-Item -LiteralPath $stored.FullName
     $null = Request $staff "$path/$($file.id)" 'GET' $null 503
+    [IO.File]::WriteAllBytes($stored.FullName, $bytes)
+    Check ($file.fileName -match '^Photo \d{4}-\d{2}-\d{2} .* UTC\.png$') 'Unnamed photos must include the upload date.'
+    $null = Request $staff "$path/$($file.id)/name" 'PUT' @{ name = 'Paw' } 403
+    $renamed = Request $vet "$path/$($file.id)/name" 'PUT' @{ name = 'Paw' }
+    Check ($renamed.fileName -eq 'Paw.png') 'Renaming must preserve the image extension.'
+    $null = Request $staff "$path/$($file.id)" 'DELETE' $null 403
+    $null = Request $vet "$path/$($file.id)" 'DELETE' $null 204
+    $null = Request $staff "$path/$($file.id)" 'GET' $null 404
+    Check (!(Test-Path $stored.FullName) -and !(Request $staff "patients/$($patient.id)").photoUrl) 'Delete must clear storage and portrait.'
     [IO.File]::WriteAllText($photo, 'Not a PNG')
     $invalid = Invoke-WebRequest "$vet/api/$path" -Method Post -Form $form -SkipHttpErrorCheck
     Check ($invalid.StatusCode -eq 400) 'Reject mismatched image signatures.'

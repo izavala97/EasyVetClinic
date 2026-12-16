@@ -16,8 +16,9 @@ export function RegistrationPage({ mode }: { mode: 'guardian' | 'patient' }) {
   const returnTo = requestedReturn?.startsWith('/') && !requestedReturn.startsWith('//') ? requestedReturn : null
   const [guardians, setGuardians] = useState<Guardian[]>([])
   const [query, setQuery] = useState('')
-  const [guardianIds, setGuardianIds] = useState<string[]>([])
-  const [primaryId, setPrimaryId] = useState('')
+  const registeredGuardian = mode === 'patient' ? params.get('guardianId') : null
+  const [guardianIds, setGuardianIds] = useState<string[]>(registeredGuardian ? [registeredGuardian] : [])
+  const [primaryId, setPrimaryId] = useState(registeredGuardian ?? '')
   const [newContact, setNewContact] = useState(mode === 'guardian')
   const [contact, setContact] = useState({ name: '', phone: '', alternatePhone: '', address: '', identityType: '', identityNumber: '', identityDocumentUrl: '' })
   const [patient, setPatient] = useState({ name: '', species: 'Canine', breed: '', sex: 'Unknown', weight: '', color: '', allergies: '' })
@@ -55,17 +56,18 @@ export function RegistrationPage({ mode }: { mode: 'guardian' | 'patient' }) {
         if (patientId) {
           await ensureSuccess(await apiFetch(`/api/patients/${patientId}/guardians/${guardian.id}`, { method: 'POST' }))
         }
-        navigate(returnTo ?? '/patients/new')
+        navigate(returnTo ?? `/patients/new?guardianId=${encodeURIComponent(guardian.id)}`)
       } else {
         const created = await response.json() as Patient
-        navigate(returnTo ?? `/patients/${created.id}`)
+        if (returnTo === '/schedule') navigate(`/schedule?patientId=${encodeURIComponent(created.id)}`, { state: location.state, replace: true })
+        else navigate(returnTo ?? `/patients/${created.id}`)
       }
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Registration could not be completed.') }
     finally { setPending(false) }
   }
 
   return <>
-    <Link className="back-link" to={returnTo ?? '/patients'}>{t("Back to patients")}</Link>
+    <Link className="back-link" to={returnTo ?? '/patients'} state={location.state}>{returnTo === '/schedule' ? t("Back to schedule") : t("Back to patients")}</Link>
     <header className="page-header"><div><p className="eyebrow">{t("Quick intake")}</p><h1>{mode === 'guardian' ? t("Register guardian") : t("Register patient and guardian")}</h1></div></header>
     {error && <div className="notice error" role="alert">{t(error)}</div>}
     <form className="panel registration-form" onSubmit={event => void submit(event)}>

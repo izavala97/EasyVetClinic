@@ -38,6 +38,8 @@ public sealed class ClinicController(ClinicDbContext dbContext, CurrentClinic cu
         catch (InvalidTimeZoneException) { return ValidationProblem("The selected time zone is invalid."); }
         if (request.Language is not null && request.Language is not ("en" or "es"))
             return ValidationProblem("Select a supported language: en or es.");
+        if (request.Theme is not null && request.Theme is not ("forest" or "rose" or "ocean" or "lavender" or "terracotta"))
+            return ValidationProblem("Select a supported clinic theme.");
 
         var clinic = await dbContext.Clinics.SingleOrDefaultAsync(candidate => candidate.Id == ClinicId);
         if (clinic is null)
@@ -50,6 +52,7 @@ public sealed class ClinicController(ClinicDbContext dbContext, CurrentClinic cu
         clinic.LogoUrl = request.LogoUrl.Trim();
         clinic.TimeZoneId = request.TimeZoneId;
         if (request.Language is not null) clinic.Language = request.Language;
+        if (request.Theme is not null) clinic.Theme = request.Theme;
         await dbContext.SaveChangesAsync();
         return Ok(MapClinicProfile(clinic));
     }
@@ -134,5 +137,6 @@ public sealed class ClinicController(ClinicDbContext dbContext, CurrentClinic cu
         clinic.Address,
         clinic.LogoUrl,
         clinic.TimeZoneId,
-        clinic.Language);
+        clinic.Language,
+        clinic.Theme);
 }

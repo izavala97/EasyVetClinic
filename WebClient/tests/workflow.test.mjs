@@ -1,7 +1,50 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { clinicDateTime, appointmentReasons } from '../src/schedule.ts'
+import { clinicDateTime, appointmentReasons, schedulePatients } from '../src/schedule.ts'
+import { canManageCommerce, canRecordCare, invitationRole, updatedClinicAccess } from '../src/roles.ts'
+import { consultationAccount } from '../src/commerceOperations.ts'
 import { canLeaveWorkspace, registerWorkspaceGuard } from '../src/navigationGuard.ts'
+
+for (const [role, care, commerce] of [
+  ['SuperAdmin', true, true], ['ClinicAdmin', false, true], ['Veterinarian', true, false],
+  ['Staff', false, false], [null, false, false],
+]) {
+  test(`${role ?? 'Unassigned'}: clinical writing and commercial administration are independent`, () => {
+    assert.equal(canRecordCare(role), care)
+    assert.equal(canManageCommerce({ role }), commerce)
+  })
+}
+
+test('invite an administrator first, but do not default new staff to elevated access', () => {
+  const members = [{ role: 'ClinicAdmin', isActive: false }, { role: 'Veterinarian', isActive: true }]
+  assert.equal(invitationRole(members), 'ClinicAdmin')
+  assert.equal(invitationRole([...members, { role: 'ClinicAdmin', isActive: true }]), 'Staff')
+})
+
+test('suspension updates only the selected clinic and restoration removes the reason', () => {
+  const clinics = [{ id: 'one', isSuspended: false, suspensionReason: '' }, { id: 'two' }]
+  const suspended = updatedClinicAccess(clinics, 'one', true, ' Review ')
+  assert.deepEqual(suspended[0], { id: 'one', isSuspended: true, suspensionReason: 'Review' })
+  assert.equal(suspended[1], clinics[1])
+  assert.deepEqual(updatedClinicAccess(suspended, 'one', false, 'Review'), clinics)
+})
+
+test('new patient stays available outside the first search page without duplicates or inactive patients', () => {
+  const patient = { id: 'new', isActive: true }
+  const other = { id: 'other', isActive: true }
+  const inactive = { id: 'old', isActive: false }
+  assert.deepEqual(schedulePatients([other, inactive], patient), [patient, other])
+  assert.deepEqual(schedulePatients([other, patient], patient), [other, patient])
+  assert.deepEqual(schedulePatients([other], inactive), [other])
+})
+
+test('viewing care never creates a bill and explicit creation reuses a concurrent linked bill', async () => {
+  const other = { consultationId: 'other' }
+  const linked = { consultationId: 'visit' }
+  assert.equal(await consultationAccount([other], 'visit'), null)
+  assert.equal(await consultationAccount([other], 'visit', async () => linked), linked)
+  assert.equal(await consultationAccount([other, linked], 'visit', () => assert.fail('duplicate bill')), linked)
+})
 
 test('clinic dates are independent of browser time zone', () => {
   assert.deepEqual(clinicDateTime('2026-10-08T15:00:00Z', 'America/Mexico_City'), { date: '2026-10-08', time: '09:00' })

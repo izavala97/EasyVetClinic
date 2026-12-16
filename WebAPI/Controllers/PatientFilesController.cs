@@ -5,6 +5,9 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace EasyVetClinic.Api.Controllers;
 
+/// <summary>Photo name without its extension. Leave blank for the upload date.</summary>
+public sealed record RenamePhotoRequest(string? Name);
+
 [ApiController, Authorize, RequireClinicAccess]
 [Route("api/patients/{patientId}/files")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
@@ -33,10 +36,27 @@ public sealed class PatientFilesController(IPatientFiles files) : ControllerBase
     public async Task<IActionResult> SetPortrait(string patientId, Guid id, CancellationToken ct) =>
         await files.SetPortrait(patientId, id, ct) ? NoContent() : NotFound();
 
+    private static bool InvalidName(string? name) =>
+        name is not null && (name.Length > 195 || name.Any(char.IsControl) || name.IndexOfAny(['/', '\\', ':', '*', '?', '"', '<', '>', '|']) >= 0);
+
+    [HttpPut("{id:guid}/name"), EndpointSummary("Rename a patient photo")]
+    [RequireClinicRole(ClinicRoles.Veterinarian)]
+    public async Task<IActionResult> Rename(string patientId, Guid id, RenamePhotoRequest request, CancellationToken ct)
+    {
+        if (InvalidName(request.Name)) return ValidationProblem("Choose a valid photo name up to 195 characters.");
+        var name = await files.RenamePhoto(patientId, id, request.Name, ct);
+        return name is null ? NotFound() : Ok(new { fileName = name });
+    }
+
+    [HttpDelete("{id:guid}"), EndpointSummary("Delete a patient photo and clear its portrait")]
+    [RequireClinicRole(ClinicRoles.Veterinarian)]
+    public async Task<IActionResult> Delete(string patientId, Guid id, CancellationToken ct) =>
+        await files.DeletePhoto(patientId, id, ct) ? NoContent() : NotFound();
+
     [HttpPost, EndpointSummary("Attach a JPEG, PNG or PDF to a patient")]
     [RequireClinicRole(ClinicRoles.Veterinarian)]
     [RequestSizeLimit(MaxBytes + 65536)]
-    public async Task<ActionResult<PatientFileResponse>> Upload(string patientId, IFormFile file, CancellationToken ct)
+    public async Task<ActionResult<PatientFileResponse>> Upload(string patientId, IFormFile file, [FromForm] string? photoName, CancellationToken ct)
     {
         if (!await files.HasPatient(patientId, ct)) return NotFound();
         var name = Path.GetFileName(file.FileName.Replace('\\', '/')).Trim();
@@ -56,10 +76,16 @@ public sealed class PatientFilesController(IPatientFiles files) : ControllerBase
             _ => null
         };
         if (type is null) return ValidationProblem("Choose a JPEG, PNG or PDF with a matching file extension.");
+        var uploaded = DateTimeOffset.UtcNow;
+        if (type.StartsWith("image/"))
+        {
+            if (InvalidName(photoName)) return ValidationProblem("Choose a valid photo name up to 195 characters.");
+            name = PatientFiles.PhotoName(photoName, uploaded, name);
+        }
         var saved = await files.Add(new PatientFile
         {
             PatientId = patientId, FileName = name, ContentType = type,
-            UploadedAt = DateTimeOffset.UtcNow, UploadedBy = User.FindFirst("name")?.Value ?? User.FindFirst("oid")!.Value
+            UploadedAt = uploaded, UploadedBy = User.FindFirst("name")?.Value ?? User.FindFirst("oid")!.Value
         }, content, ct);
         return CreatedAtAction(nameof(Download), new { patientId, id = saved.Id }, saved);
     }

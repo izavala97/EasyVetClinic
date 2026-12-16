@@ -4,7 +4,7 @@ import { createBrowserRouter, createRoutesFromElements, Route, RouterProvider } 
 import { AuthenticationProvider } from './AuthenticationProvider'
 import { initializeAuthentication } from './auth'
 import { ClinicLanguage } from './ClinicLanguage'
-import './i18n'
+import i18n from './i18n'
 import './index.css'
 import App from './App.tsx'
 import { DashboardPage } from './pages/DashboardPage.tsx'
@@ -18,6 +18,8 @@ import { ConsultationsPage } from './pages/ConsultationsPage.tsx'
 import { ClinicProfilePage } from './pages/ClinicProfilePage.tsx'
 import { RegistrationPage } from './pages/RegistrationPage.tsx'
 import { PrescriptionPage } from './pages/PrescriptionPage.tsx'
+import { HealthCertificatePage } from './pages/HealthCertificatePage.tsx'
+import { DocumentDraftPage } from './pages/DocumentDraftPage.tsx'
 import { SchedulePage } from './pages/SchedulePage.tsx'
 import { AppointmentsPage } from './pages/AppointmentsPage.tsx'
 import { OnboardingPage } from './pages/OnboardingPage.tsx'
@@ -27,13 +29,16 @@ import { InvitationPage } from './pages/InvitationPage.tsx'
 await initializeAuthentication()
 
 const router = createBrowserRouter(createRoutesFromElements(
-        <Route element={<App />}>
+        <Route element={<App />} hydrateFallbackElement={<p role="status">{i18n.t('Loading...')}</p>}>
           <Route index element={<DashboardPage />} />
           <Route path="patients" element={<PatientsPage />} />
           <Route path="patients/new" element={<RegistrationPage mode="patient" />} />
           <Route path="patients/:patientId" element={<PatientDetailPage />} />
+          <Route path="patients/:patientId/health-certificate" element={<HealthCertificatePage />} />
+          <Route path="patients/:patientId/forms/:formId" element={<DocumentDraftPage />} />
+          <Route path="consultations/:consultationId/report" element={<DocumentDraftPage />} />
           <Route path="guardians" element={<GuardiansPage />} />
-          <Route path="guardians/new" element={<RegistrationPage mode="guardian" />} />
+          <Route path="guardians/new" element={<RegistrationPage key="guardian" mode="guardian" />} />
           <Route path="consultations/:consultationId" element={<ConsultationPage />} />
           <Route path="consultations/:consultationId/prescription" element={<PrescriptionPage />} />
           <Route path="consultations" element={<ConsultationsPage />} />

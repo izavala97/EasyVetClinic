@@ -9,13 +9,8 @@ import { PatientCareTimeline } from '../components/PatientCareTimeline'
 import { PatientFiles } from '../components/PatientFiles'
 import { PetPortrait } from '../components/PetPortrait'
 import { canRecordCare } from '../roles'
-import { printDocument, type PrintableDocument } from '../printing'
-
-const documentOptions = [
-  { id: 'health-certificate', label: 'Health certificate' },
-  { id: 'surgical-consent', label: 'Surgical consent' },
-  { id: 'boarding-contract', label: 'Boarding contract' },
-]
+import { documentTypes, formPath } from '../forms'
+import { noteSummary } from '../notes'
 
 export function PatientDetailPage() {
   const { t } = useTranslation()
@@ -95,13 +90,6 @@ export function PatientDetailPage() {
       navigate(`/consultations/${consultation.id}`)
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'The consultation could not be started.') }
     finally { setStarting(false) }
-  }
-
-  async function prepareDocument(documentType: string) {
-    if (!patient) return
-    try {
-      await printDocument(() => getJson<PrintableDocument>(`/api/patients/${patient.id}/documents/${documentType}`))
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'The document draft could not be prepared.') }
   }
 
   async function savePatient(event: React.FormEvent<HTMLFormElement>) {
@@ -207,7 +195,7 @@ export function PatientDetailPage() {
         <div className="history-list">{(section === 'History' ? visits : consultations.slice(0, 3)).map(visit =>
           <Link to={`/consultations/${visit.id}`} key={visit.id}>
             <span>{new Date(visit.startedAt).toLocaleDateString(i18n.language)}</span>
-            <strong>{visit.diagnosis || t(visit.status === 'InProgress' ? "Clinical notes in progress" : "No diagnosis recorded")}</strong>
+            <strong>{noteSummary(visit.diagnosis) || t(visit.status === 'InProgress' ? "Clinical notes in progress" : "No diagnosis recorded")}</strong>
             <small>{visit.clinicianName} · {t(visit.status)}</small>
           </Link>)}</div>
         {!consultations.length && <p className="empty-state">{t("No consultations have been recorded for this patient.")}</p>}
@@ -217,9 +205,11 @@ export function PatientDetailPage() {
       <section className="panel patient-guardians"><div className="panel-heading"><div><p className="eyebrow">{t("Guardians")}</p><h2>{t("Linked contacts")}</h2></div><Link className="secondary-action" to={`/guardians/new?patientId=${patient.id}&returnTo=${encodeURIComponent(`/patients/${patient.id}`)}`}><Pencil size={16} />{t("Add new guardian")}</Link></div><div className="guardian-list">{patient.guardians.map((linkedGuardian) => <article key={linkedGuardian.id}><strong>{linkedGuardian.name}</strong><span>{linkedGuardian.phone}{linkedGuardian.alternatePhone && ` · ${linkedGuardian.alternatePhone}`}</span><small>{linkedGuardian.id === patient.guardianId ? t("Primary guardian") : t("Additional guardian")}</small>{linkedGuardian.id !== patient.guardianId && <button className="icon-button" type="button" aria-label={t("Remove {{value0}}", { value0: linkedGuardian.name })} onClick={() => void removeGuardian(linkedGuardian.id)}><Trash2 size={16} /></button>}</article>)}</div>{availableGuardians.some((candidate) => !patient.guardians.some((linkedGuardian) => linkedGuardian.id === candidate.id)) && <div className="existing-guardian"><label>{t("Link an existing guardian")}<select value={guardianIdToLink} onChange={(event) => setGuardianIdToLink(event.target.value)}><option value="">{t("Select guardian")}</option>{availableGuardians.filter((candidate) => !patient.guardians.some((linkedGuardian) => linkedGuardian.id === candidate.id)).map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.name} - {candidate.phone}</option>)}</select></label><button className="secondary-action" type="button" disabled={!guardianIdToLink} onClick={() => void linkExistingGuardian()}>{t("Link guardian")}</button></div>}</section>
       </div>
       <div hidden={section !== 'Files'}>
-        <PatientFiles key={patient.id} patientId={patient.id} canUpload={clinicalAccess}
+        <PatientFiles key={patient.id} patientId={patient.id} portrait={patient.photoUrl} canUpload={clinicalAccess}
           onPortrait={url => setPatient(current => current && { ...current, photoUrl: url })} />
-        <section className="panel documents"><div className="panel-heading"><div><p className="eyebrow">{t("Linked documents")}</p><h2>{t("Clinical forms")}</h2></div><FileText size={22} /></div><div className="document-actions">{documentOptions.map((document) => <button key={document.id} type="button" onClick={() => void prepareDocument(document.id)}><FileText size={18} />{t(document.label)}</button>)}</div></section>
+        <section className="panel documents"><div className="panel-heading"><div><p className="eyebrow">{t("Linked documents")}</p><h2>{t("Clinical forms")}</h2></div><FileText size={22} /></div>
+          <div className="document-actions">{documentTypes.map(document => <button key={document.id} type="button"
+            onClick={() => navigate(formPath(patient.id, document.id))}><FileText size={18} />{t(document.label)}</button>)}</div></section>
       </div>
     </>
   )

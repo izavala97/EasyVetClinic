@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router-dom'
 import { type ClinicProfile, type Consultation, getJson } from '../api'
 import { canPrintPrescription, prescriptionHeader } from '../printing'
 import { useTranslation } from '../useTranslation'
+import { ClinicalNotes } from '../components/ClinicalNotes'
 
 export function PrescriptionPage() {
   const { consultationId } = useParams()
@@ -31,7 +32,7 @@ function Prescription({ id }: { id: string }) {
   const { visit, clinic } = data
   const back = <Link className="back-link" to={`/consultations/${id}`}><ArrowLeft size={16} />{t("Back to consultation")}</Link>
   if (!canPrintPrescription(visit)) return <>{back}<p className="notice" role="alert">
-    {visit.status === 'Completed' ? t("This consultation has no prescribed medication.") : t("Finalize clinical care before printing a prescription.")}
+    {visit.status === 'Completed' ? t("This consultation has no medication or home care instructions.") : t("Finalize clinical care before printing a prescription.")}
   </p></>
 
   const header = prescriptionHeader(clinic, visit)
@@ -56,15 +57,16 @@ function Prescription({ id }: { id: string }) {
       <div><strong>{t("Date")}</strong><span>{header.date}</span></div>
     </section>
     <h2>{t("Diagnosis")}</h2>
-    <p>{visit.diagnosis || t("Not recorded")}</p>
+    <ClinicalNotes text={visit.diagnosis || t("Not recorded")} patientId={visit.patientId} />
+    {visit.prescriptionItems.length > 0 && <>
     <h2>{t("Medication directions")}</h2>
     <ol>{visit.prescriptionItems.map(item => <li key={item.id ?? item.sortOrder}>
       <strong>{item.medicationName}</strong>
       <div>{[item.presentation, item.concentration].filter(Boolean).join(' · ')}</div>
       <p>{item.dosageDirections}</p>
-    </li>)}</ol>
-    <h2>{t("Instructions")}</h2>
-    <p>{visit.instructions || t("No additional instructions.")}</p>
+    </li>)}</ol></>}
+    <h2>{t("Home care and follow-up")}</h2>
+    <ClinicalNotes text={visit.instructions || t("No additional instructions.")} patientId={visit.patientId} />
     <footer>
       <strong>{header.clinician}</strong>
       {header.license && <span>{t("License {{number}}", { number: header.license })}</span>}

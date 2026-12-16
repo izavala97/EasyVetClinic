@@ -1,5 +1,5 @@
 import i18n from '../i18n'
-import { roleLabel } from '../roles'
+import { invitationRole, roleLabel } from '../roles'
 import { useTranslation } from '../useTranslation'
 import { useEffect, useState } from 'react'
 import { apiFetch, ensureSuccess, getJson, type ClinicUser, type CreatedInvitation, type Invitation } from '../api'
@@ -13,7 +13,7 @@ export function ClinicAdminPage() {
   const { refreshCurrentUser } = useAuthentication()
   const [users, setUsers] = useState<ClinicUser[]>([])
   const [invitations, setInvitations] = useState<Invitation[]>([])
-  const [link, setLink] = useState('')
+  const [created, setCreated] = useState<CreatedInvitation | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -38,7 +38,7 @@ export function ClinicAdminPage() {
     const values = new FormData(form)
     setBusy(true)
     setError('')
-    setLink('')
+    setCreated(null)
     try {
       const response = await apiFetch('/api/clinic/invitations', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -46,7 +46,7 @@ export function ClinicAdminPage() {
       })
       await ensureSuccess(response)
       const invitation: CreatedInvitation = await response.json()
-      setLink(`${window.location.origin}/invite#token=${invitation.token}`)
+      setCreated(invitation)
       form.reset()
       await load()
     } catch (error) {
@@ -76,6 +76,7 @@ export function ClinicAdminPage() {
     setError('')
     try {
       await ensureSuccess(await apiFetch(`/api/clinic/invitations/${id}`, { method: 'DELETE' }))
+      if (created?.invitation.id === id) setCreated(null)
       await load()
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Invitation could not be revoked.')
@@ -93,10 +94,10 @@ export function ClinicAdminPage() {
     <form className="panel clinic-profile-form" onSubmit={event => void invite(event)}>
       <h2>{t("Invite a team member")}</h2><p>{t("The recipient signs in with this email to accept a single-use link valid for seven days. Share the link yourself; no email is sent automatically.")}</p>
       <label>{t("Email")}<input name="email" type="email" maxLength={254} required /></label>
-      <label>{t("Role")}<select name="role" defaultValue="Staff">{roles.map(role => <option value={role} key={role}>{t(roleLabel(role))}</option>)}</select></label>
+      <label>{t("Role")}<select key={invitationRole(users)} name="role" disabled={busy || loading} defaultValue={invitationRole(users)}>{roles.map(role => <option value={role} key={role}>{t(roleLabel(role))}</option>)}</select></label>
       <button className="primary-action" disabled={busy || loading}>{t("Create invitation link")}</button>
     </form>
-    {link && <div className="notice"><label>{t("Copy and share this link now (shown only once)")}<input className="invitation-link" aria-label={t("Invitation link")} readOnly value={link} onFocus={event => event.currentTarget.select()} /></label></div>}
+    {created && <div className="notice"><label>{t("Copy and share this link now (shown only once)")}<input className="invitation-link" aria-label={t("Invitation link")} readOnly value={`${window.location.origin}/invite#token=${created.token}`} onFocus={event => event.currentTarget.select()} /></label></div>}
     <section className="panel admin-section"><h2>{t("Team members")}</h2>
       {loading ? <p>{t("Loading staff...")}</p> : users.length === 0 && <p>{t("No members yet. Invite the first clinic administrator above.")}</p>}
       {users.map(user => <form className="admin-member" key={user.id} onSubmit={event => void updateUser(event, user)}>
@@ -110,7 +111,7 @@ export function ClinicAdminPage() {
       {invitations.length === 0 && <p>{t("No invitations.")}</p>}
       {invitations.map(invitation => {
         const pending = !invitation.isUsed && !invitation.isRevoked && new Date(invitation.expiresAt) > new Date()
-        return <div className="admin-member" key={invitation.id}><div><strong>{invitation.email}</strong><p>{t(invitation.role)} · {invitation.isUsed ? t("Accepted") : invitation.isRevoked ? t("Revoked") : pending ? t("Pending") : t("Expired")} {t("· Expires")} {new Date(invitation.expiresAt).toLocaleString(i18n.language)}</p></div>{pending && <button className="secondary-action" disabled={busy} onClick={() => void revoke(invitation.id)}>{t("Revoke")}</button>}</div>
+        return <div className="admin-member" key={invitation.id}><div><strong>{invitation.email}</strong><p>{t(roleLabel(invitation.role))} · {invitation.isUsed ? t("Accepted") : invitation.isRevoked ? t("Revoked") : pending ? t("Pending") : t("Expired")} {t("· Expires")} {new Date(invitation.expiresAt).toLocaleString(i18n.language)}</p></div>{pending && <button className="secondary-action" disabled={busy} onClick={() => void revoke(invitation.id)}>{t("Revoke")}</button>}</div>
       })}
     </section>
   </>

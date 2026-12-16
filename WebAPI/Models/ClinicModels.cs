@@ -163,14 +163,16 @@ public sealed record ClinicProfile(
     string Address,
     string LogoUrl,
     string TimeZoneId,
-    string Language);
+    string Language,
+    string Theme);
 
 public sealed record UpdateClinicProfileRequest(
     string Name,
     string Address,
     string LogoUrl,
     string TimeZoneId = "UTC",
-    string? Language = null);
+    string? Language = null,
+    string? Theme = null);
 
 public sealed record ConsultationSummary(
     string Id,

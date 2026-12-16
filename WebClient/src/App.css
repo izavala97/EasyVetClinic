@@ -146,11 +146,37 @@ nav { display: grid; gap: 5px; } nav a { color: #4e665e; text-decoration: none; 
 .visit-queue span { flex: 1 1 120px; }
 .visit-queue b, .visit-queue time { font-size: 13px; color: #236459; }
 .visit-queue b { padding: 8px; border-radius: 8px; background: #e7f0e5; }
-@media (min-width: 900px) {
-  .visit-editor .consultation-form fieldset > label { grid-column: auto; grid-template-rows: auto 1fr; }
+.visit-editor .consultation-form, .visit-editor .consultation-form fieldset { grid-template-columns: minmax(0, 1fr); }
+.visit-editor .consultation-form fieldset > * { min-width: 0; }
+.visit-editor :is(.internal-note, .prescription-editor, .form-actions) { grid-column: 1 / -1; }
+.internal-note { font-size: 14px; color: #586a64; }
+.visit-editor .prescription-editor { grid-template-columns: minmax(0, 1fr); }
+.visit-editor .prescription-editor h2 { margin: 0; }
+.visit-editor .prescription-editor > * { min-width: 0; }
+.visit-documents, .rich-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.visit-documents { margin: 12px 0; gap: 12px; }
+.visit-documents small { flex: 1 1 200px; }
+.visit-documents a { text-decoration: none; }
+.rich-field { min-width: 0; display: flex; flex-direction: column; gap: 6px; margin-block: 8px; }
+.rich-field > strong { font-size: 14px; color: #36544d; }
+.rich-tools { padding: 3px; background: #edf4ef; border-radius: 8px; }
+.rich-tools button { display: grid; place-items: center; width: 44px; min-height: 44px; border: none; background: transparent; color: #236459; border-radius: 6px; cursor: pointer; }
+.rich-tools button:is(:hover, [aria-pressed=true]) { color: white; background: #236459; }
+.rich-field > div:last-child { display: flex; flex: 1; min-width: 0; }
+.rich-field .tiptap { flex: 1; min-width: 0; background: #fffdf9; border: 1px solid #dcd4c9; border-radius: 8px; padding: 12px; min-height: 130px; font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; }
+.rich-field .tiptap:focus { outline: 2px solid #236459; }
+.rich-field .tiptap :is(p, ul, ol) { margin: 0; }
+.rich-field .tiptap li { border: none; padding: 0; }
+.rich-field .tiptap img, .note-preview img { max-width: 100%; max-height: 260px; object-fit: contain; break-inside: avoid; }
+@media (min-width: 760px) {
   .visit-editor .consultation-form fieldset { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .visit-editor :is(.prescription-editor, .form-actions) { grid-column: 1 / -1; }
-  .visit-editor textarea { height: 100%; }
+}
+@media print {
+  .rich-field .rich-tools { display: none; }
+  .rich-field, .rich-field > div:last-child { display: block; }
+  .rich-field .tiptap { min-height: 0; padding: 0; border: none; background: white; font-size: 11pt; outline: none; }
+  .rich-field .tiptap:has(> p:only-child > br:only-child) { min-height: 3em; border-bottom: 1px solid #777; }
+  .rich-field > strong { break-after: avoid; }
 }
 @media (min-width: 1025px) {
   .daily-desk ~ .metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -171,9 +197,48 @@ nav { display: grid; gap: 5px; } nav a { color: #4e665e; text-decoration: none; 
 .record-tabs button[aria-pressed=true], .workspace .primary-action { background: #236459; color: white; box-shadow: none; }
 .workspace .primary-action:hover { background: #18483e; }
 .role-guide, .patient-files { display: grid; gap: 14px; margin-bottom: 18px; }
+.photo-picker { width: min(92vw, 540px); max-height: 85dvh; padding: 18px; border: 0; border-radius: 14px; background: #fffdf9; color: #224940; overscroll-behavior: contain; }
+.photo-picker::backdrop { background: rgb(15 39 36 / 45%); }
+.photo-picker .patient-files, .photo-picker h2 { margin: 0; }
+.photo-picker .attachment-row, .upload-confirm { overflow-wrap: anywhere; }
+.photo-thumbnail { flex: 0 0 72px; min-height: 60px; font-size: 12px; }
+.photo-thumbnail img { display: block; width: 72px; height: 60px; object-fit: cover; border-radius: 6px; }
+.upload-confirm { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.upload-confirm img { width: 100%; max-height: 28dvh; object-fit: contain; }
+.patient-files label { display: grid; gap: 6px; }
 .role-guide { grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); line-height: 1.5; }
 .attachment-row { display: flex; align-items: center; gap: 12px; text-align: left; }
 .attachment-row small { display: block; font-weight: 400; margin-top: 5px; }
+.photo-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-block: 6px; }
+.photo-actions button { min-height: 44px; min-width: 44px; }
+.patient-files .file-source { position: relative; display: flex; min-height: 46px; flex: 1 1 150px; overflow: hidden; }
+.patient-files .file-source input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.file-source:focus-within { outline: 2px solid var(--clinic-primary); outline-offset: 2px; }
+.file-source:has(:disabled) { opacity: .5; }
+.photo-actions .attachment-row { min-width: 0; flex: 1 1 220px; overflow-wrap: anywhere; }
+.photo-actions .attachment-row span, .file-preview form { min-width: 0; }
+.note-preview { white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0; }
+.note-preview > div { min-height: 1.4em; }
+.note-preview img { display: block; max-width: 100%; max-height: 320px; object-fit: contain; margin: 8px 0; }
+.certificate h1 { padding: 10px 16px; border-radius: 20px; background: #f9e4e9; font-size: 1.5rem; }
+.certificate-grid, .certificate-products { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-block: 16px; }
+.certificate-products > div { border: 1px solid #c7d6d0; padding: 10px; break-inside: avoid; }
+.certificate-field { display: grid; gap: 4px; min-width: 0; font-size: 14px; break-inside: avoid; }
+.certificate-field input, .certificate-field textarea, .patient-files label input {
+  width: 100%; min-width: 0; padding: 10px; border-radius: 6px; border: 1px solid #c7d6d0; font-size: 16px;
+}
+.certificate-field span { display: none; white-space: pre-wrap; overflow-wrap: anywhere; }
+.certificate .print-toolbar { margin-block: 20px; }
+@media screen and (max-width: 850px) {
+  .certificate-grid, .certificate-products { grid-template-columns: minmax(0, 1fr); }
+}
+@media print {
+  .certificate button, .certificate input, .certificate textarea { display: none; }
+  .certificate-field span { display: block; min-height: 1.2em; }
+  .certificate-grid { margin: 8px 0; gap: 5px; break-inside: avoid; }
+  .certificate-field { font-size: 10pt; }
+  .certificate h1 { border: 1px solid #d7aaba; }
+}
 .file-preview img { width: 100%; max-height: 55vh; object-fit: contain; border-radius: 10px; }
 .file-preview a, .patient-files input { max-width: 100%; }
 .patient-files > *, .checkout-layout > *, .checkout-account-list, .patient-row > *, .patient-title > * { min-width: 0; }
@@ -208,4 +273,50 @@ nav { display: grid; gap: 5px; } nav a { color: #4e665e; text-decoration: none; 
   .workspace .record-details { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .workspace .admin-member, .workspace .document-actions { display: grid; grid-template-columns: minmax(0, 1fr); }
   .record-tabs button { font-size: 13px; padding: 8px 5px; }
+}
+
+.clinic-profile-form .theme-options {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr));
+  gap: 10px; min-width: 0; border: 0; padding: 0; margin: 0;
+}
+.theme-options legend { padding: 0; font-weight: 700; }
+.theme-options p { grid-column: 1 / -1; margin: 4px 0; }
+.clinic-profile-form .theme-options label {
+  display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 10px;
+  cursor: pointer; padding: 12px; border: 1px solid #d7d7d7; border-radius: 10px; font-size: 14px;
+}
+.theme-options input[type=radio] { width: 18px; height: 18px; margin: 0; accent-color: var(--clinic-primary); }
+.theme-options label:has(:checked) { outline: 2px solid var(--clinic-primary); }
+.theme-swatch { grid-column: 1 / -1; display: flex; height: 32px; border-radius: 6px; overflow: hidden; }
+.theme-swatch span { width: 33%; }
+
+[data-clinic-theme] :is(h1, h2, h3, .brand, .back-link, .account-consultation-link, .signature-line, .rich-field > strong) {
+  color: var(--clinic-primary);
+}
+[data-clinic-theme] :is(.eyebrow, .brand svg, .prescription-print header strong) { color: var(--clinic-accent); }
+[data-clinic-theme] .prescription-print {
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+[data-clinic-theme] .prescription-print header { border-bottom: 3px solid var(--clinic-accent); }
+[data-clinic-theme] .prescription-print h1 {
+  background: var(--clinic-soft); padding: 10px 16px; border-radius: 16px;
+  border: 1px solid var(--clinic-primary); margin-bottom: 14px;
+}
+[data-clinic-theme] .prescription-print :is(section strong, .certificate-field strong, footer strong) { color: var(--clinic-primary); }
+[data-clinic-theme] .prescription-print :is(.certificate-products > div, li) { border-color: var(--clinic-accent); }
+@media screen {
+  [data-clinic-theme] :is(.application-shell, .photo-picker, .prescription-print, .panel) { background: var(--clinic-paper); }
+  [data-clinic-theme] :is(.sidebar, .record-tabs button, .rich-tools, .attachment-row, .pet-picture, .commerce-tabs button[aria-selected=true]) {
+    background: var(--clinic-soft); color: var(--clinic-primary); border-color: var(--clinic-primary);
+  }
+  [data-clinic-theme] :is(.sidebar nav a, .rich-tools button, .secondary-action, .clinic-profile-form label) { color: var(--clinic-primary); }
+  [data-clinic-theme] :is(.sidebar nav a.active, .sidebar nav a:hover, .secondary-action) {
+    background: white; border-color: var(--clinic-primary);
+  }
+  [data-clinic-theme] .sidebar nav a.active { box-shadow: inset 4px 0 var(--clinic-accent); }
+  [data-clinic-theme] :is(.workspace .primary-action, .primary-action, .record-tabs button[aria-pressed=true], .rich-tools button[aria-pressed=true]) {
+    background: var(--clinic-primary); color: white; box-shadow: none;
+  }
+  [data-clinic-theme] :is(.avatar, .rich-tools button:hover, .workspace .primary-action:hover) { background: var(--clinic-accent); color: white; }
+  [data-clinic-theme] :is(input, select, textarea, .tiptap):focus-visible { outline: 2px solid var(--clinic-primary); }
 }

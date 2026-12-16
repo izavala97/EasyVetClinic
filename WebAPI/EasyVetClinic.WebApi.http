@@ -30,3 +30,14 @@ X-EasyVet-Clinic-Id: {{clinicId}}
 ###
 PUT {{files}}/{{upload.response.body.$.id}}/portrait
 X-EasyVet-Clinic-Id: {{clinicId}}
+
+###
+PUT {{files}}/{{upload.response.body.$.id}}/name
+X-EasyVet-Clinic-Id: {{clinicId}}
+Content-Type: application/json
+
+{ "name": "Left paw" }
+
+###
+DELETE {{files}}/{{upload.response.body.$.id}}
+X-EasyVet-Clinic-Id: {{clinicId}}

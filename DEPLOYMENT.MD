@@ -8,7 +8,7 @@ This checklist describes the Azure resources and configuration needed before pro
 - API App Service: `EasyVetClinic-API` on Linux, deployed by [main_easyvetclinic-api.yml](.github/workflows/main_easyvetclinic-api.yml).
 - Static Web App: `EasyVetClinic-WebCli`, deployed by [azure-static-web-apps-red-plant-0ec64f60f.yml](.github/workflows/azure-static-web-apps-red-plant-0ec64f60f.yml).
 - Static Web App production domain: `https://red-plant-0ec64f60f.7.azurestaticapps.net`.
-- API default domain: `https://easyvetclinic-api-ayhmbsb2cbajeef2.canadacentral-01.azurewebsites.net`.
+- API default domain: `https://easyvetclinic-api-ayhmbsb2cbajedf2.canadacentral-01.azurewebsites.net`.
 - Local development defaults to SQLite. Production requires Azure SQL and a private Azure Blob container. These are expected targets, not proof of access. Select the correct personal subscription in the Azure portal before making changes.
 
 ## GitHub Actions configuration
@@ -123,7 +123,7 @@ Only patient attachments and portraits currently use this container. The clinic 
 
 ## Before Go-Live
 
-- Confirm `GET https://easyvetclinic-api-ayhmbsb2cbajeef2.canadacentral-01.azurewebsites.net/health` returns HTTP 200 after an API deployment.
+- Confirm `GET https://easyvetclinic-api-ayhmbsb2cbajedf2.canadacentral-01.azurewebsites.net/health` returns HTTP 200 after an API deployment.
 - Verify SQL migration history and test an authenticated attachment upload, download and portrait update. `/health` alone does not check Blob access.
 - Verify cross-clinic access is denied with integration tests.
 - Confirm authenticated requests succeed and unauthenticated requests return HTTP 401.

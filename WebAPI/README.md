@@ -72,6 +72,8 @@ dotnet ef migrations script --context SqlServerClinicDbContext --idempotent --ou
 | `GET`, `POST` | `/api/patients/{patientId}/files` | List metadata or upload a multipart `file` (JPEG, PNG or PDF, 10 MiB maximum). Upload requires clinical write access. |
 | `GET` | `/api/patients/{patientId}/files/{id}` | Download an attachment from the selected clinic without caching. |
 | `PUT` | `/api/patients/{patientId}/files/{id}/portrait` | Select a patient image as the profile photo; requires clinical write access. |
+| `PUT` | `/api/patients/{patientId}/files/{id}/name` | Rename a photo with `{"name":"Left paw"}`. The extension is preserved. A blank name resets to the UTC upload date, also the default for the optional multipart `photoName`. Requires clinical write access. |
+| `DELETE` | `/api/patients/{patientId}/files/{id}` | Delete a photo and clear its matching portrait. Requires clinical write access. Existing note references remain in the clinical record. |
 | `GET` | `/api/appointments?date=` | Retrieve appointments for a day; use `year` and `month` for a calendar month. |
 | `POST` | `/api/appointments` | Create a clinician-specific visit with duration and clinic-local time; overlapping intervals return `409 Conflict`. |
 | `PUT` | `/api/appointments/{appointmentId}` | Update appointment lifecycle and scheduling using its expected version. |
@@ -109,5 +111,7 @@ Invitations require matching authoritative `email`/`emails` claims on acceptance
 Catalog and inventory administration are available through the application. Legacy sales remain historical records; new commercial workflows must use billing accounts rather than bypassing the inventory ledger.
 
 `GET /api/clinic` includes `language`, defaulting to `en` for new and migrated clinics. Clinic administrators and the platform owner can persist `en` or `es` through `PUT /api/clinic`; unsupported codes are rejected and omitted/null values preserve the current preference. This clinic-wide setting controls client localization, not stored clinical text or identity-provider screens.
+
+`GET /api/clinic` also returns `theme`. The same profile permissions apply to `PUT /api/clinic`. Supported values are `forest` (default), `rose`, `ocean`, `lavender`, and `terracotta`. Omitted or null values preserve the current theme. The `AddClinicTheme` migrations add the setting to existing SQLite and SQL Server clinics.
 
 See [Clinical and commercial workflows](../docs/WORKFLOWS.md) for additive migrations, concurrency, verification commands, and first-release limitations.

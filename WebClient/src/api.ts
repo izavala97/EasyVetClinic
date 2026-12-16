@@ -60,6 +60,7 @@ export type Guardian = {
 }
 
 export type ClinicProfile = {
+  theme: import('./themes').ClinicTheme
   name: string
   address: string
   logoUrl: string

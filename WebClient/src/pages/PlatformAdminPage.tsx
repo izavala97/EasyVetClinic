@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { apiFetch, ensureSuccess, getJson, type PlatformClinic } from '../api'
 import { useAuthentication } from '../auth'
+import { updatedClinicAccess } from '../roles'
 
 export function PlatformAdminPage() {
   const { t } = useTranslation()
@@ -30,6 +31,7 @@ export function PlatformAdminPage() {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ isSuspended: !clinic.isSuspended, reason }),
       }))
+      setClinics(current => updatedClinicAccess(current, clinic.id, !clinic.isSuspended, reason))
       await refreshCurrentUser()
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Clinic access could not be updated.')

@@ -5,9 +5,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ArrowRight, Check, CircleDollarSign, Plus, Printer, ReceiptText, ShoppingBag, Stethoscope } from 'lucide-react'
 import { getJson, type Patient } from '../api'
+import { canManageCommerce } from '../roles'
 import { useAuthentication } from '../auth'
 import { CommerceError, commerceApi, type AccountReceipt, type BillingAccount, type BillingPayment, type CatalogItem, type PaymentMethod } from '../commerce'
-import { canFulfillAccount, confirmedPayment, createSingleFlight, outstandingProductQuantity, parsePendingPayment, preserveAccountPatientContext, restorePending, validCurrencyAmount, type PendingPayment } from '../commerceOperations'
+import { canFulfillAccount, confirmedPayment, consultationAccount, createSingleFlight, outstandingProductQuantity, parsePendingPayment, preserveAccountPatientContext, restorePending, validCurrencyAmount, type PendingPayment } from '../commerceOperations'
 import '../commerce.css'
 import i18n from '../i18n'
 import { printReceipt } from '../printing'
@@ -19,7 +20,7 @@ const paymentMethods: { value: PaymentMethod; label: string }[] = [
   { value: 'Card', label: 'Card' },
   { value: 'Transfer', label: 'Bank transfer' },
 ]
-const loadLinkedAccount = createSingleFlight<BillingAccount>()
+const loadLinkedAccount = createSingleFlight<BillingAccount | null>()
 
 type ConsultationChargesProps = {
   consultationId: string
@@ -32,37 +33,41 @@ export function ConsultationCharges({ consultationId, patientId, disabled = fals
 
   const { currentUser } = useAuthentication()
   const [account, setAccount] = useState<BillingAccount | null>(null)
+  const [requested, setRequested] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   useEffect(() => {
     let active = true
-    const key = JSON.stringify([currentUser?.objectId, currentUser?.clinicId, consultationId, patientId, disabled])
+    const create = requested && !disabled
+    const key = JSON.stringify([currentUser?.objectId, currentUser?.clinicId, consultationId, patientId, create])
     void loadLinkedAccount(key, async () => {
-      try {
-        return await commerceApi.getConsultationAccount(consultationId)
-      } catch (failure) {
-        if (!(failure instanceof CommerceError) || failure.status !== 404 || disabled) throw failure
+      const accounts = await commerceApi.listAccounts(consultationId)
+      return consultationAccount(accounts, consultationId, create ? async () => {
         try {
           return await commerceApi.createAccount({ patientId, consultationId })
         } catch (createFailure) {
           if (!(createFailure instanceof CommerceError) || createFailure.status !== 409) throw createFailure
           return await commerceApi.getConsultationAccount(consultationId)
         }
-      }
+      } : undefined)
     }).then(existing => {
       if (active) setAccount(existing)
     }).catch((failure: unknown) => {
-      if (disabled && failure instanceof CommerceError && failure.status === 404) return
       if (active) setError(failure instanceof Error ? failure.message : 'Consultation charges could not be loaded.')
     }).finally(() => {
       if (active) setLoading(false)
     })
     return () => { active = false }
-  }, [consultationId, patientId, disabled, currentUser?.objectId, currentUser?.clinicId])
+  }, [consultationId, patientId, disabled, requested, currentUser?.objectId, currentUser?.clinicId])
 
   if (loading) return <section className="panel consultation-charges"><p className="loading-state">{t("Loading consultation account...")}</p></section>
   if (error) return <section className="panel consultation-charges"><div className="notice error" role="alert">{t(error)}</div></section>
-  if (!account) return <section className="panel consultation-charges"><p className="empty-state">{t("No billing account is available for this consultation.")}</p></section>
+  if (!account) return <section className="panel consultation-charges">
+    <p className="empty-state">{t("No billing account is available for this consultation.")}</p>
+    {!disabled && <button type="button" className="primary-action" onClick={() => {
+      setLoading(true); setRequested(true)
+    }}>{t("Create account")}</button>}
+  </section>
   return <section className="panel consultation-charges"><div className="panel-heading"><div><p className="eyebrow">{t("Consultation billing")}</p><h2>{t("Charges and payments")}</h2></div><Stethoscope size={22} /></div><AccountWorkspace account={account} setAccount={setAccount} disabled={disabled} showPayments /><Link className="account-consultation-link" to={`/checkout?consultationId=${encodeURIComponent(consultationId)}`}>{t("Open account in checkout")}</Link></section>
 }
 
@@ -207,7 +212,7 @@ function AccountWorkspace({ account, setAccount, disabled = false, showPayments 
 }) {
   const { t } = useTranslation()
   const { currentUser } = useAuthentication()
-  const canOverridePrice = currentUser?.role === 'ClinicAdmin' || currentUser?.role === 'SuperAdmin' || currentUser?.isPlatformOwner === true
+  const canOverridePrice = canManageCommerce(currentUser)
   const [catalog, setCatalog] = useState<CatalogItem[]>([])
   const [catalogQuery, setCatalogQuery] = useState('')
   const [selectedItemId, setSelectedItemId] = useState('')
@@ -438,7 +443,7 @@ function AccountWorkspace({ account, setAccount, disabled = false, showPayments 
         {account.status === 'Draft' && !disabled && line.fulfilledQuantity === 0 ? <div className="quantity-stepper"><button type="button" aria-label={t("Remove one {{value0}}", { value0: line.name })} disabled={busy || needsRefresh} onClick={() => void updateLine(line.id, line.quantity - 1)}>−</button><strong>{line.quantity}</strong><button type="button" aria-label={t("Add one {{value0}}", { value0: line.name })} disabled={busy || needsRefresh} onClick={() => void updateLine(line.id, line.quantity + 1)}>+</button></div> : <span>{t("Qty")} {line.quantity}</span>}
         <strong>{currency.format(line.lineTotal)}</strong>
       </div>)}
-      {!account.lines.length && <p className="empty-state">{disabled ? t("No charges were recorded for this consultation.") : t("Add a catalog item to create the account.")}</p>}
+      {!account.lines.length && <p className="empty-state">{disabled ? t("No charges were recorded for this consultation.") : t("Add a product or service to this account.")}</p>}
     </div>
     {account.status === 'Draft' && !disabled && canOverridePrice && account.lines.some(line => line.fulfilledQuantity === 0) && <form className="commerce-form price-override-form" onSubmit={event => void overrideLinePrice(event)}>
       <h3>{t("Administrator price override")}</h3>

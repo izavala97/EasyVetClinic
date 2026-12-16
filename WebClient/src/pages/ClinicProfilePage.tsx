@@ -2,6 +2,7 @@ import { useTranslation } from '../useTranslation'
 import { useEffect, useState, type FormEvent } from 'react'
 import { apiFetch, ensureSuccess, type ClinicProfile, type Clinician, getJson } from '../api'
 import i18n, { languages } from '../i18n'
+import { applyTheme, themes } from '../themes'
 
 export function ClinicProfilePage() {
   const { t } = useTranslation()
@@ -22,7 +23,8 @@ export function ClinicProfilePage() {
     if (pending) return
     const form = new FormData(event.currentTarget)
     const payload = objectId ? { professionalTitles: form.get('professionalTitles'), licenseNumber: form.get('licenseNumber') } :
-      { name: form.get('name'), address: form.get('address'), logoUrl: form.get('logoUrl'), timeZoneId: form.get('timeZoneId'), language: form.get('language') }
+      { name: form.get('name'), address: form.get('address'), logoUrl: form.get('logoUrl'), timeZoneId: form.get('timeZoneId'),
+        language: form.get('language'), theme: form.get('theme') }
     setPending(true); setError('')
     try {
       const response = await apiFetch(objectId ? `/api/clinicians/${objectId}/credentials` : '/api/clinic', {
@@ -32,6 +34,7 @@ export function ClinicProfilePage() {
       if (!objectId) {
         const saved: ClinicProfile = await response.json()
         setProfile(saved)
+        applyTheme(saved.theme)
         await i18n.changeLanguage(saved.language)
       }
       setNotice('Settings saved. Existing clinical records keep their credential snapshots.')
@@ -54,6 +57,17 @@ export function ClinicProfilePage() {
           {languages.map(language => <option key={language.code} value={language.code}>{language.name}</option>)}
         </select></label>
         <p>{t("This language is used by all staff in this clinic. Clinical notes and catalog names are not translated.")}</p>
+        <fieldset className="theme-options">
+          <legend>{t("Clinic theme")}</legend>
+          <p>{t("Applies to all staff, prescriptions, forms, reports and receipts.")}</p>
+          {Object.entries(themes).map(([id, palette]) => <label key={id}>
+            <input type="radio" name="theme" value={id} defaultChecked={id === (profile.theme ?? 'forest')} required />
+            <span>{t(palette.label)}</span>
+            <span className="theme-swatch" aria-hidden="true" style={{ backgroundColor: palette.soft }}>
+              <span style={{ backgroundColor: palette.primary }} /><span style={{ backgroundColor: palette.accent }} />
+            </span>
+          </label>)}
+        </fieldset>
         <datalist id="clinic-time-zones">{['UTC', 'America/Mexico_City', 'America/Monterrey', 'America/Tijuana', 'America/Cancun', 'Europe/Madrid'].map(zone => <option key={zone}>{zone}</option>)}</datalist>
         <p>{t("Appointments use this time zone, independently of the browser. Existing appointment instants do not move when it changes.")}</p>
         <button className="primary-action" type="submit">{t("Save clinic")}</button>

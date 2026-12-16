@@ -35,7 +35,7 @@ function App() {
   if (isLoading) return <main className="authentication-shell"><p className="loading-state">{t("Verifying your clinic account...")}</p></main>
   if (!currentUser) return <main className="authentication-shell"><section className="panel authentication-panel"><p className="eyebrow">{t("EasyVetClinic")}</p><h1>{t("Sign in to continue")}</h1><p>{t(error ?? "Use your clinic account to access the workspace.")}</p><button className="primary-action" type="button" onClick={() => void signIn()}><LogIn size={18} />{t("Sign in")}</button></section></main>
   if (sessionStorage.getItem('clinicInvitation') && location.pathname !== '/invite') return <Navigate to="/invite" replace />
-  const platformPage = location.pathname === '/platform' || location.pathname === '/onboarding'
+  const platformPage = /^\/(platform|onboarding)\/*$/i.test(location.pathname)
   const clinicAdmin = currentUser.role === 'ClinicAdmin' || currentUser.isPlatformOwner
   if (platformPage && !currentUser.isPlatformOwner) return <Navigate to="/" replace />
   if (/^\/clinic-(admin|profile)\/?$/i.test(location.pathname) && !clinicAdmin) return <Navigate to="/" replace />
