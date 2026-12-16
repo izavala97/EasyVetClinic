@@ -1,4 +1,6 @@
 import { useTranslation } from './useTranslation'
+import { useState } from 'react'
+import { roleLabel } from './roles'
 import { Navigate, NavLink, Outlet, useLocation } from 'react-router-dom'
 import {
   CalendarDays,
@@ -14,6 +16,7 @@ import {
   LogOut,
   Shield,
   Users,
+  Menu,
 } from 'lucide-react'
 import { useAuthentication } from './auth'
 import './App.css'
@@ -22,6 +25,7 @@ function App() {
   const { t } = useTranslation()
 
   const location = useLocation()
+  const [menuOpen, setMenuOpen] = useState(false)
   const { configured, currentUser, error, isLoading, signIn, signOut, selectClinic } = useAuthentication()
 
   const clinicName = currentUser?.clinicName ?? 'EasyVetClinic'
@@ -34,16 +38,17 @@ function App() {
   const platformPage = location.pathname === '/platform' || location.pathname === '/onboarding'
   const clinicAdmin = currentUser.role === 'ClinicAdmin' || currentUser.isPlatformOwner
   if (platformPage && !currentUser.isPlatformOwner) return <Navigate to="/" replace />
-  if (location.pathname === '/clinic-admin' && !clinicAdmin) return <Navigate to="/" replace />
+  if (/^\/clinic-(admin|profile)\/?$/i.test(location.pathname) && !clinicAdmin) return <Navigate to="/" replace />
   if (!currentUser.clinicId && currentUser.isPlatformOwner && !platformPage && location.pathname !== '/invite') return <Navigate to="/platform" replace />
   const blocked = !currentUser.clinicId || (currentUser.isSuspended && !currentUser.isPlatformOwner)
 
   return (
     <main className="application-shell">
-      <aside className="sidebar">
+      <aside className={`sidebar${menuOpen ? ' expanded' : ''}`}>
+        <button className="mobile-menu secondary-action" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}><Menu size={20} />{t("Menu")}</button>
         <div className="brand"><PawPrint size={22} /> {clinicName}</div>
         {currentUser.clinics.length > 0 && <label className="clinic-selector">{t("Clinic workspace")}<select aria-label={t("Clinic workspace")} value={currentUser.clinicId ?? ''} onChange={(event) => void selectClinic(event.target.value || null)}><option value="">{t("Select a clinic")}</option>{currentUser.clinics.map(clinic => <option key={clinic.clinicId} value={clinic.clinicId}>{clinic.clinicName}{clinic.isSuspended ? t(" (suspended)") : ''}</option>)}</select></label>}
-        <nav aria-label={t("Primary navigation")}>
+        <nav aria-label={t("Primary navigation")} onClick={() => setMenuOpen(false)}>
           {!blocked && <>
           <NavLink end to="/"><LayoutDashboard size={18} />{t("Today")}</NavLink>
           <NavLink to="/patients"><PawPrint size={18} />{t("Patients")}</NavLink>
@@ -53,13 +58,13 @@ function App() {
           <NavLink to="/checkout"><ShoppingBag size={18} />{t("Checkout")}</NavLink>
           <NavLink to="/inventory"><Boxes size={18} />{t("Inventory")}</NavLink>
           <NavLink to="/catalog"><Package size={18} />{t("Catalog")}</NavLink>
-          <NavLink to="/clinic-profile"><Settings size={18} />{t("Clinic profile")}</NavLink>
+          {clinicAdmin && <NavLink to="/clinic-profile"><Settings size={18} />{t("Clinic profile")}</NavLink>}
           {clinicAdmin && <NavLink to="/clinic-admin"><Users size={18} />{t("Clinic administration")}</NavLink>}
           </>}
           {currentUser.isPlatformOwner && <NavLink to="/platform"><Shield size={18} />{t("Platform administration")}</NavLink>}
         </nav>
         <details className="account-details"><summary>{t("Account details")}</summary><p>{t("Entra object ID")}</p><code>{currentUser.objectId}</code></details>
-        <div className="sidebar-footer"><span className="avatar">{displayName.slice(0, 2).toUpperCase()}</span><div><strong>{displayName}</strong><small>{currentUser.isPlatformOwner ? t("Platform owner") : t(currentUser.role ?? "No clinic assigned")}</small></div><button className="icon-button" type="button" onClick={() => void signOut()} aria-label={t("Sign out")}><LogOut size={17} /></button></div>
+        <div className="sidebar-footer"><span className="avatar">{displayName.slice(0, 2).toUpperCase()}</span><div><strong>{displayName}</strong><small>{currentUser.isPlatformOwner ? t("Platform owner") : t(roleLabel(currentUser.role ?? "No clinic assigned"))}</small></div><button className="icon-button" type="button" onClick={() => void signOut()} aria-label={t("Sign out")}><LogOut size={17} /></button></div>
       </aside>
       <section className="workspace" key={currentUser.clinicId ?? 'platform'}>
         {currentUser.isPlatformOwner && currentUser.clinicId && <div className="notice">{t("Platform support workspace:")} {clinicName}{currentUser.isSuspended ? t(" (suspended for clinic users)") : ''}.</div>}

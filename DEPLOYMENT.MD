@@ -9,7 +9,7 @@ This checklist describes the Azure resources and configuration needed before pro
 - Static Web App: `EasyVetClinic-WebCli`, deployed by [azure-static-web-apps-red-plant-0ec64f60f.yml](.github/workflows/azure-static-web-apps-red-plant-0ec64f60f.yml).
 - Static Web App production domain: `https://red-plant-0ec64f60f.7.azurestaticapps.net`.
 - API default domain: `https://easyvetclinic-api-ayhmbsb2cbajeef2.canadacentral-01.azurewebsites.net`.
-- Local development defaults to SQLite. Production uses the existing Azure SQL database after its SQL Server EF Core migrations have been applied by the release process.
+- Local development defaults to SQLite. Production requires Azure SQL and a private Azure Blob container. These are expected targets, not proof of access. Select the correct personal subscription in the Azure portal before making changes.
 
 ## GitHub Actions configuration
 
@@ -22,7 +22,9 @@ This checklist describes the Azure resources and configuration needed before pro
 	Their expected names and formats are in [WebClient/.env.example](WebClient/.env.example).
 - The Static Web App deployment token is already stored as the GitHub secret created by Azure. Do not copy or commit that token.
 - The API workflow uses the OpenID Connect credentials created by Azure. Do not rename or delete the `AZUREAPPSERVICE_*` GitHub secrets unless the federated credential is replaced at the same time.
-- Pushes to `main` deploy both apps. Check the GitHub Actions runs after each deployment.
+- A push to `main` that changes `WebAPI/**` or its deployment workflow publishes the API. Changes to `WebClient/**` or its deployment workflow publish the web client. API manual dispatch also targets production. A qualifying pull request to `main` can publish a web preview, not the API. Preview builds use the configured API URL; do not assume production data is isolated.
+- Both deployment workflows call [verify.yml](.github/workflows/verify.yml) before building for deployment. Each waits for its own full verification run. Publishing the two applications is not atomic. Require the verification checks in the `main` branch ruleset to block merges as well.
+- The static site builds with Node 24 using `npm ci` and uploads `WebClient/dist`, including `staticwebapp.config.json` for client-side navigation. Test a direct link to a completed prescription after sign-in.
 
 ## 1. Azure subscription and naming
 
@@ -61,17 +63,30 @@ This checklist describes the Azure resources and configuration needed before pro
 - A contained database user for the App Service managed identity with required application permissions.
 - SQL networking that permits the App Service connection: use private networking for production, or temporarily enable the server's "Allow Azure services and resources to access this server" firewall option while private networking is not configured.
 - Production backup retention, geo-redundancy, and sizing decisions.
-- The API applies pending EF Core migrations at startup, so the database schema is updated automatically for each deployment.
-- You can still generate the SQL Server EF Core migration script for auditing or controlled release review with `dotnet ef migrations script --context SqlServerClinicDbContext --output scripts/Apply-SqlServerMigrations.sql`.
-- Create the managed identity database user as the SQL Entra administrator, then grant `db_datareader` and `db_datawriter` to that user. The application does not need schema-change permissions at runtime because migrations run through the app startup path.
+- The API calls `MigrateAsync` at startup. The GitHub Actions release does **not** apply SQL migrations separately. Reader/writer permissions alone cannot create or alter tables. If migrations are pending and the runtime identity lacks the required DDL permissions, startup will fail.
+- Before merging, verify a restorable backup. From `WebAPI` generate a reviewable, idempotent script with `dotnet ef migrations script --context SqlServerClinicDbContext --idempotent --output "$env:TEMP\EasyVetClinic.sql"`. Review it against a test copy and have an authorized migration identity apply it before release. Confirm the migration history includes `PatientFiles` and `ExternalPatientStorage`. Verify the runtime identity can access the migration history, obtain the EF migration lock and read/write application data. Avoid granting permanent database owner access.
 - Set these App Service settings together after the migration succeeds:
 	- `Database__Provider=SqlServer`
 	- `ConnectionStrings__ClinicDatabase=Server=tcp:easyvetclinic-dbserver.database.windows.net,1433;Initial Catalog=easyvetclinic-database;Authentication=Active Directory Managed Identity;Encrypt=True;TrustServerCertificate=False;Connection Timeout=30;`
 
 ## 5. Storage and secrets
 
-- Storage account with private Blob containers for pet photos, clinic logos, identity documents, and generated documents.
-- App Service managed identity granted `Storage Blob Data Contributor` only where required.
+### Set up patient files in the Azure portal
+
+1. Select the subscription containing `EasyVetClinic-RG`. Open `EasyVetClinic-API` > **Identity** > **System assigned**, enable it if needed and save. Do not turn an existing identity off and on: it may already have Azure SQL permissions.
+2. Under **Storage accounts**, reuse a suitable account or create a **StorageV2** account in the same region as the API (expected: Canada Central). Use Standard performance, Hot access and a globally unique lowercase name. LRS is a low-cost development option; choose production redundancy and retention according to recovery requirements.
+3. Require secure transfer, minimum TLS 1.2, and disable anonymous blob access. Use a network configuration that allows the App Service to reach Blob Storage. A private endpoint requires VNet integration and working private DNS. RBAC does not bypass firewall rules.
+4. Under **Data storage > Containers**, create `patient-files` with **Private (no anonymous access)**. Use a different container for test data.
+5. Open **that container** > **Access control (IAM)** > **Add role assignment**. Choose **Storage Blob Data Contributor**, assign access to **Managed identity**, select the `EasyVetClinic-API` App Service identity and save. Allow time for propagation. A generic management Contributor role does not grant blob data access.
+6. Copy the HTTPS container URL from **Properties**. In the API App Service, open **Settings > Environment variables > App settings**, add `PatientStorage__ContainerUri` with this URL, apply and confirm the restart. Do this before pushing the release to `main`. Do not put this setting in the web client.
+
+Set `PatientStorage__ContainerUri=https://<account>.blob.core.windows.net/patient-files` on the API. Use the container URL only, without a SAS token, account key or connection string. Production requires this setting and never falls back to disk. In Development, setting the URL opts into Blob Storage via `DefaultAzureCredential`; omit it to use local files. Keep test and production containers separate.
+
+After deployment, upload a synthetic image, reload the patient, download the file and verify the bytes. Back up the database and container together. Enable soft delete and versioning according to the clinic's retention policy. When changing stores, copy objects with their original names before switching configuration. Files embedded before the migration remain readable in the database. Do not downgrade the schema after external uploads without restoring matching backups. If a metadata commit fails, verify the logged object key against the database before cleaning up an orphan.
+
+Only patient attachments and portraits currently use this container. The clinic logo is a separately configured HTTPS URL. Browser-printed prescriptions are not archived as signed PDFs.
+
+### Other operational settings
 - Key Vault with secrets/configuration references for SQL and Entra settings where managed identity cannot be used directly.
 - App Service managed identity granted Key Vault secret-read permission.
 - Blob retention and document lifecycle policy.
@@ -88,7 +103,7 @@ This checklist describes the Azure resources and configuration needed before pro
 
 - `Cors__AllowedOrigins__0` for the Static Web App production domain.
 - `Database__Provider=SqlServer` and `ConnectionStrings__ClinicDatabase` after the Azure SQL migration is applied.
-- Storage account/container settings.
+- `PatientStorage__ContainerUri` as described above.
 - Application Insights connection string.
 - Allowed SPA origin.
 
@@ -104,12 +119,12 @@ This checklist describes the Azure resources and configuration needed before pro
 - The SPA sends `X-EasyVet-Clinic-Id` for the selected workspace. The API verifies membership and clinic suspension on every request; only the configured platform owner can select arbitrary clinics for support.
 - Use **Platform administration** to manually suspend/restore a clinic. Suspension blocks all member operational access and invitation acceptance without deleting data. Owner support access remains available and is logged. Automatic payment-provider integration is not implemented.
 - Both SQLite and SQL Server migration sets include `AddClinicAdministration`; apply the matching migration set before using these screens. Existing clinic memberships are retained.
-- Assign only `ClinicAdmin` or `Veterinarian` to users who may create clinical entries, administer vaccinations, record weights, or edit prescriptions. Only `ClinicAdmin` and `SuperAdmin` may edit clinic profile credentials.
+- Among clinic members, only `Veterinarian` can record care, vaccinations, weights, prescriptions and patient files. `ClinicAdmin` manages the clinic profile and clinician credentials. Both `ClinicAdmin` and `Staff` have read-only clinical access. The platform owner retains support access. Reassign future appointments that still reference administrators.
 
 ## Before Go-Live
 
 - Confirm `GET https://easyvetclinic-api-ayhmbsb2cbajeef2.canadacentral-01.azurewebsites.net/health` returns HTTP 200 after an API deployment.
-- Run database migrations in the release pipeline.
+- Verify SQL migration history and test an authenticated attachment upload, download and portrait update. `/health` alone does not check Blob access.
 - Verify cross-clinic access is denied with integration tests.
 - Confirm authenticated requests succeed and unauthenticated requests return HTTP 401.
 - Confirm backups, alert rules, and restore procedures.

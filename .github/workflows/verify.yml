@@ -1,9 +1,15 @@
 name: Verify clinic workflows
 
 on:
+  workflow_call:
   pull_request:
   push:
     branches: [main]
+    paths-ignore:
+      - 'WebAPI/**'
+      - 'WebClient/**'
+      - '.github/workflows/main_easyvetclinic-api.yml'
+      - '.github/workflows/azure-static-web-apps-red-plant-0ec64f60f.yml'
   workflow_dispatch:
 
 permissions:

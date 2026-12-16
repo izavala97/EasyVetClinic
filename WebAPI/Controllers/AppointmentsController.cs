@@ -125,7 +125,7 @@ public sealed class AppointmentsController(ClinicDbContext dbContext, CurrentCli
     {
         var member = await dbContext.ClinicUsers.AsNoTracking().SingleOrDefaultAsync(user =>
             user.ClinicId == ClinicId && user.EntraObjectId == objectId && user.IsActive &&
-            (user.Role == ClinicRoles.Veterinarian || user.Role == ClinicRoles.ClinicAdmin));
+            user.Role == ClinicRoles.Veterinarian);
         if (member is not null) return new ClinicianSummary(member.EntraObjectId, member.DisplayName, member.ProfessionalTitles, member.LicenseNumber);
         if (currentClinic.Role == ClinicRoles.SuperAdmin && User.FindFirst("oid")?.Value == objectId)
             return new ClinicianSummary(objectId, User.FindFirst("name")?.Value ?? "Platform support", "", "");

@@ -2,6 +2,7 @@ import { useTranslation } from '../useTranslation'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuthentication } from '../auth'
+import { canRecordCare } from '../roles'
 import { apiFetch, ensureSuccess, getJson, type ScheduleAppointment, type Clinician, type ClinicProfile } from '../api'
 import { appointmentReasons, clinicDateTime } from '../schedule'
 
@@ -22,7 +23,7 @@ export function AppointmentsPage() {
   const [notice, setNotice] = useState('')
   const [pending, setPending] = useState(false)
   const requestedId = params.get('appointmentId')
-  const canStart = ['ClinicAdmin', 'Veterinarian', 'SuperAdmin'].includes(currentUser?.role ?? '')
+  const canStart = canRecordCare(currentUser?.role)
 
   useEffect(() => {
     void Promise.all([getJson<ClinicProfile>('/api/clinic'), getJson<Clinician[]>('/api/clinicians')]).then(([profile, team]) => {

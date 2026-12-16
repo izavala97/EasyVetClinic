@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { AlertTriangle, ArrowDownToLine, ClipboardList, Package, Plus, RefreshCw } from 'lucide-react'
 import { useAuthentication } from '../auth'
 import { CommerceError, commerceApi, type CatalogItem, type InventoryAdjustment, type InventoryTransaction } from '../commerce'
-import { parsePendingAdjustment } from '../commerceOperations'
+import { parsePendingAdjustment, restorePending } from '../commerceOperations'
 import '../commerce.css'
 
 const timestamp = { format: formatDateTime }
@@ -17,52 +17,36 @@ export function InventoryPage() {
   const [items, setItems] = useState<CatalogItem[]>([])
   const [lowStock, setLowStock] = useState<CatalogItem[]>([])
   const [history, setHistory] = useState<InventoryTransaction[]>([])
-  const [productId, setProductId] = useState('')
-  const [quantity, setQuantity] = useState('')
-  const [reason, setReason] = useState('')
+  const pendingStorageKey = `easyvet.inventory.pending.${currentUser?.clinicId}`
+  const [initial] = useState(() => restorePending(pendingStorageKey, parsePendingAdjustment,
+    'A stock movement is awaiting confirmation. Retry the same movement to safely resolve its result.'))
+  const [productId, setProductId] = useState(initial.operation?.productId ?? '')
+  const [quantity, setQuantity] = useState(String(initial.operation?.quantityChange ?? ''))
+  const [reason, setReason] = useState(initial.operation?.reason ?? '')
   const [operation, setOperation] = useState<'receive' | 'adjust'>('receive')
-  const [error, setError] = useState('')
+  const [error, setError] = useState(initial.error)
   const [notice, setNotice] = useState('')
-  const [reviewRequired, setReviewRequired] = useState(false)
-  const [pendingAdjustment, setPendingAdjustment] = useState<InventoryAdjustment | null>(null)
+  const [reviewRequired, setReviewRequired] = useState(!!initial.error)
+  const [pendingAdjustment, setPendingAdjustment] = useState<InventoryAdjustment | null>(initial.operation)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const mutationLock = useRef(false)
   const trackedItems = items.filter(item => item.trackStock)
-  const pendingStorageKey = `easyvet.inventory.pending.${currentUser?.clinicId}`
 
-  const load = useCallback(async () => {
-    const [inventory, transactions] = await Promise.all([
-      commerceApi.getInventory(),
-      commerceApi.getInventoryHistory(),
-    ])
+  const load = useCallback(() => Promise.all([
+    commerceApi.getInventory(),
+    commerceApi.getInventoryHistory(),
+  ]).then(([inventory, transactions]) => {
     setItems(inventory)
     setLowStock(inventory.filter(item => item.trackStock && item.stockOnHand <= item.lowStockThreshold))
     setHistory(transactions)
     setProductId(current => inventory.some(item => item.id === current) ? current : inventory[0]?.id ?? '')
-  }, [])
+  }), [])
 
   useEffect(() => {
-    setPendingAdjustment(null)
-    setReviewRequired(false)
-    try {
-      const stored = sessionStorage.getItem(pendingStorageKey)
-      if (stored) {
-        const input = parsePendingAdjustment(stored)
-        setPendingAdjustment(input)
-        setProductId(input.productId)
-        setQuantity(String(input.quantityChange))
-        setReason(input.reason)
-        setReviewRequired(true)
-        setError('A stock movement is awaiting confirmation. Retry the same movement to safely resolve its result.')
-      }
-    } catch (failure) {
-      setReviewRequired(true)
-      setError(failure instanceof Error ? failure.message : 'Pending inventory operations could not be restored.')
-    }
     void load().catch((failure: unknown) => setError(failure instanceof Error ? failure.message : 'Inventory could not be loaded.'))
       .finally(() => setLoading(false))
-  }, [load, pendingStorageKey])
+  }, [load])
 
   async function recordAdjustment(input: InventoryAdjustment) {
     if (mutationLock.current) return

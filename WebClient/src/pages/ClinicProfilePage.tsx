@@ -48,6 +48,7 @@ export function ClinicProfilePage() {
         <label>{t("Clinic name")}<input name="name" defaultValue={profile.name} maxLength={200} required /></label>
         <label>{t("Address")}<input name="address" defaultValue={profile.address} maxLength={500} /></label>
         <label>{t("Logo URL")}<input name="logoUrl" type="url" defaultValue={profile.logoUrl} /></label>
+        <p>{t("All veterinarians share the clinic name, address and HTTPS logo on prescriptions. Each signs with their own credentials.")}</p>
         <label>{t("Time zone")}<input name="timeZoneId" defaultValue={profile.timeZoneId} required list="clinic-time-zones" /></label>
         <label>{t("Language")}<select name="language" defaultValue={profile.language}>
           {languages.map(language => <option key={language.code} value={language.code}>{language.name}</option>)}

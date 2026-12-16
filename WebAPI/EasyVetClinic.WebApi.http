@@ -1,6 +1,32 @@
 @EasyVetClinic_WebApi_HostAddress = http://localhost:5120
+@patientId = replace-with-patient-id
+@clinicId = replace-with-clinic-id
+@files = {{EasyVetClinic_WebApi_HostAddress}}/api/patients/{{patientId}}/files
 
 GET {{EasyVetClinic_WebApi_HostAddress}}/health
 Accept: application/json
 
 ###
+GET {{files}}
+X-EasyVet-Clinic-Id: {{clinicId}}
+
+### Place a patient photo next to this request file before uploading.
+# @name upload
+POST {{files}}
+X-EasyVet-Clinic-Id: {{clinicId}}
+Content-Type: multipart/form-data; boundary=PatientUpload
+
+--PatientUpload
+Content-Disposition: form-data; name="file"; filename="photo.jpg"
+Content-Type: image/jpeg
+
+< ./photo.jpg
+--PatientUpload--
+
+###
+GET {{files}}/{{upload.response.body.$.id}}
+X-EasyVet-Clinic-Id: {{clinicId}}
+
+###
+PUT {{files}}/{{upload.response.body.$.id}}/portrait
+X-EasyVet-Clinic-Id: {{clinicId}}

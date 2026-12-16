@@ -747,6 +747,46 @@ namespace EasyVetClinic.Api.Data.SqlServerMigrations
                     b.ToTable("Patients");
                 });
 
+            modelBuilder.Entity("EasyVetClinic.Api.Data.PatientFile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("Content")
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("PatientId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<int?>("StoredSize")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("UploadedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("UploadedBy")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PatientId", "UploadedAt");
+
+                    b.ToTable("PatientFiles");
+                });
+
             modelBuilder.Entity("EasyVetClinic.Api.Data.PatientGuardian", b =>
                 {
                     b.Property<string>("PatientId")
@@ -1197,6 +1237,17 @@ namespace EasyVetClinic.Api.Data.SqlServerMigrations
                     b.Navigation("Clinic");
 
                     b.Navigation("Guardian");
+                });
+
+            modelBuilder.Entity("EasyVetClinic.Api.Data.PatientFile", b =>
+                {
+                    b.HasOne("EasyVetClinic.Api.Data.Patient", "Patient")
+                        .WithMany()
+                        .HasForeignKey("PatientId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Patient");
                 });
 
             modelBuilder.Entity("EasyVetClinic.Api.Data.PatientGuardian", b =>

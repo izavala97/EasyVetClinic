@@ -30,11 +30,22 @@ export function CatalogPage() {
   }, [kind, includeArchived])
 
   useEffect(() => {
+    let active = true
+    void commerceApi.listCatalog(kind, includeArchived)
+      .then(data => { if (active) setItems(data) })
+      .catch((failure: unknown) => { if (active) setError(failure instanceof Error ? failure.message : 'The catalog could not be loaded.') })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [kind, includeArchived])
+
+  function changeView(next: CommerceKind, archived: boolean) {
+    if (next === kind && archived === includeArchived) return
+    setKind(next)
+    setIncludeArchived(archived)
+    setItems([])
     setLoading(true)
-    setError('')
-    void load().catch((failure: unknown) => setError(failure instanceof Error ? failure.message : 'The catalog could not be loaded.'))
-      .finally(() => setLoading(false))
-  }, [load])
+    startCreate()
+  }
 
   const visibleItems = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase()
@@ -135,8 +146,8 @@ export function CatalogPage() {
     {notice && <div className="notice" role="status">{t(notice)}</div>}
     {error && <div className="notice error" role="alert">{t(error)}</div>}
     <div className="commerce-tabs" role="tablist" aria-label={t("Catalog item type")}>
-      <button type="button" role="tab" aria-selected={kind === 'Product'} onClick={() => { setKind('Product'); setEditing(null); setForm(emptyForm) }}><PackagePlus size={17} />{t("Products")}</button>
-      <button type="button" role="tab" aria-selected={kind === 'Service'} onClick={() => { setKind('Service'); setEditing(null); setForm(emptyForm) }}><Wrench size={17} />{t("Services")}</button>
+      <button type="button" role="tab" aria-selected={kind === 'Product'} onClick={() => changeView('Product', includeArchived)}><PackagePlus size={17} />{t("Products")}</button>
+      <button type="button" role="tab" aria-selected={kind === 'Service'} onClick={() => changeView('Service', includeArchived)}><Wrench size={17} />{t("Services")}</button>
     </div>
     <section className="catalog-layout">
       <section className="panel">
@@ -144,7 +155,7 @@ export function CatalogPage() {
           <label className="search-field"><Search size={16} /><input value={query} onChange={event => setQuery(event.target.value)} placeholder={t(kind === 'Product' ? 'Search products' : 'Search services')} aria-label={t(kind === 'Product' ? 'Search products' : 'Search services')} /></label>
           {canManageCatalog && <button className="primary-action" type="button" onClick={startCreate}><Plus size={17} />{t(kind === 'Product' ? 'Add product' : 'Add service')}</button>}
         </div>
-        {canManageCatalog && <label className="inline-check"><input type="checkbox" checked={includeArchived} onChange={event => setIncludeArchived(event.target.checked)} />{t("Include archived")}</label>}
+        {canManageCatalog && <label className="inline-check"><input type="checkbox" checked={includeArchived} onChange={event => changeView(kind, event.target.checked)} />{t("Include archived")}</label>}
         {loading ? <p className="loading-state">{t("Loading catalog...")}</p> : visibleItems.length === 0 ? <p className="empty-state">{t(kind === 'Product' ? 'No products match this view.' : 'No services match this view.')}</p> : <div className="commerce-list">
           {visibleItems.map(item => <article className={`commerce-list-row${item.isArchived ? ' is-archived' : ''}`} key={item.id}>
             {canManageCatalog && <button className="favorite-button" type="button" disabled={busy || item.isArchived} aria-label={t(item.isFavorite ? 'Remove {{name}} from favorites' : 'Add {{name}} to favorites', { name: item.name })} onClick={() => void toggleFavorite(item)}><Heart size={17} fill={item.isFavorite ? 'currentColor' : 'none'} /></button>}

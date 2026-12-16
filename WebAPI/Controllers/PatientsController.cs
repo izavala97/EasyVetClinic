@@ -14,6 +14,7 @@ namespace EasyVetClinic.Api.Controllers;
 public sealed class PatientsController(ClinicDbContext dbContext, CurrentClinic currentClinic) : ControllerBase
 {
     private string ClinicId => currentClinic.Id;
+    private bool CanRecordCare => currentClinic.Role is ClinicRoles.Veterinarian or ClinicRoles.SuperAdmin;
 
     [HttpGet("patients")]
     public async Task<ActionResult<IReadOnlyList<PatientSummary>>> GetPatients([FromQuery] string? query, [FromQuery] int? skip, [FromQuery] int? take)
@@ -59,6 +60,9 @@ public sealed class PatientsController(ClinicDbContext dbContext, CurrentClinic 
         {
             return ValidationProblem("Name and species are required.");
         }
+
+        if (!CanRecordCare && (!string.IsNullOrWhiteSpace(request.Weight) || !string.IsNullOrWhiteSpace(request.Allergies)))
+            return Forbid();
 
         var guardianIds = (request.GuardianIds ?? []).Where(id => !string.IsNullOrWhiteSpace(id)).Distinct().ToList();
         if (guardianIds.Count == 0 && request.NewGuardian is null)
@@ -186,22 +190,26 @@ public sealed class PatientsController(ClinicDbContext dbContext, CurrentClinic 
         }
 
         var patient = await dbContext.Patients.Include(candidate => candidate.Guardian)
+            .Include(candidate => candidate.PatientGuardians).ThenInclude(link => link.Guardian)
             .SingleOrDefaultAsync(candidate => candidate.ClinicId == ClinicId && candidate.Id == patientId);
         if (patient is null)
         {
             return NotFound();
         }
 
+        if (!CanRecordCare && (request.Allergies is not null || request.Weight is not null))
+            return Forbid();
+        if (request.Weight is not null && request.Weight != patient.Weight)
+            return ValidationProblem("Record a new measurement to change the weight.");
+
         patient.Name = request.Name.Trim();
         patient.Species = request.Species.Trim();
         patient.Breed = request.Breed.Trim();
         patient.Sex = request.Sex.Trim();
-        patient.Weight = request.Weight.Trim();
         patient.Color = request.Color.Trim();
-        patient.Allergies = request.Allergies.Trim();
+        if (request.Allergies is not null) patient.Allergies = request.Allergies.Trim();
         patient.DistinguishingFeatures = request.DistinguishingFeatures.Trim();
         patient.DateOfBirth = request.DateOfBirth;
-        patient.PhotoUrl = request.PhotoUrl.Trim();
         patient.IsActive = request.IsActive;
         await dbContext.SaveChangesAsync();
         return Ok(MapPatient(patient));
@@ -220,7 +228,7 @@ public sealed class PatientsController(ClinicDbContext dbContext, CurrentClinic 
     }
 
     [HttpPost("patients/{patientId}/weights")]
-    [RequireClinicRole(ClinicRoles.ClinicAdmin, ClinicRoles.Veterinarian)]
+    [RequireClinicRole(ClinicRoles.Veterinarian)]
     public async Task<ActionResult<WeightRecordSummary>> CreateWeightRecord(string patientId, CreateWeightRecordRequest request)
     {
         if (request.Value <= 0 || request.Unit is not ("kg" or "lb") || string.IsNullOrWhiteSpace(request.RecordedBy))
@@ -266,7 +274,7 @@ public sealed class PatientsController(ClinicDbContext dbContext, CurrentClinic 
     }
 
     [HttpPost("patients/{patientId}/vaccinations")]
-    [RequireClinicRole(ClinicRoles.ClinicAdmin, ClinicRoles.Veterinarian)]
+    [RequireClinicRole(ClinicRoles.Veterinarian)]
     public async Task<ActionResult<VaccinationRecordSummary>> CreateVaccinationRecord(string patientId, CreateVaccinationRecordRequest request)
     {
         if (string.IsNullOrWhiteSpace(request.VaccineName) || string.IsNullOrWhiteSpace(request.VeterinarianName) ||

@@ -9,6 +9,7 @@ public class ClinicDbContext(DbContextOptions options) : DbContext(options)
     public DbSet<ClinicInvitation> ClinicInvitations => Set<ClinicInvitation>();
     public DbSet<Guardian> Guardians => Set<Guardian>();
     public DbSet<Patient> Patients => Set<Patient>();
+    public DbSet<PatientFile> PatientFiles => Set<PatientFile>();
     public DbSet<PatientGuardian> PatientGuardians => Set<PatientGuardian>();
     public DbSet<Appointment> Appointments => Set<Appointment>();
     public DbSet<Consultation> Consultations => Set<Consultation>();
@@ -78,6 +79,14 @@ public class ClinicDbContext(DbContextOptions options) : DbContext(options)
             entity.HasIndex(patient => new { patient.ClinicId, patient.Name });
             entity.HasOne(patient => patient.Clinic).WithMany(clinic => clinic.Patients).HasForeignKey(patient => patient.ClinicId);
             entity.HasOne(patient => patient.Guardian).WithMany(guardian => guardian.Patients).HasForeignKey(patient => patient.GuardianId).OnDelete(DeleteBehavior.NoAction);
+        });
+
+        modelBuilder.Entity<PatientFile>(entity =>
+        {
+            entity.HasIndex(file => new { file.PatientId, file.UploadedAt });
+            entity.Property(file => file.FileName).HasMaxLength(200);
+            entity.Property(file => file.ContentType).HasMaxLength(50);
+            entity.HasOne(file => file.Patient).WithMany().HasForeignKey(file => file.PatientId);
         });
 
         modelBuilder.Entity<PatientGuardian>(entity =>

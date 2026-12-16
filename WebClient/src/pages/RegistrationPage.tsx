@@ -1,10 +1,13 @@
 import { useTranslation } from '../useTranslation'
+import { canRecordCare } from '../roles'
+import { useAuthentication } from '../auth'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { apiFetch, ensureSuccess, getJson, type Guardian, type Patient } from '../api'
 
 export function RegistrationPage({ mode }: { mode: 'guardian' | 'patient' }) {
   const { t } = useTranslation()
+  const { currentUser } = useAuthentication()
 
   const navigate = useNavigate()
   const location = useLocation()
@@ -69,7 +72,8 @@ export function RegistrationPage({ mode }: { mode: 'guardian' | 'patient' }) {
       <fieldset disabled={pending}>
         {mode === 'patient' && <>
           <h2>{t("Patient")}</h2>
-          {(['name', 'breed', 'weight', 'color', 'allergies'] as const).map(field => <label key={field}>
+          {(['name', 'breed', 'weight', 'color', 'allergies'] as const).filter(field =>
+            canRecordCare(currentUser?.role) || (field !== 'weight' && field !== 'allergies')).map(field => <label key={field}>
             {t(({ name: 'Patient name', breed: 'Breed (optional)', weight: 'Initial weight (optional)', color: 'Color (optional)', allergies: 'Allergies (blank means unknown / not assessed)' })[field])}
             <input value={patient[field]} required={field === 'name'} onChange={event => setPatient({ ...patient, [field]: event.target.value })} />
           </label>)}

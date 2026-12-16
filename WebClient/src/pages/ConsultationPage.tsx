@@ -4,9 +4,15 @@ import { useEffect, useState } from 'react'
 import { ArrowLeft, FileOutput, Plus, Save, Stethoscope, Trash2 } from 'lucide-react'
 import { Link, useBlocker, useParams } from 'react-router-dom'
 import { useAuthentication } from '../auth'
+import { canRecordCare } from '../roles'
 import { apiFetch, ensureSuccess, type Consultation, type PrescriptionItem, type Patient, getJson } from '../api'
 import { ConsultationCharges } from '../components/ConsultationCharges'
+import { PetPortrait } from '../components/PetPortrait'
+import { PatientFiles } from '../components/PatientFiles'
+import { PatientCareTimeline } from '../components/PatientCareTimeline'
+import { VisitHistory } from '../components/VisitHistory'
 import { registerWorkspaceGuard } from '../navigationGuard'
+import { canPrintPrescription } from '../printing'
 
 type ClinicalDraft = {
   chiefComplaint: string
@@ -21,9 +27,14 @@ function toDraft(record: Consultation): ClinicalDraft {
 }
 
 export function ConsultationPage() {
+  const { consultationId } = useParams()
+  return <VisitWorkspace key={consultationId} consultationId={consultationId} />
+}
+
+function VisitWorkspace({ consultationId }: { consultationId?: string }) {
   const { t } = useTranslation()
 
-  const { consultationId } = useParams()
+  const [section, setSection] = useState('Clinical notes')
   const { currentUser } = useAuthentication()
   const [consultation, setConsultation] = useState<Consultation | null>(null)
   const [patient, setPatient] = useState<Patient | null>(null)
@@ -33,7 +44,7 @@ export function ConsultationPage() {
   const [pending, setPending] = useState(false)
   const [reason, setReason] = useState('')
   const [amendment, setAmendment] = useState('')
-  const clinicalAccess = ['ClinicAdmin', 'Veterinarian', 'SuperAdmin'].includes(currentUser?.role ?? '')
+  const clinicalAccess = canRecordCare(currentUser?.role)
   const editable = clinicalAccess && consultation?.status === 'InProgress'
   const dirty = editable && !!consultation && !!draft && JSON.stringify(draft) !== JSON.stringify(toDraft(consultation))
   const blocker = useBlocker(dirty || pending)
@@ -49,10 +60,6 @@ export function ConsultationPage() {
 
   useEffect(() => {
     let active = true
-    setConsultation(null)
-    setPatient(null)
-    setDraft(null)
-    setError('')
     if (consultationId) void getJson<Consultation>(`/api/consultations/${consultationId}`).then(async (data) => {
       const patientRecord = await getJson<Patient>(`/api/patients/${data.patientId}`)
       if (active) { setConsultation(data); setDraft(toDraft(data)); setPatient(patientRecord) }
@@ -102,18 +109,40 @@ export function ConsultationPage() {
   if (!consultation || !draft) return <>{error ? <div className="notice error" role="alert">{t(error)}</div> : <p>{t("Loading consultation...")}</p>}</>
   return <>
     <Link className="back-link" to={`/patients/${consultation.patientId}`}><ArrowLeft size={16} />{t("Back to")} {consultation.patientName}</Link>
-    <header className="page-header"><div><p className="eyebrow">{t(consultation.status)}</p><h1>{consultation.patientName}</h1>
+    <header className="page-header visit-header">{patient && <PetPortrait patient={patient} />}<div><p className="eyebrow">{t(consultation.status === 'InProgress' ? 'In progress' : consultation.status)}</p><h1>{consultation.patientName}</h1>
       <p>{t("Guardian:")} {consultation.guardianName} {t("· Clinician:")} {consultation.clinicianName}</p></div><Stethoscope size={26} /></header>
-    {patient && <section className="panel"><strong>{t("Allergies:")} {patient.allergies.join(', ') || t("Unknown / not assessed")}</strong>
-      <p>{t("Latest weight:")} {patient.weight || t("Not recorded")} · {t(patient.species)} {t("· Last visit:")} {patient.lastVisit || t("Not recorded")}</p></section>}
+    {patient && <section className="patient-summary"><strong>{t("Allergies:")} {patient.allergies.join(', ') || t("Unknown / not assessed")}</strong>
+      <span>{t("Latest weight:")} {patient.weight || t("Not recorded")} · {t(patient.species)} {t("· Last visit:")} {patient.lastVisit || t("Not recorded")}</span>
+      <a href={`tel:${patient.guardianPhone}`}>{patient.guardianPhone}</a></section>}
     {notice && <div className="notice" role="status">{t(notice)}</div>}
     {error && <div className="notice error" role="alert">{t(error)} <button type="button" onClick={() => window.location.reload()}>{t("Reload current record")}</button></div>}
     {blocker.state === 'blocked' && <section className="notice error" role="alertdialog" aria-label={t("Unsaved clinical changes")}>
       {pending ? t("Wait for the clinical save to finish before leaving.") : t("You have unsaved clinical changes.")} <button type="button" onClick={() => blocker.reset()}>{t("Keep editing")}</button>
       <button type="button" disabled={pending} onClick={() => blocker.proceed()}>{t("Discard and leave")}</button></section>}
-    <div className="clinical-workspace">
+    <div className="record-tabs visit-tabs" role="group" aria-label={t("Clinical workspace")}>
+      {['Clinical notes', 'History', 'Care', 'Files', 'Charges'].map(name =>
+        <button key={name} aria-pressed={name === section} onClick={() => setSection(name)}>
+          {t(name)}{name === 'Clinical notes' && dirty ? ' *' : ''}
+        </button>)}
+    </div>
+    {section === 'History' && <VisitHistory patientId={consultation.patientId} currentId={consultation.id} />}
+    {patient && <div hidden={section !== 'Care'}>
+      <PatientCareTimeline patientId={patient.id} onWeightSaved={() => {
+        void getJson<Patient>(`/api/patients/${patient.id}`).then(setPatient)
+          .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : 'Patient could not be refreshed.'))
+      }} />
+    </div>}
+    {patient && <div hidden={section !== 'Files'}>
+      <PatientFiles patientId={patient.id} canUpload={clinicalAccess}
+        onPortrait={url => setPatient(current => current && { ...current, photoUrl: url })} />
+    </div>}
+    <div hidden={section !== 'Charges'}>
+      <ConsultationCharges consultationId={consultation.id} patientId={consultation.patientId} disabled={!clinicalAccess || consultation.status === 'Cancelled'} />
+    </div>
+    <div hidden={section !== 'Clinical notes'}>
+    <div className="clinical-workspace visit-editor">
       <form className="panel consultation-form" onSubmit={event => { event.preventDefault(); void save('InProgress') }}>
-        <p role="status">{pending ? t("Saving...") : dirty ? t("Unsaved changes") : t("Clinical record saved")}</p>
+        <p role="status">{!editable ? t("Read-only clinical record") : pending ? t("Saving...") : dirty ? t("Unsaved changes") : t("Clinical record saved")}</p>
         <fieldset disabled={!editable || pending}>
           {(['chiefComplaint', 'clinicalNotes', 'diagnosis', 'instructions'] as const).map(field =>
             <label key={field}>{t(({ chiefComplaint: 'Chief complaint', clinicalNotes: 'Clinical notes', diagnosis: 'Diagnosis', instructions: 'Home care and follow-up' })[field])}
@@ -135,9 +164,8 @@ export function ConsultationPage() {
           <div className="form-actions"><button className="secondary-action" type="submit"><Save size={16} />{t("Save progress")}</button>
             <button className="primary-action" type="button" onClick={() => void save('Completed')}>{t("Complete clinical care")}</button></div>
         </fieldset>
-        {consultation.status === 'Completed' && <Link className="secondary-action" to={`/consultations/${consultation.id}/prescription`}><FileOutput size={16} />{t("Print prescription")}</Link>}
+        {canPrintPrescription(consultation) && <Link className="secondary-action" to={`/consultations/${consultation.id}/prescription`}><FileOutput size={16} />{t("Print prescription")}</Link>}
       </form>
-      <ConsultationCharges consultationId={consultation.id} patientId={consultation.patientId} />
     </div>
     {consultation.cancellationReason && <div className="notice">{t("Cancellation:")} {consultation.cancellationReason}</div>}
     {clinicalAccess && consultation.status !== 'Cancelled' && <section className="panel clinical-entry-form">
@@ -150,5 +178,6 @@ export function ConsultationPage() {
     </section>}
     {!!consultation.amendments.length && <section className="panel"><h2>{t("Amendment history")}</h2>{consultation.amendments.map(item =>
       <article key={item.id}><strong>{item.authorName} · {new Date(item.createdAt).toLocaleString(i18n.language)}</strong><p>{item.reason}</p><p>{item.note}</p></article>)}</section>}
+    </div>
   </>
 }

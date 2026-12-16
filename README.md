@@ -1,6 +1,6 @@
 # EasyVetClinic
 
-EasyVetClinic is a multi-tenant SaaS platform for veterinary clinic operations. It will provide clinical records, scheduling, printable documents, boarding, inventory, and point-of-sale workflows.
+EasyVetClinic is a multi-tenant veterinary clinic application with clinical records, scheduling, printable prescriptions and forms, inventory, and checkout. Boarding operations are not yet implemented.
 
 ## Repository Structure
 
@@ -24,12 +24,14 @@ Patient intake can create a guardian and patient together. Patient records expos
 
 SQLite and SQL Server use additive EF Core migrations. This implementation does not reset existing databases or seed operational data. Read [Clinical and commercial workflows](docs/WORKFLOWS.md) for state transitions, permissions, and first-release boundaries.
 
-The Azure App Service API and Azure Static Web App deployment resources are configured through GitHub Actions. The API uses SQLite locally, with a separate SQL Server EF Core migration set for production. Entra External ID browser sign-in, owner-only clinic registration, clinic staff administration, and manual subscription suspension are implemented. Signed PDF generation, private file storage, automatic billing integration, and complete operational modules remain before production go-live. See [DEPLOYMENT.MD](DEPLOYMENT.MD) for the Azure configuration checklist.
+The Azure App Service API and Azure Static Web App deployment resources are configured through GitHub Actions. The API uses SQLite locally, with a separate SQL Server EF Core migration set for production. Entra External ID browser sign-in, owner-only clinic registration, clinic staff administration, and manual subscription suspension are implemented. New patient photos and PDFs use private local files in development and Azure Blob Storage in production. Signed PDF generation, attachment scanning, automatic billing integration, and complete operational modules remain before production go-live. See [DEPLOYMENT.MD](DEPLOYMENT.MD) for the Azure configuration checklist.
 
 ## Clinic onboarding and administration
 
 - **Platform owner:** a server-configured Entra object ID, independent of clinic memberships. Only this identity can register clinics, list all clinics, suspend/restore clinic access, and open any clinic workspace for support. Clinic roles cannot grant platform ownership.
 - **Clinic administrator:** manages only their selected clinic's profile, invitations, and members. Can assign `ClinicAdmin`, `Veterinarian`, or `Staff`, change roles, or deactivate/reactivate members. The last active clinic administrator cannot be removed or demoted.
+- **Veterinarian:** records care, uploads patient files, issues prescriptions, adds charges and collects payments. Only this clinic role can be scheduled as a clinician.
+- **Reception (`Staff`):** manages intake, scheduling and checkout. Reception and clinic administrators can read clinical records and download files but cannot edit care. Before upgrading, ensure each clinic has an active veterinarian and reassign upcoming visits previously scheduled with an administrator.
 - **Invitation flow:** the owner registers a clinic, opens its support workspace, and invites its first administrator from **Clinic administration**. That administrator subsequently invites staff. Invitations are single-use, expire after seven days, and can be revoked. The link is shown only when created and must be shared manually; no email service is configured. Recipients sign in with the invited, verified email address and explicitly accept.
 - **Unassigned users:** see an access-required screen, not clinic registration. Account details displays their Entra object ID for owner configuration.
 - **Multiple clinics:** select an authorized clinic in the sidebar. Selection is retained in tab-scoped session storage across refresh and checked by the API on every operational request. Unsaved clinical changes are guarded before leaving or switching workspaces.
@@ -48,7 +50,9 @@ Run one command from the repository root:
 
 The script starts the API at `http://localhost:5120` and the client at `http://localhost:5173`. When the API starts in the Development environment, it automatically applies the EF Core migrations and creates `WebAPI/easyvetclinic.db` if it does not exist. The local client uses the API's development identity and does not require Microsoft Entra or `VITE_ENTRA_*` values.
 
-To discard local data and create an empty development database:
+Local uploads default to `%LOCALAPPDATA%\EasyVetClinic\PatientFiles` on Windows. Set `PatientStorage__Directory` to an absolute private directory to override it. Do not put patient files in the repository or a publicly served directory. No Azure account is required for local development.
+
+To create an empty development database (does not delete external files):
 
 ```powershell
 .\scripts\start-dev.ps1 -ResetDatabase
@@ -69,7 +73,7 @@ npm run lint
 npm test
 ```
 
-Administration integration checks (isolated temporary SQLite database, no production data):
+API integration checks (PowerShell 7, isolated temporary SQLite databases, no production data):
 
 ```powershell
 .\scripts\test-administration.ps1
@@ -77,4 +81,6 @@ Administration integration checks (isolated temporary SQLite database, no produc
 .\scripts\test-commerce.ps1
 ```
 
-The integration scripts use temporary databases and stop their own API processes during cleanup. They do not deploy or modify the normal local database. The workflow verification CI runs these scripts plus client build, lint, and utility tests.
+The PowerShell scripts orchestrate real HTTP requests against isolated API processes and stop them during cleanup. The commerce script also runs a .NET populated-database upgrade check. Client tests use Node's built-in test runner. These are not a substitute for tests against Azure SQL and Blob Storage.
+
+Both release workflows require verification before publishing. Use a feature branch and review [the deployment checklist](DEPLOYMENT.MD) before merging to `main`. The production API requires `PatientStorage__ContainerUri`; missing configuration prevents startup.

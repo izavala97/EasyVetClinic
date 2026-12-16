@@ -64,12 +64,11 @@ public sealed record UpdatePatientRequest(
     string Species,
     string Breed,
     string Sex,
-    string Weight,
+    string? Weight,
     string Color,
-    string Allergies,
+    string? Allergies,
     string DistinguishingFeatures,
     DateOnly? DateOfBirth,
-    string PhotoUrl,
     bool IsActive);
 
 public sealed record WeightRecordSummary(string Id, decimal Value, string Unit, DateOnly MeasuredOn, string RecordedBy);

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { type ConsultationListItem, getJson } from '../api'
 import { useAuthentication } from '../auth'
+import { canRecordCare } from '../roles'
 
 export function ConsultationsPage() {
   const { t } = useTranslation()
@@ -26,7 +27,7 @@ export function ConsultationsPage() {
 
   return <>
     <header className="page-header"><div><p className="eyebrow">{t("Clinical records")}</p><h1>{t("Consultations")}</h1></div>
-      {['ClinicAdmin', 'Veterinarian', 'SuperAdmin'].includes(currentUser?.role ?? '') && <Link className="primary-action" to="/patients">{t("Start consultation")}</Link>}
+      {canRecordCare(currentUser?.role) && <Link className="primary-action" to="/patients">{t("Start consultation")}</Link>}
     </header>
     {error && <div className="notice error" role="alert">{t(error)}</div>}
     <section className="panel consultation-directory">

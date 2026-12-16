@@ -53,7 +53,7 @@ public sealed class ConsultationsController(ClinicDbContext dbContext, CurrentCl
     }
 
     [HttpPost("patients/{patientId}/consultations")]
-    [RequireClinicRole(ClinicRoles.ClinicAdmin, ClinicRoles.Veterinarian)]
+    [RequireClinicRole(ClinicRoles.Veterinarian)]
     public async Task<ActionResult<ConsultationSummary>> StartConsultation(string patientId, StartConsultationRequest request)
     {
         var patient = await dbContext.Patients
@@ -87,7 +87,7 @@ public sealed class ConsultationsController(ClinicDbContext dbContext, CurrentCl
             return ValidationProblem("Reassign the appointment before starting care with a different clinician.");
         var clinician = await dbContext.ClinicUsers.AsNoTracking().SingleOrDefaultAsync(candidate =>
             candidate.ClinicId == ClinicId && candidate.EntraObjectId == clinicianId && candidate.IsActive &&
-            (candidate.Role == ClinicRoles.Veterinarian || candidate.Role == ClinicRoles.ClinicAdmin));
+            candidate.Role == ClinicRoles.Veterinarian);
         if (clinician is null && !(currentClinic.Role == ClinicRoles.SuperAdmin && clinicianId == actorId))
             return ValidationProblem("Select an active clinician in this clinic.");
         var clinicianName = clinician?.DisplayName ?? User.FindFirstValue("name") ?? User.Identity?.Name ?? "Platform support";
@@ -133,7 +133,7 @@ public sealed class ConsultationsController(ClinicDbContext dbContext, CurrentCl
     }
 
     [HttpPut("consultations/{consultationId}")]
-    [RequireClinicRole(ClinicRoles.ClinicAdmin, ClinicRoles.Veterinarian)]
+    [RequireClinicRole(ClinicRoles.Veterinarian)]
     public async Task<ActionResult<ConsultationDetail>> UpdateConsultation(string consultationId, UpdateConsultationRequest request)
     {
         if (request.Status is not ("InProgress" or "Completed"))
@@ -238,7 +238,7 @@ public sealed class ConsultationsController(ClinicDbContext dbContext, CurrentCl
     }
 
     [HttpPost("consultations/{consultationId}/cancel")]
-    [RequireClinicRole(ClinicRoles.ClinicAdmin, ClinicRoles.Veterinarian)]
+    [RequireClinicRole(ClinicRoles.Veterinarian)]
     public async Task<IActionResult> CancelConsultation(string consultationId, CancelConsultationRequest request)
     {
         if (string.IsNullOrWhiteSpace(request.Reason) || request.Reason.Length > 1000)
@@ -259,7 +259,7 @@ public sealed class ConsultationsController(ClinicDbContext dbContext, CurrentCl
     }
 
     [HttpPost("consultations/{consultationId}/amendments")]
-    [RequireClinicRole(ClinicRoles.ClinicAdmin, ClinicRoles.Veterinarian)]
+    [RequireClinicRole(ClinicRoles.Veterinarian)]
     public async Task<IActionResult> AddAmendment(string consultationId, CreateClinicalAmendmentRequest request)
     {
         if (string.IsNullOrWhiteSpace(request.Reason) || string.IsNullOrWhiteSpace(request.Note) ||

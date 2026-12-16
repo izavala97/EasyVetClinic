@@ -3,6 +3,7 @@
 **/obj/
 **/artifacts/
 **/node_modules/
+/.copilot-azure/sessions/
 **/dist/
 
 # Local configuration and secrets

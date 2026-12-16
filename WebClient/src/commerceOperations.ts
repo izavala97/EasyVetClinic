@@ -1,5 +1,14 @@
 import type { BillingAccount, BillingLine, BillingPayment, InventoryAdjustment, PaymentMethod } from './commerce'
 
+export function restorePending<T>(key: string, parse: (stored: string) => T, message: string) {
+  try {
+    const stored = sessionStorage.getItem(key)
+    return stored ? { operation: parse(stored), error: message } : { operation: null, error: '' }
+  } catch (failure) {
+    return { operation: null, error: failure instanceof Error ? failure.message : 'Pending operation could not be restored.' }
+  }
+}
+
 export function outstandingProductQuantity(lines: BillingLine[], productId: string, excludeLineId?: string): number {
   return lines.filter(line => line.itemType === 'Product' && line.catalogItemId === productId && line.id !== excludeLineId)
     .reduce((total, line) => total + Math.max(0, line.quantity - line.fulfilledQuantity), 0)

@@ -59,7 +59,7 @@ public sealed class ClinicController(ClinicDbContext dbContext, CurrentClinic cu
     {
         var clinicians = await dbContext.ClinicUsers.AsNoTracking().Where(user =>
             user.ClinicId == ClinicId && user.IsActive &&
-            (user.Role == ClinicRoles.ClinicAdmin || user.Role == ClinicRoles.Veterinarian))
+            user.Role == ClinicRoles.Veterinarian)
             .OrderBy(user => user.DisplayName).Select(user =>
                 new ClinicianSummary(user.EntraObjectId, user.DisplayName, user.ProfessionalTitles, user.LicenseNumber)).ToListAsync();
         if (currentClinic.Role == ClinicRoles.SuperAdmin)
@@ -74,7 +74,7 @@ public sealed class ClinicController(ClinicDbContext dbContext, CurrentClinic cu
         if (request.ProfessionalTitles.Length > 300 || request.LicenseNumber.Length > 100)
             return ValidationProblem("Titles must be at most 300 characters and license number at most 100.");
         var clinician = await dbContext.ClinicUsers.SingleOrDefaultAsync(user => user.ClinicId == ClinicId &&
-            user.EntraObjectId == objectId && user.IsActive && (user.Role == ClinicRoles.ClinicAdmin || user.Role == ClinicRoles.Veterinarian));
+            user.EntraObjectId == objectId && user.IsActive && user.Role == ClinicRoles.Veterinarian);
         if (clinician is null) return NotFound();
         clinician.ProfessionalTitles = request.ProfessionalTitles.Trim();
         clinician.LicenseNumber = request.LicenseNumber.Trim();

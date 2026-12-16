@@ -6,6 +6,9 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { apiFetch, ensureSuccess, type ConsultationHistoryItem, type Guardian, type Patient, type Clinician, getJson } from '../api'
 import { useAuthentication } from '../auth'
 import { PatientCareTimeline } from '../components/PatientCareTimeline'
+import { PatientFiles } from '../components/PatientFiles'
+import { PetPortrait } from '../components/PetPortrait'
+import { canRecordCare } from '../roles'
 import { printDocument, type PrintableDocument } from '../printing'
 
 const documentOptions = [
@@ -20,7 +23,9 @@ export function PatientDetailPage() {
   const { patientId } = useParams()
   const navigate = useNavigate()
   const { currentUser } = useAuthentication()
-  const clinicalAccess = ['ClinicAdmin', 'Veterinarian', 'SuperAdmin'].includes(currentUser?.role ?? '')
+  const clinicalAccess = canRecordCare(currentUser?.role)
+  const [section, setSection] = useState('Overview')
+  const [historyQuery, setHistoryQuery] = useState('')
   const [clinicians, setClinicians] = useState<Clinician[]>([])
   const [clinicianId, setClinicianId] = useState('')
   const [starting, setStarting] = useState(false)
@@ -104,7 +109,14 @@ export function PatientDetailPage() {
     if (!patient) return
     const form = new FormData(event.currentTarget)
     try {
-      const response = await apiFetch(`/api/patients/${patient.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: form.get('name'), species: form.get('species'), breed: form.get('breed'), sex: form.get('sex'), weight: form.get('weight'), color: form.get('color'), allergies: form.get('allergies'), distinguishingFeatures: form.get('distinguishingFeatures'), dateOfBirth: form.get('dateOfBirth') || null, photoUrl: form.get('photoUrl'), isActive: form.get('isActive') === 'on' }) })
+      const response = await apiFetch(`/api/patients/${patient.id}`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: form.get('name'), species: form.get('species'), breed: form.get('breed'), sex: form.get('sex'),
+          color: form.get('color'), allergies: form.get('allergies'), distinguishingFeatures: form.get('distinguishingFeatures'),
+          dateOfBirth: form.get('dateOfBirth') || null, isActive: form.get('isActive') === 'on',
+        }),
+      })
       await ensureSuccess(response)
       setPatient(await response.json() as Patient)
       setEditingPatient(false)
@@ -118,24 +130,49 @@ export function PatientDetailPage() {
 
   if (!patient) return <p className="loading-state">{t("Loading patient record...")}</p>
 
+  const visits = consultations.filter(visit => [visit.diagnosis, visit.clinicianName, visit.startedAt, t(visit.status)]
+    .some(value => value.toLowerCase().includes(historyQuery.trim().toLowerCase())))
+  const activeVisit = consultations.find(visit => visit.status === 'InProgress')
+
   return (
     <>
       <Link className="back-link" to="/patients"><ArrowLeft size={16} />{t("Back to patients")}</Link>
       <header className="topbar patient-page-title">
-        <div className="patient-title"><span className="pet-avatar large">{patient.name[0]}</span><div><p className="eyebrow">{t("Clinical record")}</p><h1>{patient.name}</h1><p>{patient.breed} · {t(patient.sex)}</p></div></div>
+        <div className="patient-title">
+          <button className="pet-avatar portrait" aria-label={t("Photos and files")} onClick={() => setSection('Files')}>
+            <PetPortrait patient={patient} />
+          </button>
+          <div><p className="eyebrow">{t("Clinical record")}</p><h1>{patient.name}</h1>
+            <p>{[t(patient.species), patient.breed, patient.weight || t("Not recorded")].filter(Boolean).join(' · ')}</p>
+          </div>
+        </div>
         {clinicalAccess && <div className="workflow-controls clinician-start"><label>{t("Treating clinician")}<select value={clinicianId} onChange={event => setClinicianId(event.target.value)}>
           <option value="">{t("Select clinician")}</option>{clinicians.map(item => <option key={item.objectId} value={item.objectId}>{item.displayName}</option>)}
         </select></label><button className="primary-action" type="button" disabled={starting || !clinicianId} onClick={() => void startConsultation()}><ClipboardPlus size={18} />{t("Start consultation")}</button></div>}
       </header>
       {error && <div className="notice error" role="alert">{t(error)}</div>}
-      <PatientCareTimeline patientId={patient.id} onWeightSaved={() => void getJson<Patient>(`/api/patients/${patient.id}`).then(setPatient).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : 'Patient could not be refreshed.'))} />
+      <div className="patient-summary">
+        <strong>{t("Allergies:")} {patient.allergies.join(', ') || t("Unknown / not assessed")}</strong>
+        <a href={`tel:${patient.guardianPhone}`}>{patient.guardianName} · {patient.guardianPhone}</a>
+        {activeVisit && <Link to={`/consultations/${activeVisit.id}`}>{t(clinicalAccess ? "Resume consultation" : "View consultation")} · {activeVisit.clinicianName}</Link>}
+        <Link to={`/checkout?patientId=${patient.id}`}>{t("Checkout")}</Link>
+      </div>
+      <div className="record-tabs" role="group" aria-label={t("Clinical record")}>
+        {['Overview', 'History', 'Care', 'Files', 'Guardians'].map(name =>
+          <button type="button" key={name} aria-pressed={section === name} onClick={() => setSection(name)}>{t(name)}</button>)}
+      </div>
+      <div hidden={section !== 'Care'}>
+        <PatientCareTimeline patientId={patient.id} onWeightSaved={() => void getJson<Patient>(`/api/patients/${patient.id}`).then(setPatient).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : 'Patient could not be refreshed.'))} />
+      </div>
+      <div hidden={section !== 'Guardians'}>
       <section className="panel"><label>{t("Primary guardian")}<select value={patient.guardianId} onChange={event => {
         const guardianId = event.target.value
         void apiFetch(`/api/patients/${patient.id}/primary-guardian/${guardianId}`, { method: 'PUT' })
           .then(ensureSuccess).then(() => getJson<Patient>(`/api/patients/${patient.id}`)).then(setPatient)
           .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : 'Primary guardian could not be updated.'))
       }}>{patient.guardians.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label></section>
-      <section className="content-grid patient-record-grid">
+      </div>
+      <div hidden={section !== 'Overview'}>
         <section className="panel">
           <div className="panel-heading"><div><p className="eyebrow">{t("Patient overview")}</p><h2>{t("Record details")}</h2></div><button className="icon-button" type="button" aria-label={t("Edit patient")} onClick={() => setEditingPatient(value => !value)}><Pencil size={17} /></button></div>
           {editingPatient ? <form className="record-edit-form" onSubmit={savePatient}>
@@ -143,16 +180,15 @@ export function PatientDetailPage() {
             <label>{t("Species")}<input name="species" defaultValue={patient.species} required /></label>
             <label>{t("Breed")}<input name="breed" defaultValue={patient.breed} /></label>
             <label>{t("Sex")}<input name="sex" defaultValue={patient.sex} /></label>
-            <label>{t("Weight summary")}<input name="weight" defaultValue={patient.weight} /></label>
             <label>{t("Color")}<input name="color" defaultValue={patient.color} /></label>
-            <label>{t("Allergies")}<input name="allergies" defaultValue={patient.allergies.join('; ')} /></label>
+            {clinicalAccess && <label>{t("Allergies")}<input name="allergies" defaultValue={patient.allergies.join('; ')} /></label>}
             <label>{t("Distinguishing features")}<input name="distinguishingFeatures" defaultValue={patient.distinguishingFeatures} /></label>
             <label>{t("Date of birth")}<input name="dateOfBirth" type="date" defaultValue={patient.dateOfBirth ?? ''} /></label>
-            <label>{t("Photo URL")}<input name="photoUrl" type="url" defaultValue={patient.photoUrl} /></label>
             <label className="toggle-field"><input name="isActive" type="checkbox" defaultChecked={patient.isActive} />{t("Active patient")}</label>
             <button className="secondary-action" type="submit"><Save size={16} />{t("Save patient")}</button>
           </form> : <dl className="record-details">
             <div><dt>{t("Species")}</dt><dd>{t(patient.species)}</dd></div>
+            <div><dt>{t("Date of birth")}</dt><dd>{patient.dateOfBirth || t("Unknown")}</dd></div>
             <div><dt>{t("Breed")}</dt><dd>{patient.breed || t("Unknown")}</dd></div>
             <div><dt>{t("Sex")}</dt><dd>{t(patient.sex || 'Unknown')}</dd></div>
             <div><dt>{t("Weight")}</dt><dd>{patient.weight || t("Not recorded")}</dd></div>
@@ -162,10 +198,29 @@ export function PatientDetailPage() {
             <div><dt>{t("Last visit")}</dt><dd>{patient.lastVisit || t("Not recorded")}</dd></div>
           </dl>}
         </section>
-      <section className="panel patient-consultation-history"><div className="panel-heading"><div><p className="eyebrow">{t("Clinical timeline")}</p><h2>{t("Recent consultations")}</h2></div><Link className="secondary-action" to={`/consultations?query=${encodeURIComponent(patient.name)}`}>{t("View all")}</Link></div><div className="history-list">{consultations.slice(0, 4).map((consultation) => <Link to={`/consultations/${consultation.id}`} key={consultation.id}><span>{new Date(consultation.startedAt).toLocaleDateString(i18n.language)}</span><strong>{consultation.diagnosis || (consultation.status === 'InProgress' ? t("Clinical notes in progress") : t("No diagnosis recorded"))}</strong><small>{consultation.clinicianName} · {t(consultation.status === 'InProgress' ? t("In progress") : consultation.status)}</small></Link>)}</div>{consultations.length === 0 && <p className="empty-state">{t("No consultations have been recorded for this patient.")}</p>}</section>
-      </section>
+      </div>
+      {(section === 'Overview' || section === 'History') && <section className="panel patient-consultation-history">
+        <div className="panel-heading"><h2>{t(section === 'History' ? "Clinical timeline" : "Recent consultations")}</h2>
+          {section === 'Overview' && <button className="secondary-action" onClick={() => setSection('History')}>{t("View all")} ({consultations.length})</button>}
+        </div>
+        {section === 'History' && <label>{t("Search by diagnosis, date or clinician")}<input type="search" value={historyQuery} onChange={event => setHistoryQuery(event.target.value)} /></label>}
+        <div className="history-list">{(section === 'History' ? visits : consultations.slice(0, 3)).map(visit =>
+          <Link to={`/consultations/${visit.id}`} key={visit.id}>
+            <span>{new Date(visit.startedAt).toLocaleDateString(i18n.language)}</span>
+            <strong>{visit.diagnosis || t(visit.status === 'InProgress' ? "Clinical notes in progress" : "No diagnosis recorded")}</strong>
+            <small>{visit.clinicianName} · {t(visit.status)}</small>
+          </Link>)}</div>
+        {!consultations.length && <p className="empty-state">{t("No consultations have been recorded for this patient.")}</p>}
+        {section === 'History' && !!consultations.length && !visits.length && <p>{t("No matching consultations.")}</p>}
+      </section>}
+      <div hidden={section !== 'Guardians'}>
       <section className="panel patient-guardians"><div className="panel-heading"><div><p className="eyebrow">{t("Guardians")}</p><h2>{t("Linked contacts")}</h2></div><Link className="secondary-action" to={`/guardians/new?patientId=${patient.id}&returnTo=${encodeURIComponent(`/patients/${patient.id}`)}`}><Pencil size={16} />{t("Add new guardian")}</Link></div><div className="guardian-list">{patient.guardians.map((linkedGuardian) => <article key={linkedGuardian.id}><strong>{linkedGuardian.name}</strong><span>{linkedGuardian.phone}{linkedGuardian.alternatePhone && ` · ${linkedGuardian.alternatePhone}`}</span><small>{linkedGuardian.id === patient.guardianId ? t("Primary guardian") : t("Additional guardian")}</small>{linkedGuardian.id !== patient.guardianId && <button className="icon-button" type="button" aria-label={t("Remove {{value0}}", { value0: linkedGuardian.name })} onClick={() => void removeGuardian(linkedGuardian.id)}><Trash2 size={16} /></button>}</article>)}</div>{availableGuardians.some((candidate) => !patient.guardians.some((linkedGuardian) => linkedGuardian.id === candidate.id)) && <div className="existing-guardian"><label>{t("Link an existing guardian")}<select value={guardianIdToLink} onChange={(event) => setGuardianIdToLink(event.target.value)}><option value="">{t("Select guardian")}</option>{availableGuardians.filter((candidate) => !patient.guardians.some((linkedGuardian) => linkedGuardian.id === candidate.id)).map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.name} - {candidate.phone}</option>)}</select></label><button className="secondary-action" type="button" disabled={!guardianIdToLink} onClick={() => void linkExistingGuardian()}>{t("Link guardian")}</button></div>}</section>
-      <section className="panel documents"><div className="panel-heading"><div><p className="eyebrow">{t("Linked documents")}</p><h2>{t("Clinical forms")}</h2></div><FileText size={22} /></div><div className="document-actions">{documentOptions.map((document) => <button key={document.id} type="button" onClick={() => void prepareDocument(document.id)}><FileText size={18} />{t(document.label)}</button>)}</div></section>
+      </div>
+      <div hidden={section !== 'Files'}>
+        <PatientFiles key={patient.id} patientId={patient.id} canUpload={clinicalAccess}
+          onPortrait={url => setPatient(current => current && { ...current, photoUrl: url })} />
+        <section className="panel documents"><div className="panel-heading"><div><p className="eyebrow">{t("Linked documents")}</p><h2>{t("Clinical forms")}</h2></div><FileText size={22} /></div><div className="document-actions">{documentOptions.map((document) => <button key={document.id} type="button" onClick={() => void prepareDocument(document.id)}><FileText size={18} />{t(document.label)}</button>)}</div></section>
+      </div>
     </>
   )
 }

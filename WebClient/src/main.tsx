@@ -1,7 +1,8 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, createRoutesFromElements, Route, RouterProvider } from 'react-router-dom'
-import { AuthenticationProvider, initializeAuthentication } from './auth.tsx'
+import { AuthenticationProvider } from './AuthenticationProvider'
+import { initializeAuthentication } from './auth'
 import { ClinicLanguage } from './ClinicLanguage'
 import './i18n'
 import './index.css'
@@ -12,8 +13,6 @@ import { PatientDetailPage } from './pages/PatientDetailPage.tsx'
 import { PatientsPage } from './pages/PatientsPage.tsx'
 import { GuardiansPage } from './pages/GuardiansPage.tsx'
 import { CheckoutPage } from './pages/CheckoutPage.tsx'
-import { CatalogPage } from './pages/CatalogPage.tsx'
-import { InventoryPage } from './pages/InventoryPage.tsx'
 import { ConsultationPage } from './pages/ConsultationPage.tsx'
 import { ConsultationsPage } from './pages/ConsultationsPage.tsx'
 import { ClinicProfilePage } from './pages/ClinicProfilePage.tsx'
@@ -23,7 +22,6 @@ import { SchedulePage } from './pages/SchedulePage.tsx'
 import { AppointmentsPage } from './pages/AppointmentsPage.tsx'
 import { OnboardingPage } from './pages/OnboardingPage.tsx'
 import { PlatformAdminPage } from './pages/PlatformAdminPage.tsx'
-import { ClinicAdminPage } from './pages/ClinicAdminPage.tsx'
 import { InvitationPage } from './pages/InvitationPage.tsx'
 
 await initializeAuthentication()
@@ -44,12 +42,12 @@ const router = createBrowserRouter(createRoutesFromElements(
           <Route path="documents" element={<DocumentsPage />} />
           <Route path="checkout" element={<CheckoutPage />} />
           <Route path="point-of-sale" element={<CheckoutPage />} />
-          <Route path="catalog" element={<CatalogPage />} />
-          <Route path="inventory" element={<InventoryPage />} />
+          <Route path="catalog" lazy={async () => ({ Component: (await import('./pages/CatalogPage')).CatalogPage })} />
+          <Route path="inventory" lazy={async () => ({ Component: (await import('./pages/InventoryPage')).InventoryPage })} />
           <Route path="clinic-profile" element={<ClinicProfilePage />} />
           <Route path="onboarding" element={<OnboardingPage />} />
           <Route path="platform" element={<PlatformAdminPage />} />
-          <Route path="clinic-admin" element={<ClinicAdminPage />} />
+          <Route path="clinic-admin" lazy={async () => ({ Component: (await import('./pages/ClinicAdminPage')).ClinicAdminPage })} />
           <Route path="invite" element={<InvitationPage />} />
         </Route>
 ))
