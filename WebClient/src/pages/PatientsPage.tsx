@@ -1,14 +1,16 @@
 import { useTranslation } from '../useTranslation'
+import { PetPortrait } from '../components/PetPortrait'
 import { useEffect, useState } from 'react'
 import { Search, Stethoscope, UserRoundPlus } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { type Patient, getJson } from '../api'
 
 export function PatientsPage() {
   const { t } = useTranslation()
 
   const [patients, setPatients] = useState<Patient[]>([])
-  const [query, setQuery] = useState('')
+  const [params] = useSearchParams()
+  const [query, setQuery] = useState(params.get('query') ?? '')
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -36,7 +38,7 @@ export function PatientsPage() {
         <div className="patient-list directory-list">
           {patients.map((patient) => (
             <Link className="patient-row" to={`/patients/${patient.id}`} key={patient.id}>
-              <span className="pet-avatar">{patient.name[0]}</span>
+              <PetPortrait patient={patient} />
               <span><strong>{patient.name}</strong><small>{t(patient.species)} · {patient.guardianName}</small></span>
             </Link>
           ))}

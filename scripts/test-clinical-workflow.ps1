@@ -21,6 +21,7 @@ function Start-ClinicalApi([string]$identity, [string]$email) {
     $start.Environment['ASPNETCORE_URLS'] = $url
     $start.Environment['ConnectionStrings__ClinicDatabase'] = "Data Source=$database"
     $start.Environment['Database__Provider'] = 'Sqlite'
+    $start.Environment['PatientStorage__Directory'] = Join-Path $directory 'attachments'
     $start.Environment['PlatformAdministration__OwnerObjectId'] = 'owner'
     $start.Environment['DevelopmentIdentity__ObjectId'] = $identity
     $start.Environment['DevelopmentIdentity__DisplayName'] = $identity
@@ -68,7 +69,8 @@ try {
     $clinic = Request $owner 'onboarding/clinic' 'POST' $profile 201
     $vet = Start-ClinicalApi 'vet' 'vet@example.test'
     $staff = Start-ClinicalApi 'staff' 'staff@example.test'
-    foreach ($member in @(@{ base = $vet; email = 'vet@example.test'; role = 'Veterinarian' }, @{ base = $staff; email = 'staff@example.test'; role = 'Staff' })) {
+    $admin = Start-ClinicalApi 'admin' 'admin@example.test'
+    foreach ($member in @(@{ base = $vet; email = 'vet@example.test'; role = 'Veterinarian' }, @{ base = $staff; email = 'staff@example.test'; role = 'Staff' }, @{ base = $admin; email = 'admin@example.test'; role = 'ClinicAdmin' })) {
         $invite = Request $owner 'clinic/invitations' 'POST' @{ email = $member.email; role = $member.role } 200 $clinic.id
         $null = Request $member.base 'invitations/accept' 'POST' @{ token = $invite.token }
     }
@@ -103,6 +105,39 @@ try {
         newGuardian = @{ name = 'Guardian'; phone = '5550100' }
     } 201
     Check ($patient.guardianName -eq 'Guardian') 'Combined intake should create and link the guardian.'
+    $clinicians = Request $admin 'clinicians'
+    Check (@($clinicians).Count -eq 1 -and $clinicians.objectId -eq 'vet') 'Only veterinarians should be available for scheduling.'
+    $null = Request $admin "patients/$($patient.id)/consultations" 'POST' @{ clinicianObjectId = 'vet' } 403
+    $null = Request $admin "patients/$($patient.id)/weights" 'POST' @{ value = 3; unit = 'kg'; measuredOn = '2026-10-07'; recordedBy = 'admin' } 403
+    $path = "patients/$($patient.id)/files"
+    $photo = Join-Path $directory 'photo.png'
+    $bytes = [Convert]::FromBase64String('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=')
+    [IO.File]::WriteAllBytes($photo, $bytes)
+    $form = @{ file = Get-Item $photo }
+    foreach ($reader in @($staff, $admin)) {
+        $denied = Invoke-WebRequest "$reader/api/$path" -Method Post -Form $form -SkipHttpErrorCheck
+        Check ($denied.StatusCode -eq 403) 'Read-only members cannot attach files.'
+    }
+    $upload = Invoke-WebRequest "$vet/api/$path" -Method Post -Form $form
+    $file = ConvertFrom-Json $upload.Content
+    Check ($upload.StatusCode -eq 201 -and $file.size -eq $bytes.Length) 'Upload must return file metadata.'
+    $stored = Get-ChildItem (Join-Path $directory 'attachments') -Recurse -File
+    Check ($stored.Name -eq ([guid]$file.id).ToString('N') -and $stored.Length -eq $bytes.Length) 'Local files must use opaque IDs outside the database.'
+    $files = Request $staff $path
+    Check ($files.id -eq $file.id -and !$files.content) 'Reception should see metadata without file bytes.'
+    $download = Invoke-WebRequest "$staff/api/$path/$($file.id)"
+    $null = Request $staff "$path/$($file.id)/portrait" 'PUT' $null 403
+    $null = Request $vet "$path/$($file.id)/portrait" 'PUT' $null 204
+    $updated = Request $staff "patients/$($patient.id)"
+    Check ($updated.photoUrl -eq "/api/$path/$($file.id)") 'The portrait should reference the private image.'
+    Check ([Convert]::ToBase64String($download.Content) -eq [Convert]::ToBase64String($bytes)) 'File bytes must round trip.'
+    $other = Request $owner 'onboarding/clinic' 'POST' @{ name = 'Other clinic'; address = ''; logoUrl = '' } 201
+    $null = Request $owner "$path/$($file.id)" 'GET' $null 404 $other.id
+    Remove-Item -LiteralPath $stored.FullName
+    $null = Request $staff "$path/$($file.id)" 'GET' $null 503
+    [IO.File]::WriteAllText($photo, 'Not a PNG')
+    $invalid = Invoke-WebRequest "$vet/api/$path" -Method Post -Form $form -SkipHttpErrorCheck
+    Check ($invalid.StatusCode -eq 400) 'Reject mismatched image signatures.'
     $null = Request $staff 'patients' 'POST' @{
         guardianIds = @(); name = 'Duplicate'; species = 'Feline'; breed = ''; sex = ''; weight = ''; color = ''; allergies = ''
         newGuardian = @{ name = 'Duplicate'; phone = '5550100' }
@@ -162,6 +197,7 @@ try {
     Check ($visit.clinicianName -eq 'vet' -and $visit.clinicianTitles -eq 'DVM' -and $visit.clinicianLicenseNumber -eq 'TEST-123') 'Clinical attribution must snapshot the assigned clinician.'
     $save = @{ chiefComplaint = 'Routine'; clinicalNotes = 'Healthy'; diagnosis = 'Wellness'; instructions = 'Follow up'; status = 'InProgress'; prescriptionItems = @(@{ medicationName = 'External medication'; presentation = 'Tablet'; concentration = ''; dosageDirections = 'As directed'; sortOrder = 0 }); expectedVersion = $visit.version }
     $null = Request $staff "consultations/$($visit.id)" 'PUT' $save 403
+    $null = Request $admin "consultations/$($visit.id)" 'PUT' $save 403
     $saved = Request $vet "consultations/$($visit.id)" 'PUT' $save
     $null = Request $vet "consultations/$($visit.id)" 'PUT' $save 409
     $save.expectedVersion = $saved.version

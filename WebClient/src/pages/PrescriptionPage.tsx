@@ -1,28 +1,74 @@
-import i18n from '../i18n'
-import { useTranslation } from '../useTranslation'
 import { useEffect, useState } from 'react'
 import { ArrowLeft, Printer } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import { type ClinicProfile, type Consultation, getJson } from '../api'
+import { canPrintPrescription, prescriptionHeader } from '../printing'
+import { useTranslation } from '../useTranslation'
 
 export function PrescriptionPage() {
-  const { t } = useTranslation()
-
   const { consultationId } = useParams()
-  const [consultation, setConsultation] = useState<Consultation | null>(null)
-  const [clinic, setClinic] = useState<ClinicProfile | null>(null)
+  return consultationId && <Prescription key={consultationId} id={consultationId} />
+}
+
+function Prescription({ id }: { id: string }) {
+  const { t } = useTranslation()
+  const [data, setData] = useState<{ visit: Consultation; clinic: ClinicProfile }>()
   const [error, setError] = useState('')
+  const [logoState, setLogoState] = useState<'loading' | 'ready' | 'failed'>('loading')
 
   useEffect(() => {
-    if (consultationId) void Promise.all([getJson<Consultation>(`/api/consultations/${consultationId}`), getJson<ClinicProfile>('/api/clinic')]).then(([consultationRecord, clinicProfile]) => {
-      setConsultation(consultationRecord)
-      setClinic(clinicProfile)
-    }).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : 'Prescription could not be loaded.'))
-  }, [consultationId])
+    let active = true
+    void Promise.all([getJson<Consultation>(`/api/consultations/${id}`), getJson<ClinicProfile>('/api/clinic')])
+      .then(([visit, clinic]) => { if (active) setData({ visit, clinic }) })
+      .catch((cause: unknown) => {
+        if (active) setError(cause instanceof Error ? cause.message : 'Prescription could not be loaded.')
+      })
+    return () => { active = false }
+  }, [id])
 
   if (error) return <div className="notice error" role="alert">{t(error)}</div>
-  if (!consultation || !clinic) return <p className="loading-state">{t("Loading prescription...")}</p>
-  if (consultation.status !== 'Completed') return <div className="notice error">{t("Finalize clinical care before printing a prescription.")}</div>
-  const credentials = [consultation.clinicianName, consultation.clinicianTitles, consultation.clinicianLicenseNumber && t('License {{number}}', { number: consultation.clinicianLicenseNumber })].filter(Boolean).join(' · ')
-  return <article className="prescription-print"><div className="print-toolbar"><Link className="back-link" to={`/consultations/${consultation.id}`}><ArrowLeft size={16} />{t("Back to consultation")}</Link><button className="primary-action" type="button" onClick={() => window.print()}><Printer size={18} />{t("Print prescription")}</button></div><header><p className="eyebrow">{clinic.name}</p><h1>{t("Veterinary prescription")}</h1><p>{credentials}</p>{clinic.address && <p className="clinic-address">{clinic.address}</p>}</header><section><div><strong>{t("Patient")}</strong><span>{consultation.patientName}</span></div><div><strong>{t("Guardian")}</strong><span>{consultation.guardianName}</span></div><div><strong>{t("Date")}</strong><span>{new Date(consultation.startedAt).toLocaleDateString(i18n.language)}</span></div></section><h2>{t("Diagnosis")}</h2><p>{consultation.diagnosis || t("Not recorded")}</p><section className="medication-directions"><h2>{t("Medication directions")}</h2><table><thead><tr><th>{t("Medication")}</th><th>{t("Presentation")}</th><th>{t("Concentration")}</th><th>{t("Directions")}</th></tr></thead><tbody>{consultation.prescriptionItems.map((item) => <tr key={item.id ?? item.sortOrder}><td>{item.medicationName}</td><td>{item.presentation}</td><td>{item.concentration}</td><td>{item.dosageDirections}</td></tr>)}</tbody></table></section><h2>{t("Instructions")}</h2><p>{consultation.instructions || t("No additional instructions.")}</p>{consultation.prescriptionLastUpdatedAt && <p className="prescription-audit">{t("Prescription last updated:")} {new Date(consultation.prescriptionLastUpdatedAt).toLocaleString(i18n.language)}</p>}</article>
+  if (!data) return <p className="loading-state">{t("Loading prescription...")}</p>
+  const { visit, clinic } = data
+  const back = <Link className="back-link" to={`/consultations/${id}`}><ArrowLeft size={16} />{t("Back to consultation")}</Link>
+  if (!canPrintPrescription(visit)) return <>{back}<p className="notice" role="alert">
+    {visit.status === 'Completed' ? t("This consultation has no prescribed medication.") : t("Finalize clinical care before printing a prescription.")}
+  </p></>
+
+  const header = prescriptionHeader(clinic, visit)
+  return <article className="prescription-print">
+    <div className="print-toolbar">
+      {back}
+      <button className="primary-action" disabled={!!header.logo && logoState === 'loading'} onClick={() => window.print()}>
+        <Printer size={18} />{t("Print prescription")}
+      </button>
+      {clinic.logoUrl && (!header.logo || logoState === 'failed') &&
+        <p role="status">{t("The clinic logo is unavailable. The prescription will print without it.")}</p>}
+    </div>
+    <header>
+      {header.logo && logoState !== 'failed' && <img src={header.logo} alt="" referrerPolicy="no-referrer"
+        onLoad={() => setLogoState('ready')} onError={() => setLogoState('failed')} />}
+      <div><strong>{header.clinicName}</strong>{header.address && <p>{header.address}</p>}</div>
+    </header>
+    <h1>{t("Veterinary prescription")}</h1>
+    <section>
+      <div><strong>{t("Patient")}</strong><span>{visit.patientName}</span></div>
+      <div><strong>{t("Guardian")}</strong><span>{visit.guardianName}</span></div>
+      <div><strong>{t("Date")}</strong><span>{header.date}</span></div>
+    </section>
+    <h2>{t("Diagnosis")}</h2>
+    <p>{visit.diagnosis || t("Not recorded")}</p>
+    <h2>{t("Medication directions")}</h2>
+    <ol>{visit.prescriptionItems.map(item => <li key={item.id ?? item.sortOrder}>
+      <strong>{item.medicationName}</strong>
+      <div>{[item.presentation, item.concentration].filter(Boolean).join(' · ')}</div>
+      <p>{item.dosageDirections}</p>
+    </li>)}</ol>
+    <h2>{t("Instructions")}</h2>
+    <p>{visit.instructions || t("No additional instructions.")}</p>
+    <footer>
+      <strong>{header.clinician}</strong>
+      {header.license && <span>{t("License {{number}}", { number: header.license })}</span>}
+      <span className="signature-line">{t("Veterinarian signature")}</span>
+    </footer>
+  </article>
 }

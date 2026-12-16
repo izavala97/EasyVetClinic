@@ -1,6 +1,24 @@
 import type { AccountReceipt } from './commerce'
 import i18n from './i18n.ts'
 import { formatDate, formatDateTime, formatMoney } from './format.ts'
+import type { ClinicProfile, Consultation } from './api'
+import { clinicDateTime } from './schedule.ts'
+
+export function canPrintPrescription(visit: Consultation) {
+  return visit.status === 'Completed' && visit.prescriptionItems.length > 0
+}
+
+export function prescriptionHeader(clinic: ClinicProfile, visit: Consultation) {
+  const issued = visit.prescriptionLastUpdatedAt ?? visit.startedAt
+  return {
+    clinicName: clinic.name,
+    address: clinic.address,
+    logo: /^https:\/\//i.test(clinic.logoUrl) ? clinic.logoUrl : '',
+    date: formatDate(clinicDateTime(issued, clinic.timeZoneId).date),
+    clinician: [visit.clinicianTitles, visit.clinicianName].filter(Boolean).join(' '),
+    license: visit.clinicianLicenseNumber,
+  }
+}
 
 export type PrintableDocument = { title: string; fields: Record<string, string>; preparedBy: string }
 

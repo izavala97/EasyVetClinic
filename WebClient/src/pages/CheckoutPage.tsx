@@ -7,7 +7,7 @@ import { ArrowRight, Check, CircleDollarSign, Plus, Printer, ReceiptText, Shoppi
 import { getJson, type Patient } from '../api'
 import { useAuthentication } from '../auth'
 import { CommerceError, commerceApi, type AccountReceipt, type BillingAccount, type BillingPayment, type CatalogItem, type PaymentMethod } from '../commerce'
-import { canFulfillAccount, confirmedPayment, createSingleFlight, outstandingProductQuantity, parsePendingPayment, preserveAccountPatientContext, validCurrencyAmount, type PendingPayment } from '../commerceOperations'
+import { canFulfillAccount, confirmedPayment, createSingleFlight, outstandingProductQuantity, parsePendingPayment, preserveAccountPatientContext, restorePending, validCurrencyAmount, type PendingPayment } from '../commerceOperations'
 import '../commerce.css'
 import i18n from '../i18n'
 import { printReceipt } from '../printing'
@@ -36,9 +36,6 @@ export function ConsultationCharges({ consultationId, patientId, disabled = fals
   const [loading, setLoading] = useState(true)
   useEffect(() => {
     let active = true
-    setLoading(true)
-    setError('')
-    setAccount(null)
     const key = JSON.stringify([currentUser?.objectId, currentUser?.clinicId, consultationId, patientId, disabled])
     void loadLinkedAccount(key, async () => {
       try {
@@ -55,6 +52,7 @@ export function ConsultationCharges({ consultationId, patientId, disabled = fals
     }).then(existing => {
       if (active) setAccount(existing)
     }).catch((failure: unknown) => {
+      if (disabled && failure instanceof CommerceError && failure.status === 404) return
       if (active) setError(failure instanceof Error ? failure.message : 'Consultation charges could not be loaded.')
     }).finally(() => {
       if (active) setLoading(false)
@@ -69,13 +67,19 @@ export function ConsultationCharges({ consultationId, patientId, disabled = fals
 }
 
 export function CheckoutPage() {
+  const [params] = useSearchParams()
+  return <CheckoutWorkspace key={params.toString()} />
+}
+
+function CheckoutWorkspace() {
   const { t } = useTranslation()
   const [searchParams] = useSearchParams()
   const consultationId = searchParams.get('consultationId')
   const [patients, setPatients] = useState<Patient[]>([])
   const [accounts, setAccounts] = useState<BillingAccount[]>([])
   const [selectedAccount, setSelectedAccount] = useState<BillingAccount | null>(null)
-  const [patientId, setPatientId] = useState('')
+  const [patientId, setPatientId] = useState(searchParams.get('patientId') ?? '')
+  const [accountQuery, setAccountQuery] = useState('')
   const [showHistory, setShowHistory] = useState(false)
   const [error, setError] = useState('')
   const [creationNeedsRefresh, setCreationNeedsRefresh] = useState(false)
@@ -83,30 +87,36 @@ export function CheckoutPage() {
   const [busy, setBusy] = useState(false)
   const accountCreateLock = useRef(false)
 
-  const load = useCallback(async () => {
-    const [patientData, accountData] = await Promise.all([getJson<Patient[]>('/api/patients'), commerceApi.listAccounts()])
+  const load = useCallback(() => Promise.all([
+    getJson<Patient[]>('/api/patients'), commerceApi.listAccounts(),
+    consultationId ? commerceApi.getConsultationAccount(consultationId) : null,
+  ]).then(([patientData, accountData, linkedAccount]) => {
     setPatients(patientData)
     setAccounts(accountData)
-    if (consultationId) {
-      const linkedAccount = await commerceApi.getConsultationAccount(consultationId)
+    if (linkedAccount) {
       setAccounts(current => [linkedAccount, ...current.filter(item => item.id !== linkedAccount.id)])
       setSelectedAccount(linkedAccount)
       setShowHistory(linkedAccount.status === 'Closed' || linkedAccount.status === 'Voided')
     } else {
       setSelectedAccount(current => current ? accountData.find(account => account.id === current.id) ?? null : null)
     }
-  }, [consultationId])
+  }), [consultationId])
 
   useEffect(() => {
-    setLoading(true)
-    setError('')
-    setSelectedAccount(null)
     void load().catch((failure: unknown) => setError(failure instanceof Error ? failure.message : 'Checkout data could not be loaded.'))
       .finally(() => setLoading(false))
   }, [load])
 
-  const pendingAccounts = accounts.filter(account => account.status === 'Draft' || account.status === 'Open')
-  const historyAccounts = accounts.filter(account => account.status === 'Closed' || account.status === 'Voided')
+  const matches = accounts.filter(account => (!patientId || account.patientId === patientId) &&
+    accountPatientLabel(account).toLowerCase().includes(accountQuery.trim().toLowerCase()))
+  const pendingAccounts = matches.filter(account => account.status === 'Draft' || account.status === 'Open')
+  const historyAccounts = matches.filter(account => account.status === 'Closed' || account.status === 'Voided')
+  const selectedPatientMissing = !!patientId && !patients.some(patient => patient.id === patientId)
+  const selectedId = selectedAccount?.id
+  const detail = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (selectedId && window.matchMedia('(max-width: 1200px)').matches) detail.current?.scrollIntoView({ block: 'start' })
+  }, [selectedId])
 
   async function startAccount() {
     if (accountCreateLock.current) return
@@ -152,11 +162,15 @@ export function CheckoutPage() {
       <div className="checkout-account-list">
         <section className="panel">
           <div className="panel-heading"><div><p className="eyebrow">{t("Start checkout")}</p><h2>{t("New account")}</h2></div><ReceiptText size={22} /></div>
-          <label className="commerce-field">{t("Patient (optional)")}<select value={patientId} onChange={event => setPatientId(event.target.value)}><option value="">{t("Walk-in account")}</option>{patients.map(patient => <option key={patient.id} value={patient.id}>{patient.name} · {patient.guardianName}</option>)}</select></label>
-          <button className="primary-action" type="button" disabled={busy || loading || creationNeedsRefresh} onClick={() => void startAccount()}><ReceiptText size={17} />{t("Create account")}</button>
+          <label className="commerce-field">{t("Patient (optional)")}<select value={patientId} onChange={event => {
+            setPatientId(event.target.value); setSelectedAccount(null); setAccountQuery('')
+          }}><option value="">{t("Walk-in account")}</option>{selectedPatientMissing && <option value={patientId} disabled>{t("Select a patient")}</option>}{patients.map(patient => <option key={patient.id} value={patient.id}>{patient.name} · {patient.guardianName}</option>)}</select></label>
+          {patientId && pendingAccounts.length > 0 && <p>{t("Review pending accounts below before creating another.")}</p>}
+          <button className="primary-action" type="button" disabled={busy || loading || creationNeedsRefresh || selectedPatientMissing} onClick={() => void startAccount()}><ReceiptText size={17} />{t("Create account")}</button>
         </section>
         <section className="panel">
           <div className="panel-heading"><div><p className="eyebrow">{t("Unsettled")}</p><h2>{t("Pending accounts")}</h2></div><CircleDollarSign size={22} /></div>
+          {!patientId && <label className="commerce-field">{t("Search accounts by patient")}<input type="search" value={accountQuery} onChange={event => setAccountQuery(event.target.value)} /></label>}
           {loading ? <p className="loading-state">{t("Loading accounts...")}</p> : pendingAccounts.length === 0 ? <p className="empty-state">{t("There are no pending accounts.")}</p> : <div className="account-list">{pendingAccounts.map(account => <AccountListItem key={account.id} account={account} selected={selectedAccount?.id === account.id} onSelect={() => setSelectedAccount(account)} />)}</div>}
         </section>
         <section className="panel">
@@ -164,7 +178,7 @@ export function CheckoutPage() {
           {showHistory && (historyAccounts.length ? <div className="account-list">{historyAccounts.map(account => <AccountListItem key={account.id} account={account} selected={selectedAccount?.id === account.id} onSelect={() => setSelectedAccount(account)} />)}</div> : <p className="empty-state">{t("No completed or cancelled accounts yet.")}</p>)}
         </section>
       </div>
-      <section className="panel checkout-detail">
+      <section className="panel checkout-detail" ref={detail}>
         {selectedAccount
           ? <AccountWorkspace key={selectedAccount.id} account={selectedAccount} setAccount={updateAccount} showPayments />
           : <div className="checkout-empty"><ReceiptText size={36} /><h2>{t("Choose an account")}</h2><p>{t("Create a new account or select a pending account to add items, take payment, or fulfill products.")}</p></div>}
@@ -206,28 +220,14 @@ function AccountWorkspace({ account, setAccount, disabled = false, showPayments 
   const [overridePrice, setOverridePrice] = useState('')
   const [overrideReason, setOverrideReason] = useState('')
   const [receipt, setReceipt] = useState<AccountReceipt | null>(null)
-  const [error, setError] = useState('')
-  const [needsRefresh, setNeedsRefresh] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [pendingPayment, setPendingPayment] = useState<PendingPayment | null>(null)
-  const mutationLock = useRef(false)
   const pendingStorageKey = `easyvet.payment.pending.${currentUser?.clinicId}.${account.id}`
-
-  useEffect(() => {
-    setPendingPayment(null)
-    setNeedsRefresh(false)
-    try {
-      const stored = sessionStorage.getItem(pendingStorageKey)
-      if (stored) {
-        setPendingPayment(parsePendingPayment(stored))
-        setNeedsRefresh(true)
-        setError('A payment is awaiting confirmation. Retry the same payment before recording another.')
-      }
-    } catch (failure) {
-      setNeedsRefresh(true)
-      setError(failure instanceof Error ? failure.message : 'Pending payment operations could not be restored.')
-    }
-  }, [pendingStorageKey])
+  const [initial] = useState(() => restorePending(pendingStorageKey, parsePendingPayment,
+    'A payment is awaiting confirmation. Retry the same payment before recording another.'))
+  const [error, setError] = useState(initial.error)
+  const [needsRefresh, setNeedsRefresh] = useState(!!initial.error)
+  const [busy, setBusy] = useState(false)
+  const [pendingPayment, setPendingPayment] = useState<PendingPayment | null>(initial.operation)
+  const mutationLock = useRef(false)
 
   useEffect(() => {
     void Promise.all([commerceApi.listCatalog('Product'), commerceApi.listCatalog('Service')])
@@ -456,9 +456,13 @@ function AccountWorkspace({ account, setAccount, disabled = false, showPayments 
       <form className="payment-form" onSubmit={event => void takePayment(event)}>
         <h3>{t("Record a payment")}</h3>
         <fieldset className="payment-fields commerce-fields" disabled={busy || needsRefresh || !!pendingPayment}>
-          <label className="commerce-field">{t("Amount")}<input type="number" min="0.01" max={account.balanceDue} step="0.01" required value={paymentAmount} onChange={event => setPaymentAmount(event.target.value)} /></label>
+          <button className="secondary-action" type="button" onClick={() => {
+            setPaymentAmount(account.balanceDue.toFixed(2))
+            if (method === 'Cash') setCashReceived(account.balanceDue.toFixed(2))
+          }}>{t(method === 'Cash' ? "Exact cash" : "Full balance")} · {currency.format(account.balanceDue)}</button>
+          <label className="commerce-field">{t("Amount")}<input type="number" inputMode="decimal" min="0.01" max={account.balanceDue} step="0.01" required value={paymentAmount} onChange={event => setPaymentAmount(event.target.value)} /></label>
           <label className="commerce-field">{t("Method")}<select value={method} onChange={event => setMethod(event.target.value as PaymentMethod)}>{paymentMethods.map(option => <option key={option.value} value={option.value}>{t(option.label)}</option>)}</select></label>
-          {method === 'Cash' && <label className="commerce-field">{t("Cash received")}<input type="number" min={paymentAmount || '0.01'} step="0.01" required value={cashReceived} onChange={event => setCashReceived(event.target.value)} /></label>}
+          {method === 'Cash' && <label className="commerce-field">{t("Cash received")}<input type="number" inputMode="decimal" min={paymentAmount || '0.01'} step="0.01" required value={cashReceived} onChange={event => setCashReceived(event.target.value)} /></label>}
           {method !== 'Cash' && <label className="commerce-field">{t("Reference (optional)")}<input maxLength={120} value={reference} onChange={event => setReference(event.target.value)} /></label>}
         </fieldset>
         <button className="primary-action" type="submit" disabled={busy || needsRefresh || account.balanceDue <= 0}><CircleDollarSign size={17} />{t("Record payment")}</button>

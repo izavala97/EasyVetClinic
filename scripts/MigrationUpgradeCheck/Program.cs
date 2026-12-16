@@ -24,7 +24,15 @@ await db.Database.ExecuteSqlRawAsync("""
     INSERT INTO Consultations (Id,ClinicId,PatientId,ClinicianName,StartedAt,Status,ChiefComplaint,ClinicalNotes,Diagnosis,Instructions)
     VALUES ('upgrade-consultation','upgrade-clinic','upgrade-patient','Doctor','2026-10-01 12:00:00+00:00','Completed','Existing complaint','Preserved notes','Preserved diagnosis','Preserved instructions');
     """);
+await migrator.MigrateAsync("20261216165406_PatientFiles");
+await db.Database.ExecuteSqlRawAsync("""
+    INSERT INTO PatientFiles (Id,PatientId,FileName,ContentType,Content,UploadedAt,UploadedBy)
+    VALUES ('99CB4B5A-8827-47CF-96E9-B0A10E004580','upgrade-patient','report.pdf','application/pdf',X'255044462D','2026-10-01 12:00:00+00:00','Doctor');
+    """);
 await migrator.MigrateAsync();
+var legacy = await db.PatientFiles.SingleAsync();
+Require(legacy.StoredSize is null && legacy.Content is not null && legacy.Content.AsSpan().SequenceEqual("%PDF-"u8),
+    "Embedded attachments must remain readable after switching to external storage.");
 var product = await db.Products.SingleAsync(item => item.Id == "upgrade-product");
 Require(product.StockOnHand == 17m && product.UnitPrice == 19.95m &&
     product.TrackStock && product.Unit == "each" && product.Version == 1,
@@ -55,7 +63,7 @@ Require(movements.Count == 1 && movements[0].QuantityChange == 17m && movements[
 await migrator.MigrateAsync();
 Require(await db.InventoryMovements.CountAsync(item => item.ProductId == product.Id) == 1,
     "Repeated migration must not duplicate opening inventory.");
-Console.WriteLine("Pre-commerce populated SQLite upgrade checks passed: 10");
+Console.WriteLine("Populated SQLite upgrade checks passed: 11");
 
 static void Require(bool condition, string message)
 {

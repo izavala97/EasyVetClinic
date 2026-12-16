@@ -2,18 +2,19 @@ import { useTranslation } from '../useTranslation'
 import { useEffect, useState, type FormEvent } from 'react'
 import { apiFetch, ensureSuccess, getJson, type WeightRecord, type VaccinationRecord } from '../api'
 import { useAuthentication } from '../auth'
+import { canRecordCare } from '../roles'
 import { formatDate } from '../format'
 
 export function PatientCareTimeline({ patientId, onWeightSaved }: { patientId: string; onWeightSaved: () => void }) {
   const { t } = useTranslation()
 
   const { currentUser } = useAuthentication()
-  const canRecord = ['ClinicAdmin', 'Veterinarian', 'SuperAdmin'].includes(currentUser?.role ?? '')
+  const canRecord = canRecordCare(currentUser?.role)
   const [weights, setWeights] = useState<WeightRecord[]>([])
   const [vaccines, setVaccines] = useState<VaccinationRecord[]>([])
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
-  const today = new Date().toLocaleDateString('en-CA')
+  const [today] = useState(() => new Date().toLocaleDateString('en-CA'))
 
   useEffect(() => {
     let active = true

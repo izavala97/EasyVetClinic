@@ -2,7 +2,26 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import i18n from '../src/i18n.ts'
 import { formatMoney } from '../src/format.ts'
-import { printDocument, printReceipt } from '../src/printing.ts'
+import { canPrintPrescription, prescriptionHeader, printDocument, printReceipt } from '../src/printing.ts'
+
+test('prescriptions require a completed visit with medication', () => {
+  const visit = { status: 'Completed', prescriptionItems: [{ medicationName: 'Example' }] }
+  assert.equal(canPrintPrescription(visit), true)
+  assert.equal(canPrintPrescription({ ...visit, prescriptionItems: [] }), false)
+  for (const status of ['InProgress', 'Cancelled']) assert.equal(canPrintPrescription({ ...visit, status }), false)
+})
+
+test('prescriptions share clinic branding and use the clinic date and individual credentials', () => {
+  const clinic = { name: 'Clinic', address: 'Main St', logoUrl: 'https://example.test/logo.png', timeZoneId: 'America/Mexico_City' }
+  const visit = { startedAt: '2026-10-08T12:00:00Z', prescriptionLastUpdatedAt: '2026-10-10T02:00:00Z',
+    clinicianName: 'First', clinicianTitles: 'Dr.', clinicianLicenseNumber: 'A' }
+  const first = prescriptionHeader(clinic, visit)
+  const second = prescriptionHeader(clinic, { ...visit, clinicianName: 'Second', clinicianLicenseNumber: 'B' })
+  assert.equal(first.date, new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date('2026-10-09')))
+  assert.equal(first.logo, clinic.logoUrl)
+  assert.deepEqual(second, { ...first, clinician: 'Dr. Second', license: 'B' })
+  assert.equal(prescriptionHeader({ ...clinic, logoUrl: 'http://example.test/logo.png' }, visit).logo, '')
+})
 
 function printWindow() {
   const element = tag => ({

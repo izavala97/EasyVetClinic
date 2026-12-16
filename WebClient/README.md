@@ -5,7 +5,7 @@ The EasyVetClinic administrative web application is built with React, TypeScript
 ## Scripts
 
 ```powershell
-npm install
+npm ci
 npm run dev
 npm run build
 npm run lint
@@ -21,6 +21,9 @@ During development, Vite proxies `/api` and `/health` to `http://localhost:5120`
 - Monthly and daily scheduling with clinician-specific interval conflict prevention, visit duration, clinic time zones, and appointment-to-consultation linkage.
 - Combined patient/guardian intake, primary-contact selection, weight and vaccination histories.
 - Version-checked clinical records, unsaved-change guards, finalization, cancellation, and attributed amendments.
+- Shared clinic prescription layout with HTTPS branding, clinic-local date, clinician credentials and a handwritten signature line.
+- Patient-specific history search, authenticated photo previews, profile photos, PDF downloads and role-based clinical controls.
+- Daily patient lookup and an in-visit workspace for notes, previous visits, care, attachments and charges.
 - Clinic-specific product/service catalog administration and persistent consultation charge sheets.
 - Checkout with partial/split payments, explicit stock fulfillment, inventory movement history, and receipts.
 - Access to health certificate, surgical consent, and boarding contract drafts.

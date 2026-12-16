@@ -36,7 +36,8 @@ The provider-specific migration paths are intentional:
 
 - `Data/Migrations/` contains SQLite migrations for local development. `ClinicDbContextFactory` ensures `dotnet ef` commands targeting `ClinicDbContext` use SQLite.
 - `Data/SqlServerMigrations/` contains SQL Server migrations for Azure SQL production.
-- The API applies pending EF Core migrations at startup for both providers, so database schema updates happen automatically on each deploy.
+- The API applies pending EF Core migrations at startup for both providers. Pending schema changes require DDL permissions. Review the [Azure SQL release steps](../DEPLOYMENT.MD#4-azure-sql-database) before deployment.
+- Outside Development, configure `PatientStorage__ContainerUri` and the App Service managed identity before startup. See [storage setup](../DEPLOYMENT.MD#5-storage-and-secrets). In Development, uploads default to a private directory under local application data.
 
 Create a local SQLite migration after changing the EF model:
 
@@ -47,7 +48,7 @@ dotnet ef migrations add <MigrationName> --context ClinicDbContext --output-dir 
 Generate the SQL Server deployment script from its EF Core migrations when preparing a release:
 
 ```powershell
-dotnet ef migrations script --context SqlServerClinicDbContext --output scripts/Apply-SqlServerMigrations.sql
+dotnet ef migrations script --context SqlServerClinicDbContext --idempotent --output "$env:TEMP\EasyVetClinic.sql"
 ```
 
 ## Current Endpoints
@@ -68,6 +69,9 @@ dotnet ef migrations script --context SqlServerClinicDbContext --output scripts/
 | `GET` | `/api/operations/today` | Active care, pending accounts, low stock, and balances grouped by currency. |
 | `GET` | `/api/patients?query=` | Search patients by pet, guardian, or phone number. |
 | `GET` | `/api/patients/{patientId}` | Retrieve a patient summary. |
+| `GET`, `POST` | `/api/patients/{patientId}/files` | List metadata or upload a multipart `file` (JPEG, PNG or PDF, 10 MiB maximum). Upload requires clinical write access. |
+| `GET` | `/api/patients/{patientId}/files/{id}` | Download an attachment from the selected clinic without caching. |
+| `PUT` | `/api/patients/{patientId}/files/{id}/portrait` | Select a patient image as the profile photo; requires clinical write access. |
 | `GET` | `/api/appointments?date=` | Retrieve appointments for a day; use `year` and `month` for a calendar month. |
 | `POST` | `/api/appointments` | Create a clinician-specific visit with duration and clinic-local time; overlapping intervals return `409 Conflict`. |
 | `PUT` | `/api/appointments/{appointmentId}` | Update appointment lifecycle and scheduling using its expected version. |

@@ -6,8 +6,12 @@ import i18n from './i18n'
 
 export function ClinicLanguage({ children }: { children: ReactNode }) {
   const { currentUser } = useAuthentication()
-  const { t, language } = useTranslation()
   const clinicId = currentUser?.isSuspended && !currentUser.isPlatformOwner ? null : currentUser?.clinicId ?? null
+  return <LanguageLoader key={clinicId} clinicId={clinicId}>{children}</LanguageLoader>
+}
+
+function LanguageLoader({ children, clinicId }: { children: ReactNode; clinicId: string | null }) {
+  const { t, language } = useTranslation()
   const [loadedClinic, setLoadedClinic] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
@@ -16,10 +20,8 @@ export function ClinicLanguage({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let active = true
-    setError('')
     if (!clinicId) {
       void i18n.changeLanguage('en')
-      setLoadedClinic(null)
       return
     }
     void getJson<ClinicProfile>('/api/clinic').then(profile => {
@@ -34,7 +36,7 @@ export function ClinicLanguage({ children }: { children: ReactNode }) {
 
   if (clinicId && error) return <main className="authentication-shell"><section className="panel">
     <p className="notice error" role="alert">{t(error)}</p>
-    <button className="secondary-action" onClick={() => setRetry(value => value + 1)}>{t('Retry')}</button>
+    <button className="secondary-action" onClick={() => { setError(''); setRetry(value => value + 1) }}>{t('Retry')}</button>
   </section></main>
   if (clinicId && loadedClinic !== clinicId) return <main className="authentication-shell"><p>{t('Loading clinic settings...')}</p></main>
   return children

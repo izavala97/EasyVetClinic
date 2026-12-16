@@ -1,4 +1,5 @@
 import i18n from '../i18n'
+import { roleLabel } from '../roles'
 import { useTranslation } from '../useTranslation'
 import { useEffect, useState } from 'react'
 import { apiFetch, ensureSuccess, getJson, type ClinicUser, type CreatedInvitation, type Invitation } from '../api'
@@ -17,12 +18,13 @@ export function ClinicAdminPage() {
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(true)
 
-  async function load() {
-    const [members, pending] = await Promise.all([
+  function load() {
+    return Promise.all([
       getJson<ClinicUser[]>('/api/clinic/users'), getJson<Invitation[]>('/api/clinic/invitations'),
-    ])
-    setUsers(members)
-    setInvitations(pending)
+    ]).then(([members, pending]) => {
+      setUsers(members)
+      setInvitations(pending)
+    })
   }
 
   useEffect(() => {
@@ -63,6 +65,7 @@ export function ClinicAdminPage() {
         body: JSON.stringify({ role: form.get('role'), isActive: form.get('isActive') === 'on' }),
       }))
       await refreshCurrentUser()
+      await load()
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Staff access could not be updated.')
     } finally { setBusy(false) }
@@ -81,11 +84,16 @@ export function ClinicAdminPage() {
 
   return <>
     <header className="page-header"><div><p className="eyebrow">{t("Clinic administrator")}</p><h1>{t("Staff and invitations")}</h1></div></header>
+    <section className="panel role-guide">
+      <div><h3>{t("Clinic administrator")}</h3>{t("Manages members, settings, pricing and inventory. Read-only clinical access.")}</div>
+      <div><h3>{t("Veterinarian")}</h3>{t("Records care, prescriptions and files. Adds charges and takes payments.")}</div>
+      <div><h3>{t("Reception")}</h3>{t("Manages intake, appointments and checkout. Can view records and files, not edit care.")}</div>
+    </section>
     {error && <div className="notice error" role="alert">{t(error)}</div>}
     <form className="panel clinic-profile-form" onSubmit={event => void invite(event)}>
       <h2>{t("Invite a team member")}</h2><p>{t("The recipient signs in with this email to accept a single-use link valid for seven days. Share the link yourself; no email is sent automatically.")}</p>
       <label>{t("Email")}<input name="email" type="email" maxLength={254} required /></label>
-      <label>{t("Role")}<select name="role" defaultValue="Staff">{roles.map(role => <option value={role} key={role}>{t(role)}</option>)}</select></label>
+      <label>{t("Role")}<select name="role" defaultValue="Staff">{roles.map(role => <option value={role} key={role}>{t(roleLabel(role))}</option>)}</select></label>
       <button className="primary-action" disabled={busy || loading}>{t("Create invitation link")}</button>
     </form>
     {link && <div className="notice"><label>{t("Copy and share this link now (shown only once)")}<input className="invitation-link" aria-label={t("Invitation link")} readOnly value={link} onFocus={event => event.currentTarget.select()} /></label></div>}
@@ -93,7 +101,7 @@ export function ClinicAdminPage() {
       {loading ? <p>{t("Loading staff...")}</p> : users.length === 0 && <p>{t("No members yet. Invite the first clinic administrator above.")}</p>}
       {users.map(user => <form className="admin-member" key={user.id} onSubmit={event => void updateUser(event, user)}>
         <strong>{user.displayName}</strong>
-        <label>{t("Role")}<select name="role" defaultValue={user.role} disabled={user.role === 'SuperAdmin'}>{(user.role === 'SuperAdmin' ? ['SuperAdmin'] : roles).map(role => <option value={role} key={role}>{t(role)}</option>)}</select></label>
+        <label>{t("Role")}<select name="role" defaultValue={user.role} disabled={user.role === 'SuperAdmin'}>{(user.role === 'SuperAdmin' ? ['SuperAdmin'] : roles).map(role => <option value={role} key={role}>{t(roleLabel(role))}</option>)}</select></label>
         <label><input name="isActive" type="checkbox" defaultChecked={user.isActive} disabled={user.role === 'SuperAdmin'} />{t("Active")}</label>
         <button className="secondary-action" disabled={busy || user.role === 'SuperAdmin'}>{t("Save access")}</button>
       </form>)}

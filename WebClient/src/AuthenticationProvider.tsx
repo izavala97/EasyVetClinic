@@ -1,52 +1,12 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import { BrowserCacheLocation, InteractionRequiredAuthError, PublicClientApplication } from '@azure/msal-browser'
+import { useEffect, useState, type ReactNode } from 'react'
+import { InteractionRequiredAuthError } from '@azure/msal-browser'
 import { MsalProvider, useMsal } from '@azure/msal-react'
 import { type CurrentUser, getJson, setAccessTokenProvider, setSelectedClinicId } from './api'
 import { canLeaveWorkspace } from './navigationGuard'
-
-const tenantId = import.meta.env.VITE_ENTRA_TENANT_ID
-const clientId = import.meta.env.VITE_ENTRA_CLIENT_ID
-const authorityHost = import.meta.env.VITE_ENTRA_AUTHORITY?.replace(/\/+$/, '')
-const apiScope = import.meta.env.VITE_ENTRA_API_SCOPE
-const authority = authorityHost && tenantId ? `${authorityHost}/${tenantId}` : undefined
-const useDevelopmentAuthentication = import.meta.env.DEV
-
-const msalInstance = tenantId && clientId && authority && apiScope
-  ? new PublicClientApplication({
-      auth: {
-        clientId,
-        authority,
-        knownAuthorities: [new URL(authority).host],
-        redirectUri: window.location.origin,
-        postLogoutRedirectUri: window.location.origin,
-      },
-      cache: { cacheLocation: BrowserCacheLocation.LocalStorage },
-    })
-  : null
-
-type AuthenticationContextValue = {
-  configured: boolean
-  isLoading: boolean
-  currentUser: CurrentUser | null
-  error: string | null
-  signIn: () => Promise<void>
-  signOut: () => Promise<void>
-  refreshCurrentUser: () => Promise<void>
-  selectClinic: (clinicId: string | null) => Promise<void>
-}
-
-const AuthenticationContext = createContext<AuthenticationContextValue | null>(null)
-
-export async function initializeAuthentication() {
-  if (window.location.pathname === '/invite' && window.location.hash.startsWith('#token=')) {
-    sessionStorage.setItem('clinicInvitation', window.location.hash.slice('#token='.length))
-    window.history.replaceState(null, '', '/invite')
-  }
-  await msalInstance?.initialize()
-}
+import { apiScope, AuthenticationContext, type AuthenticationContextValue, msalInstance } from './auth'
 
 export function AuthenticationProvider({ children }: { children: ReactNode }) {
-  if (useDevelopmentAuthentication) {
+  if (import.meta.env.DEV) {
     return <DevelopmentAuthenticatedApplication>{children}</DevelopmentAuthenticatedApplication>
   }
 
@@ -71,19 +31,15 @@ function DevelopmentAuthenticatedApplication({ children }: { children: ReactNode
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  async function refreshCurrentUser() {
-    setIsLoading(true)
-    try {
-      const user = await getJson<CurrentUser>('/api/me')
+  function refreshCurrentUser() {
+    return getJson<CurrentUser>('/api/me').then(user => {
       setSelectedClinicId(user.clinicId)
       setCurrentUser(user)
       setError(null)
-    } catch {
+    }).catch(() => {
       setCurrentUser(null)
       setError('Your local clinic account could not be verified by the API.')
-    } finally {
-      setIsLoading(false)
-    }
+    }).finally(() => setIsLoading(false))
   }
 
   useEffect(() => {
@@ -101,6 +57,7 @@ function DevelopmentAuthenticatedApplication({ children }: { children: ReactNode
     refreshCurrentUser,
     selectClinic: async (clinicId) => {
       if (!canLeaveWorkspace()) return
+      setIsLoading(true)
       setSelectedClinicId(clinicId)
       await refreshCurrentUser()
     },
@@ -109,51 +66,48 @@ function DevelopmentAuthenticatedApplication({ children }: { children: ReactNode
 
 function AuthenticatedApplication({ children }: { children: ReactNode }) {
   const { instance, accounts } = useMsal()
-  const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
   const account = instance.getActiveAccount() ?? accounts[0] ?? null
+  return <AccountSession key={account?.homeAccountId} account={account}>{children}</AccountSession>
+}
 
-  async function getAccessToken() {
-    if (!account) return null
-    try {
-      const result = await instance.acquireTokenSilent({ account, scopes: [apiScope] })
-      return result.accessToken
-    } catch (error) {
-      if (error instanceof InteractionRequiredAuthError) {
-        await instance.acquireTokenRedirect({ account, scopes: [apiScope] })
-      }
-      throw error
-    }
-  }
+function AccountSession({ account, children }: { account: import('@azure/msal-browser').AccountInfo | null; children: ReactNode }) {
+  const { instance } = useMsal()
+  const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null)
+  const [isLoading, setIsLoading] = useState(!!account)
+  const [error, setError] = useState<string | null>(null)
 
-  async function refreshCurrentUser() {
-    if (!account) {
-      setCurrentUser(null)
-      setIsLoading(false)
-      return
-    }
-
-    setIsLoading(true)
-    try {
-      const user = await getJson<CurrentUser>('/api/me')
+  function refreshCurrentUser() {
+    return getJson<CurrentUser>('/api/me').then(user => {
       setSelectedClinicId(user.clinicId)
       setCurrentUser(user)
       setError(null)
-    } catch {
+    }).catch(() => {
       setCurrentUser(null)
       setError('Your account could not be verified by the clinic service.')
-    } finally {
-      setIsLoading(false)
-    }
+    }).finally(() => setIsLoading(false))
   }
 
   useEffect(() => {
-    if (account) instance.setActiveAccount(account)
-    setAccessTokenProvider(getAccessToken)
-    void refreshCurrentUser()
+    if (!account) return
+    if (!instance.getActiveAccount()) instance.setActiveAccount(account)
+    setAccessTokenProvider(async () => {
+      try {
+        const result = await instance.acquireTokenSilent({ account, scopes: [apiScope] })
+        return result.accessToken
+      } catch (error) {
+        if (error instanceof InteractionRequiredAuthError) {
+          await instance.acquireTokenRedirect({ account, scopes: [apiScope] })
+        }
+        throw error
+      }
+    })
     return () => setAccessTokenProvider(undefined)
-  }, [account?.homeAccountId])
+  }, [account, instance])
+
+  const signedIn = !!account
+  useEffect(() => {
+    if (signedIn) void refreshCurrentUser()
+  }, [signedIn])
 
   const value: AuthenticationContextValue = {
     configured: true,
@@ -172,19 +126,17 @@ function AuthenticatedApplication({ children }: { children: ReactNode }) {
       setSelectedClinicId(null)
       await instance.logoutRedirect({ account: account ?? undefined })
     },
-    refreshCurrentUser,
+    refreshCurrentUser: async () => {
+      setIsLoading(true)
+      await refreshCurrentUser()
+    },
     selectClinic: async (clinicId) => {
       if (!canLeaveWorkspace()) return
+      setIsLoading(true)
       setSelectedClinicId(clinicId)
       await refreshCurrentUser()
     },
   }
 
   return <AuthenticationContext.Provider value={value}>{children}</AuthenticationContext.Provider>
-}
-
-export function useAuthentication() {
-  const value = useContext(AuthenticationContext)
-  if (!value) throw new Error('AuthenticationProvider is required.')
-  return value
 }

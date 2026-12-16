@@ -42,6 +42,8 @@ else
 }
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<CurrentClinic>();
+builder.Services.AddScoped<IPatientFiles, PatientFiles>();
+builder.Services.AddSingleton(PatientFileStorage.Create(builder.Environment, builder.Configuration));
 builder.Services.AddSingleton<PlatformAccess>();
 if (builder.Environment.IsDevelopment())
 {
@@ -92,6 +94,15 @@ app.Use(async (context, next) =>
 	{
 		context.Response.StatusCode = StatusCodes.Status403Forbidden;
 		await context.Response.WriteAsJsonAsync(new { error = "Clinic access is not permitted." });
+	}
+	catch (Exception error) when (!context.Response.HasStarted && !context.RequestAborted.IsCancellationRequested &&
+		context.GetEndpoint()?.Metadata.GetMetadata<Microsoft.AspNetCore.Mvc.Controllers.ControllerActionDescriptor>()?.ControllerTypeInfo.AsType()
+			== typeof(EasyVetClinic.Api.Controllers.PatientFilesController) &&
+		error is IOException or UnauthorizedAccessException or Azure.RequestFailedException or Azure.Identity.AuthenticationFailedException)
+	{
+		app.Logger.LogError(error, "Patient attachment storage failed");
+		await Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable,
+			detail: "Patient file storage is unavailable. Try again or contact your administrator.").ExecuteAsync(context);
 	}
 });
 

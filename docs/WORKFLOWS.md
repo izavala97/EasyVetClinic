@@ -12,7 +12,17 @@ This release keeps the existing React / ASP.NET Core architecture and introduces
 6. Complete clinical care independently of payment.
 7. Open the billing account for checkout, record payments, and print the receipt.
 
-Reception can manage scheduling and checkout; clinical editing and finalization require a veterinarian or clinic administrator. The platform owner retains authorized support access. Suspended clinic members cannot operate these workflows.
+Reception and clinic administrators can manage intake, scheduling and checkout, and read clinical records. Only veterinarians can record allergies, weights, vaccinations, consultations, amendments and patient files among clinic members. They can also add charges and collect payments. Clinic administrators manage access, settings, clinician credentials, catalog prices and stock adjustments. Memberships have one role per clinic. The platform owner retains authorized support access. Suspended clinic members cannot operate these workflows.
+
+## Patient workspace
+
+Open a patient to review allergies, contact the primary guardian, resume a visit or go to checkout. **History** searches visits by patient ID context rather than matching a pet name across the clinic. **Care** records dated weights and vaccinations. Editing demographics cannot overwrite the weight summary. **Guardians** manages contact links.
+
+Under **Files**, choose one JPEG, PNG or PDF at a time (up to 10 MiB). Select an attachment to preview an image or download the original. Choose **Use as profile photo** to assign an image explicitly. Missing or unreadable photos use a species icon. Legacy external URLs are not fetched. Every request requires clinic access. New files use private local storage or Azure Blob Storage, with metadata in SQLite or SQL Server. Existing embedded attachments remain readable. Extension and signature checks are not malware scanning. There is no automatic cleanup or deletion.
+
+From **Today**, search by patient, guardian or phone, or resume a visit from the active queue. In a consultation, switch between **Clinical notes**, **History**, **Care**, **Files** and **Charges** without leaving the draft. Expand a previous visit to review its notes, prescription and amendments. The asterisk marks unsaved work. Save progress before closing the tab; switching sections is not an autosave.
+
+Opening **Checkout** from a patient filters pending and past accounts to that patient. Review existing accounts before creating another. **Exact cash** fills the amount and cash received; **Full balance** fills the amount for other methods. Neither action submits payment. Confirm the amount and method before selecting **Record payment**.
 
 ## Catalogs and historical prices
 
@@ -61,6 +71,12 @@ Finalized notes and prescription directions cannot be overwritten. An amendment 
 
 Prescription item identifiers survive edits. Each new consultation snapshots its treating clinician's display name and professional credentials. Set credentials under Clinic settings before starting care. Updating the clinician profile later does not change an existing consultation.
 
+### Shared prescription template
+
+The clinic administrator sets the name, address, HTTPS logo, time zone and language in **Clinic profile**. All veterinarians use one layout. The logo must be accessible to the browser without credentials. If unavailable, the text header remains printable. Reprints use the current clinic profile, not a historical copy of its branding.
+
+Complete the consultation with at least one medication, then select **Print prescription** under **Clinical notes**. The template lists the patient, guardian, diagnosis, medication directions, instructions and the treating clinician's saved credentials. The date uses the last prescription update at finalization in the clinic time zone, falling back to the visit start for legacy records. Verify the details before signing. The signature line is for handwriting; it is not an electronic signature or an archived PDF.
+
 Clinic settings and onboarding contain only clinic details, not a clinic-wide veterinarian identity. Professional titles and license numbers belong to individual clinic members. The obsolete clinic-wide veterinarian columns are removed; their values are not copied or retained as compatibility fields.
 
 ## Clinic language
@@ -96,7 +112,7 @@ An upgrade regression seeds the pre-commerce schema and verifies existing produc
 - `scripts/test-commerce.ps1`: catalog, persisted charges, payment, fulfillment, inventory, and tenant/role invariants.
 - `WebClient`: TypeScript/Vite build, lint, and timezone/navigation utility tests.
 
-Enable the **Verify clinic workflows** checks as required checks before merging. Existing deployment workflows are not triggered by these local verification commands.
+Both deployment workflows call **Verify clinic workflows** before publishing. Configure required checks separately in GitHub to prevent merging a failed pull request. Local verification does not deploy.
 
 ## Deliberately deferred
 
@@ -106,7 +122,7 @@ This is a first implementation, not the complete production-ready roadmap. Remai
 - Medication lots, expiry tracking, and supplier/purchasing workflows.
 - Custom uncatalogued charges and a complete tax/discount policy.
 - Autosave and fuller front-end end-to-end automation.
-- Versioned signed documents and private attachment storage.
+- Versioned signed documents and attachment scanning.
 - Fiscal invoicing / CFDI and online payment processing.
 - Automatic SaaS subscription collection.
 - Hospitalization, boarding operations, offline synchronization, and AI features.
