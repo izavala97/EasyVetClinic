@@ -1,8 +1,8 @@
 import { useTranslation } from '../useTranslation'
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { apiFetch, ensureSuccess, getJson, type Patient, type ScheduleAppointment, type Clinician, type ClinicProfile } from '../api'
-import { appointmentReasons, clinicDateTime } from '../schedule'
+import { appointmentReasons, clinicDateTime, schedulePatients, type VisitSlot } from '../schedule'
 
 export function SchedulePage() {
   const { t } = useTranslation()
@@ -10,12 +10,17 @@ export function SchedulePage() {
   const [zone, setZone] = useState<string | null>(null)
   const [month, setMonth] = useState('')
   const [date, setDate] = useState('')
-  const [time, setTime] = useState('09:00')
-  const [duration, setDuration] = useState(30)
-  const [reason, setReason] = useState(appointmentReasons[0])
+  const location = useLocation()
+  const [slot] = useState<VisitSlot | undefined>(location.state?.slot)
+  const [time, setTime] = useState(slot?.time ?? '09:00')
+  const [duration, setDuration] = useState(slot?.duration ?? 30)
+  const [reason, setReason] = useState(slot?.reason ?? appointmentReasons[0])
   const [appointments, setAppointments] = useState<ScheduleAppointment[]>([])
   const [patients, setPatients] = useState<Patient[]>([])
   const [clinicians, setClinicians] = useState<Clinician[]>([])
+  const [params, setParams] = useSearchParams()
+  const registeredId = params.get('patientId')
+  const [registered, setRegistered] = useState<Patient | null>(null)
   const [patientId, setPatientId] = useState('')
   const [clinicianId, setClinicianId] = useState('')
   const [query, setQuery] = useState('')
@@ -24,18 +29,29 @@ export function SchedulePage() {
   const [notice, setNotice] = useState('')
 
   useEffect(() => {
+    if (!registeredId) return
+    let active = true
+    void getJson<Patient>(`/api/patients/${encodeURIComponent(registeredId)}`).then(patient => {
+      if (active && patient.isActive) { setRegistered(patient); setPatientId(patient.id) }
+    }).catch((cause: unknown) => { if (active) setError(cause instanceof Error ? cause.message : 'Patient search failed.') })
+    return () => { active = false }
+  }, [registeredId])
+
+  useEffect(() => {
     void Promise.all([getJson<ClinicProfile>('/api/clinic'), getJson<Clinician[]>('/api/clinicians')])
       .then(([profile, team]) => {
         setZone(profile.timeZoneId); setClinicians(team)
         const today = clinicDateTime(new Date(), profile.timeZoneId).date
-        setDate(today); setMonth(today.slice(0, 7))
+        const start = slot?.date || today
+        setDate(start); setMonth(start.slice(0, 7))
+        if (slot && team.some(member => member.objectId === slot.clinicianId)) setClinicianId(slot.clinicianId)
       }).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : 'Schedule configuration could not be loaded.'))
-  }, [])
+  }, [slot])
 
   useEffect(() => {
     let active = true
     const timer = window.setTimeout(() => {
-      void getJson<Patient[]>(`/api/patients?take=100&query=${encodeURIComponent(query)}`).then(data => { if (active) setPatients(data.filter(item => item.isActive)) })
+      void getJson<Patient[]>(`/api/patients?take=100&query=${encodeURIComponent(query)}`).then(data => { if (active) setPatients(data) })
         .catch((cause: unknown) => { if (active) setError(cause instanceof Error ? cause.message : 'Patient search failed.') })
     }, 200)
     return () => { active = false; window.clearTimeout(timer) }
@@ -92,11 +108,14 @@ export function SchedulePage() {
       {!daily.length && <p>{t("No appointments on this day.")}</p>}
     </section>
       <form className="panel appointment-form" onSubmit={event => void submit(event)}><h2>{t("Schedule a visit")}</h2>
-        <Link to="/patients/new?returnTo=/schedule">{t("Register patient and guardian")}</Link>
+        <Link to="/patients/new?returnTo=/schedule" state={{ slot: { date, time, duration, reason, clinicianId } }}>{t("Register patient and guardian")}</Link>
         <fieldset disabled={pending || !zone}>
-          <label>{t("Search patients")}<input value={query} onChange={event => setQuery(event.target.value)} placeholder={t("Patient, guardian or phone")} /></label>
+          <label>{t("Search patients")}<input value={query} onChange={event => {
+            if (registeredId) setParams({}, { replace: true, state: { slot } })
+            setQuery(event.target.value); setPatientId(''); setRegistered(null); setPatients([])
+          }} placeholder={t("Patient, guardian or phone")} /></label>
           <label>{t("Patient")}<select value={patientId} required onChange={event => setPatientId(event.target.value)}>
-            <option value="">{t("Select patient")}</option>{patients.map(item => <option key={item.id} value={item.id}>{item.name} · {item.guardianName}</option>)}</select></label>
+            <option value="">{t("Select patient")}</option>{schedulePatients(patients, registered).map(item => <option key={item.id} value={item.id}>{item.name} · {item.guardianName}</option>)}</select></label>
           <label>{t("Clinician")}<select value={clinicianId} required onChange={event => setClinicianId(event.target.value)}>
             <option value="">{t("Select clinician")}</option>{clinicians.map(item => <option key={item.objectId} value={item.objectId}>{item.displayName}</option>)}</select></label>
           <label>{t("Date")}<input type="date" value={date} required onChange={event => setDate(event.target.value)} /></label>

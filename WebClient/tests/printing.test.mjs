@@ -2,13 +2,43 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import i18n from '../src/i18n.ts'
 import { formatMoney } from '../src/format.ts'
-import { canPrintPrescription, prescriptionHeader, printDocument, printReceipt } from '../src/printing.ts'
+import { themes } from '../src/themes.ts'
 
-test('prescriptions require a completed visit with medication', () => {
-  const visit = { status: 'Completed', prescriptionItems: [{ medicationName: 'Example' }] }
+test('all themes distinguish actions from navigation with readable white text', () => {
+  for (const { label, primary, accent } of Object.values(themes)) {
+    assert.notEqual(primary, accent)
+    for (const background of [primary, accent]) {
+      const [r, g, b] = background.slice(1).match(/../g).map(hex => parseInt(hex, 16) / 255)
+        .map(channel => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4)
+      const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b
+      assert.ok(1.05 / (luminance + 0.05) >= 4.5, `${label} ${background}`)
+    }
+  }
+})
+import { canPrintPrescription, certificateAge, certificateVaccines, prescriptionHeader, printDocument, printReceipt } from '../src/printing.ts'
+
+test('certificates use completed months and do not invent missing ages or expiration dates', () => {
+  assert.equal(certificateAge(null, '2026-03-02'), '')
+  assert.equal(certificateAge('2025-03-03', '2026-03-02'), '11 months')
+  assert.equal(certificateAge('2025-03-03', '2026-03-03'), '1 year')
+  const vaccine = { vaccineName: 'Example', administeredOn: '2026-01-01', nextDueOn: '2027-01-01', lotNumber: 'A' }
+  const items = certificateVaccines([{ ...vaccine, id: '1' }, { ...vaccine, id: '2' }])
+  assert.deepEqual(items.map(item => item.id), ['1', '2'])
+  assert.deepEqual(items[0], { id: '1', product: 'Example', lot: 'A', date: 'Jan 1, 2026' })
+})
+
+test('completed prescriptions accept instructions alone but not private notes or diagnosis alone', () => {
+  const visit = { status: 'Completed', instructions: '', prescriptionItems: [{ medicationName: 'Example' }] }
   assert.equal(canPrintPrescription(visit), true)
-  assert.equal(canPrintPrescription({ ...visit, prescriptionItems: [] }), false)
-  for (const status of ['InProgress', 'Cancelled']) assert.equal(canPrintPrescription({ ...visit, status }), false)
+  const withoutMedication = { ...visit, clinicalNotes: 'Private', diagnosis: 'Exam', prescriptionItems: [] }
+  assert.equal(canPrintPrescription(withoutMedication), false)
+  assert.equal(canPrintPrescription({ ...withoutMedication, instructions: ' \n- ' }), false)
+  const instructionsOnly = { ...withoutMedication, instructions: '1. **Follow up** tomorrow' }
+  assert.equal(canPrintPrescription(instructionsOnly), true)
+  for (const status of ['InProgress', 'Cancelled']) {
+    assert.equal(canPrintPrescription({ ...visit, status }), false)
+    assert.equal(canPrintPrescription({ ...instructionsOnly, status }), false)
+  }
 })
 
 test('prescriptions share clinic branding and use the clinic date and individual credentials', () => {
@@ -52,6 +82,21 @@ function installWindow(t, value) {
     i18n.changeLanguage('en')
   })
 }
+
+test('new print windows use the selected clinic palette for both drafts and receipts', async t => {
+  let popup
+  const dataset = {}
+  installWindow(t, { document: { documentElement: { dataset } }, open: () => popup })
+  for (const [theme, colors] of Object.entries(themes)) {
+    dataset.clinicTheme = theme
+    popup = printWindow()
+    await printDocument(async () => ({ title: 'Health certificate', fields: {}, preparedBy: 'Vet' }))
+    assert.ok(content(popup.document.head).includes(colors.accent))
+    popup = printWindow()
+    printReceipt({ account: { id: 'test', currency: 'USD', lines: [], total: 0, balanceDue: 0, updatedAt: '2026-12-16T12:00:00Z' } })
+    assert.ok(content(popup.document.head).includes(colors.primary))
+  }
+})
 
 test('printed document labels follow the clinic language while entered text is preserved', async t => {
   let popup

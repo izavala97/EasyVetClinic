@@ -268,7 +268,7 @@ public sealed class PatientsController(ClinicDbContext dbContext, CurrentClinic 
             .AsNoTracking()
             .Where(record => record.ClinicId == ClinicId && record.PatientId == patientId)
             .OrderByDescending(record => record.AdministeredOn)
-            .Select(record => new VaccinationRecordSummary(record.Id, record.VaccineName, record.AdministeredOn, record.NextDueOn, record.LotNumber, record.VeterinarianName))
+            .Select(record => new VaccinationRecordSummary(record.Id, record.VaccineName, record.AdministeredOn, record.NextDueOn, record.LotNumber, record.VeterinarianName, record.Brand))
             .ToListAsync();
         return Ok(records);
     }
@@ -277,11 +277,14 @@ public sealed class PatientsController(ClinicDbContext dbContext, CurrentClinic 
     [RequireClinicRole(ClinicRoles.Veterinarian)]
     public async Task<ActionResult<VaccinationRecordSummary>> CreateVaccinationRecord(string patientId, CreateVaccinationRecordRequest request)
     {
-        if (string.IsNullOrWhiteSpace(request.VaccineName) || string.IsNullOrWhiteSpace(request.VeterinarianName) ||
-            request.NextDueOn < request.AdministeredOn)
+        if (string.IsNullOrWhiteSpace(request.VaccineName) || string.IsNullOrWhiteSpace(request.VeterinarianName))
         {
             return ValidationProblem("Vaccine name and veterinarian name are required.");
         }
+        if (request.VaccineName.Length > 200 || request.Brand is { Length: > 200 })
+            return ValidationProblem("Vaccine name and brand cannot exceed 200 characters each.");
+        if (request.NextDueOn < request.AdministeredOn)
+            return ValidationProblem("The next dose cannot precede the administration date.");
 
         if (!await dbContext.Patients.AnyAsync(candidate => candidate.ClinicId == ClinicId && candidate.Id == patientId))
         {
@@ -294,6 +297,7 @@ public sealed class PatientsController(ClinicDbContext dbContext, CurrentClinic 
             ClinicId = ClinicId,
             PatientId = patientId,
             VaccineName = request.VaccineName.Trim(),
+            Brand = string.IsNullOrWhiteSpace(request.Brand) ? null : request.Brand.Trim(),
             AdministeredOn = request.AdministeredOn,
             NextDueOn = request.NextDueOn,
             LotNumber = request.LotNumber.Trim(),
@@ -301,7 +305,7 @@ public sealed class PatientsController(ClinicDbContext dbContext, CurrentClinic 
         };
         dbContext.VaccinationRecords.Add(record);
         await dbContext.SaveChangesAsync();
-        return Created($"api/patients/{patientId}/vaccinations/{record.Id}", new VaccinationRecordSummary(record.Id, record.VaccineName, record.AdministeredOn, record.NextDueOn, record.LotNumber, record.VeterinarianName));
+        return Created($"api/patients/{patientId}/vaccinations/{record.Id}", new VaccinationRecordSummary(record.Id, record.VaccineName, record.AdministeredOn, record.NextDueOn, record.LotNumber, record.VeterinarianName, record.Brand));
     }
 
     [HttpGet("patients/{patientId}/consultations")]

@@ -1,5 +1,9 @@
 import type { BillingAccount, BillingLine, BillingPayment, InventoryAdjustment, PaymentMethod } from './commerce'
 
+export async function consultationAccount(accounts: BillingAccount[], consultationId: string, create?: () => Promise<BillingAccount>) {
+  return accounts.find(account => account.consultationId === consultationId) ?? create?.() ?? null
+}
+
 export function restorePending<T>(key: string, parse: (stored: string) => T, message: string) {
   try {
     const stored = sessionStorage.getItem(key)

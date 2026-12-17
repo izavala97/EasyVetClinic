@@ -97,12 +97,13 @@ app.Use(async (context, next) =>
 	}
 	catch (Exception error) when (!context.Response.HasStarted && !context.RequestAborted.IsCancellationRequested &&
 		context.GetEndpoint()?.Metadata.GetMetadata<Microsoft.AspNetCore.Mvc.Controllers.ControllerActionDescriptor>()?.ControllerTypeInfo.AsType()
-			== typeof(EasyVetClinic.Api.Controllers.PatientFilesController) &&
+			is { } controller && (controller == typeof(EasyVetClinic.Api.Controllers.PatientFilesController) ||
+				controller == typeof(EasyVetClinic.Api.Controllers.ClinicController)) &&
 		error is IOException or UnauthorizedAccessException or Azure.RequestFailedException or Azure.Identity.AuthenticationFailedException)
 	{
-		app.Logger.LogError(error, "Patient attachment storage failed");
+		app.Logger.LogError(error, "Clinic file storage failed");
 		await Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable,
-			detail: "Patient file storage is unavailable. Try again or contact your administrator.").ExecuteAsync(context);
+			detail: "Clinic file storage is unavailable. Try again or contact your administrator.").ExecuteAsync(context);
 	}
 });
 

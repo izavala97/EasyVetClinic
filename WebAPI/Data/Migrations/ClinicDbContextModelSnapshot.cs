@@ -320,6 +320,10 @@ namespace EasyVetClinic.Api.Data.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Description")
+                        .HasMaxLength(250)
+                        .HasColumnType("TEXT");
+
                     b.Property<bool>("IsSuspended")
                         .HasColumnType("INTEGER");
 
@@ -346,6 +350,13 @@ namespace EasyVetClinic.Api.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(500)
                         .HasColumnType("TEXT");
+
+                    b.Property<string>("Theme")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("forest");
 
                     b.Property<string>("TimeZoneId")
                         .IsRequired()
@@ -424,6 +435,14 @@ namespace EasyVetClinic.Api.Data.Migrations
 
                     b.Property<string>("LicenseNumber")
                         .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ProfessionalName")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ProfessionalPhone")
+                        .HasMaxLength(50)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("ProfessionalTitles")
@@ -513,6 +532,10 @@ namespace EasyVetClinic.Api.Data.Migrations
 
                     b.Property<string>("ClinicianObjectId")
                         .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ClinicianPhone")
+                        .HasMaxLength(50)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("ClinicianTitles")
@@ -1007,6 +1030,10 @@ namespace EasyVetClinic.Api.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<DateOnly>("AdministeredOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Brand")
+                        .HasMaxLength(200)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("ClinicId")

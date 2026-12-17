@@ -4,6 +4,7 @@ import { apiFetch, ensureSuccess, getJson, type WeightRecord, type VaccinationRe
 import { useAuthentication } from '../auth'
 import { canRecordCare } from '../roles'
 import { formatDate } from '../format'
+import { addCalendarMonths } from '../schedule'
 
 export function PatientCareTimeline({ patientId, onWeightSaved }: { patientId: string; onWeightSaved: () => void }) {
   const { t } = useTranslation()
@@ -15,6 +16,10 @@ export function PatientCareTimeline({ patientId, onWeightSaved }: { patientId: s
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
   const [today] = useState(() => new Date().toLocaleDateString('en-CA'))
+  const [administeredOn, setAdministeredOn] = useState(today)
+  const [intervalMonths, setIntervalMonths] = useState<number | null>(null)
+  const [manualDue, setManualDue] = useState('')
+  const nextDue = intervalMonths === null ? manualDue : administeredOn ? addCalendarMonths(administeredOn, intervalMonths) : ''
 
   useEffect(() => {
     let active = true
@@ -32,7 +37,7 @@ export function PatientCareTimeline({ patientId, onWeightSaved }: { patientId: s
     const fields = new FormData(form)
     const payload = kind === 'weights' ? { value: Number(fields.get('value')), unit: fields.get('unit'),
       measuredOn: fields.get('date'), recordedBy: currentUser?.displayName } :
-      { vaccineName: fields.get('vaccineName'), administeredOn: fields.get('date'), nextDueOn: fields.get('nextDueOn') || null,
+      { vaccineName: fields.get('vaccineName'), brand: fields.get('brand'), administeredOn, nextDueOn: nextDue || null,
         lotNumber: fields.get('lotNumber'), veterinarianName: currentUser?.displayName }
     setPending(true); setError('')
     try {
@@ -40,7 +45,12 @@ export function PatientCareTimeline({ patientId, onWeightSaved }: { patientId: s
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
       }))
       if (kind === 'weights') { setWeights(await getJson<WeightRecord[]>(`/api/patients/${patientId}/weights`)); onWeightSaved() }
-      else setVaccines(await getJson<VaccinationRecord[]>(`/api/patients/${patientId}/vaccinations`))
+      else {
+        setVaccines(await getJson<VaccinationRecord[]>(`/api/patients/${patientId}/vaccinations`))
+        setAdministeredOn(today)
+        setIntervalMonths(null)
+        setManualDue('')
+      }
       form.reset()
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'The care record could not be saved.') }
     finally { setPending(false) }
@@ -59,14 +69,25 @@ export function PatientCareTimeline({ patientId, onWeightSaved }: { patientId: s
       </form>}
     </section>
     <section className="panel"><h2>{t("Vaccinations")}</h2>
-      {vaccines.map(item => <p key={item.id}><strong>{item.vaccineName}</strong> · {formatDate(item.administeredOn)} {t("· Lot")} {item.lotNumber || t("not recorded")}
+      {vaccines.map(item => <p key={item.id}><strong>{item.vaccineName}</strong>{item.brand && ` (${item.brand})`} · {formatDate(item.administeredOn)} {t("· Lot")} {item.lotNumber || t("not recorded")}
         {item.nextDueOn && ` · ${t('Next due')} ${formatDate(item.nextDueOn)}`}</p>)}
       {!vaccines.length && <p>{t("No vaccinations recorded.")}</p>}
       {canRecord && <form className="clinical-entry-form" onSubmit={event => void record(event, 'vaccinations')}>
-        <label>{t("Vaccine")}<input name="vaccineName" required /></label>
-        <label>{t("Administered on")}<input name="date" type="date" defaultValue={today} max={today} required /></label>
-        <label>{t("Next due")}<input name="nextDueOn" type="date" /></label>
-        <label>{t("Lot number")}<input name="lotNumber" /></label>
+        <label>{t("Vaccine name")}<input name="vaccineName" maxLength={200} required /></label>
+        <label>{t("Brand (optional)")}<input name="brand" maxLength={200} /></label>
+        <label>{t("Lot number")}<input name="lotNumber" maxLength={100} /></label>
+        <label>{t("Administered on")}<input name="date" type="date" value={administeredOn} max={today} required
+          onChange={event => setAdministeredOn(event.target.value)} /></label>
+        <div className="dose-intervals" role="group" aria-label={t("Next dose interval")}>
+          {([[1, t("1 month")], [3, t("3 months")], [6, t("6 months")], [12, t("1 year")]] as const).map(([months, label]) =>
+            <button key={months} type="button" className="secondary-action" disabled={!administeredOn || pending}
+              aria-pressed={intervalMonths === months} onClick={() => {
+                setIntervalMonths(intervalMonths === months ? null : months)
+                setManualDue('')
+              }}>{label}</button>)}
+        </div>
+        <label>{t("Next due")}<input name="nextDueOn" type="date" min={administeredOn} value={nextDue}
+          onChange={event => { setIntervalMonths(null); setManualDue(event.target.value) }} /></label>
         <p>{t("Recording a vaccination does not dispense stock or add a charge.")}</p>
         <button className="secondary-action" type="submit" disabled={pending}>{t("Record vaccination")}</button>
       </form>}

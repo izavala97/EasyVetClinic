@@ -3,6 +3,7 @@ import { useTranslation } from './useTranslation'
 import { useAuthentication } from './auth'
 import { getJson, type ClinicProfile } from './api'
 import i18n from './i18n'
+import { applyTheme } from './themes'
 
 export function ClinicLanguage({ children }: { children: ReactNode }) {
   const { currentUser } = useAuthentication()
@@ -21,11 +22,13 @@ function LanguageLoader({ children, clinicId }: { children: ReactNode; clinicId:
   useEffect(() => {
     let active = true
     if (!clinicId) {
+      applyTheme()
       void i18n.changeLanguage('en')
       return
     }
     void getJson<ClinicProfile>('/api/clinic').then(profile => {
       if (!active) return
+      applyTheme(profile.theme)
       i18n.changeLanguage(profile.language)
       if (active) setLoadedClinic(clinicId)
     }).catch((cause: unknown) => {

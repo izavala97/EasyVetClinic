@@ -90,7 +90,7 @@ public sealed class ConsultationsController(ClinicDbContext dbContext, CurrentCl
             candidate.Role == ClinicRoles.Veterinarian);
         if (clinician is null && !(currentClinic.Role == ClinicRoles.SuperAdmin && clinicianId == actorId))
             return ValidationProblem("Select an active clinician in this clinic.");
-        var clinicianName = clinician?.DisplayName ?? User.FindFirstValue("name") ?? User.Identity?.Name ?? "Platform support";
+        var clinicianName = clinician?.ProfessionalName ?? clinician?.DisplayName ?? User.FindFirstValue("name") ?? User.Identity?.Name ?? "Platform support";
         var consultation = new Consultation
         {
             Id = Guid.NewGuid().ToString(),
@@ -100,6 +100,7 @@ public sealed class ConsultationsController(ClinicDbContext dbContext, CurrentCl
             ClinicianObjectId = clinicianId,
             ClinicianTitles = clinician?.ProfessionalTitles ?? "",
             ClinicianLicenseNumber = clinician?.LicenseNumber ?? "",
+            ClinicianPhone = clinician?.ProfessionalPhone,
             StartedAt = DateTimeOffset.UtcNow,
             Status = "InProgress"
         };
@@ -301,6 +302,7 @@ public sealed class ConsultationsController(ClinicDbContext dbContext, CurrentCl
         consultation.Version,
         consultation.ClinicianTitles,
         consultation.ClinicianLicenseNumber,
+        consultation.ClinicianPhone,
         consultation.CancellationReason,
         consultation.Amendments.OrderBy(item => item.CreatedAt).Select(item =>
             new ClinicalAmendmentSummary(item.Id, item.AuthorName, item.Reason, item.Note, item.CreatedAt)).ToList());

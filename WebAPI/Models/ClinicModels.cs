@@ -75,9 +75,9 @@ public sealed record WeightRecordSummary(string Id, decimal Value, string Unit, 
 
 public sealed record CreateWeightRecordRequest(decimal Value, string Unit, DateOnly MeasuredOn, string RecordedBy);
 
-public sealed record VaccinationRecordSummary(string Id, string VaccineName, DateOnly AdministeredOn, DateOnly? NextDueOn, string LotNumber, string VeterinarianName);
+public sealed record VaccinationRecordSummary(string Id, string VaccineName, DateOnly AdministeredOn, DateOnly? NextDueOn, string LotNumber, string VeterinarianName, string? Brand);
 
-public sealed record CreateVaccinationRecordRequest(string VaccineName, DateOnly AdministeredOn, DateOnly? NextDueOn, string LotNumber, string VeterinarianName);
+public sealed record CreateVaccinationRecordRequest(string VaccineName, DateOnly AdministeredOn, DateOnly? NextDueOn, string LotNumber, string VeterinarianName, string? Brand = null);
 
 public sealed record ConsultationHistoryItem(string Id, DateTimeOffset StartedAt, string ClinicianName, string Status, string Diagnosis);
 
@@ -163,14 +163,19 @@ public sealed record ClinicProfile(
     string Address,
     string LogoUrl,
     string TimeZoneId,
-    string Language);
+    string Language,
+    string Theme,
+    string? Description);
 
 public sealed record UpdateClinicProfileRequest(
     string Name,
     string Address,
     string LogoUrl,
     string TimeZoneId = "UTC",
-    string? Language = null);
+    string? Language = null,
+    string? Theme = null,
+    byte[]? LogoContent = null,
+    string? Description = null);
 
 public sealed record ConsultationSummary(
     string Id,
@@ -199,14 +204,17 @@ public sealed record ConsultationDetail(
     int Version,
     string ClinicianTitles,
     string ClinicianLicenseNumber,
+    string? ClinicianPhone,
     string CancellationReason,
     IReadOnlyList<ClinicalAmendmentSummary> Amendments);
 
 public sealed record ClinicalAmendmentSummary(string Id, string AuthorName, string Reason, string Note, DateTimeOffset CreatedAt);
 public sealed record CreateClinicalAmendmentRequest(string Reason, string Note, int ExpectedVersion);
 public sealed record CancelConsultationRequest(string Reason, int ExpectedVersion);
-public sealed record ClinicianSummary(string ObjectId, string DisplayName, string ProfessionalTitles, string LicenseNumber, bool CanEditCredentials = true);
-public sealed record UpdateClinicianCredentialsRequest(string ProfessionalTitles, string LicenseNumber);
+public sealed record ClinicianSummary(string ObjectId, string DisplayName, string ProfessionalTitles, string LicenseNumber,
+    bool CanEditCredentials = true, string? ProfessionalName = null, string? ProfessionalPhone = null);
+public sealed record UpdateClinicianCredentialsRequest(string ProfessionalTitles, string LicenseNumber,
+    string? ProfessionalName = null, string? ProfessionalPhone = null);
 
 public sealed record PrescriptionItemSummary(string Id, string MedicationName, string Presentation, string Concentration, string DosageDirections, int SortOrder);
 

@@ -7,10 +7,18 @@ public interface IPatientFileStorage
 {
     Task Write(string key, byte[] content, CancellationToken ct);
     Task<Stream> Read(string key, CancellationToken ct);
+    Task Delete(string key, CancellationToken ct);
 }
 
 public static class PatientFileStorage
 {
+    public static string? ImageType(byte[] content) => content switch
+    {
+        [0xff, 0xd8, 0xff, ..] => "image/jpeg",
+        [137, 80, 78, 71, 13, 10, 26, 10, ..] => "image/png",
+        _ => null
+    };
+
     public static IPatientFileStorage Create(IHostEnvironment environment, IConfiguration configuration)
     {
         var endpoint = configuration["PatientStorage:ContainerUri"];
@@ -55,10 +63,20 @@ internal sealed class LocalPatientFileStorage(string root) : IPatientFileStorage
 
     public Task<Stream> Read(string key, CancellationToken ct) =>
         Task.FromResult<Stream>(File.OpenRead(Path.Combine(root, key)));
+
+    public Task Delete(string key, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        File.Delete(Path.Combine(root, key));
+        return Task.CompletedTask;
+    }
 }
 
 internal sealed class BlobPatientFileStorage(BlobContainerClient container) : IPatientFileStorage
 {
+    public Task Delete(string key, CancellationToken ct) =>
+        container.GetBlobClient(key).DeleteIfExistsAsync(cancellationToken: ct);
+
     public async Task Write(string key, byte[] content, CancellationToken ct)
     {
         await container.GetBlobClient(key).UploadAsync(BinaryData.FromBytes(content), overwrite: false, cancellationToken: ct);

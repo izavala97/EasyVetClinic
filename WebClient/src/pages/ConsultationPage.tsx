@@ -1,8 +1,10 @@
 import i18n from '../i18n'
 import { useTranslation } from '../useTranslation'
-import { useEffect, useState } from 'react'
-import { ArrowLeft, FileOutput, Plus, Save, Stethoscope, Trash2 } from 'lucide-react'
-import { Link, useBlocker, useParams } from 'react-router-dom'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import type { AttachmentPicker } from '../components/RichField'
+import { ClinicalNotes } from '../components/ClinicalNotes'
+import { ArrowLeft, FileOutput, Phone, Plus, Save, Stethoscope, Trash2 } from 'lucide-react'
+import { Link, useBlocker, useNavigate, useParams } from 'react-router-dom'
 import { useAuthentication } from '../auth'
 import { canRecordCare } from '../roles'
 import { apiFetch, ensureSuccess, type Consultation, type PrescriptionItem, type Patient, getJson } from '../api'
@@ -12,7 +14,11 @@ import { PatientFiles } from '../components/PatientFiles'
 import { PatientCareTimeline } from '../components/PatientCareTimeline'
 import { VisitHistory } from '../components/VisitHistory'
 import { registerWorkspaceGuard } from '../navigationGuard'
-import { canPrintPrescription } from '../printing'
+import { canPrintPrescription, hasPrescriptionContent } from '../printing'
+import { formatAllergies } from '../format'
+import { usePatientRecord } from '../usePatientRecord'
+
+const RichField = lazy(() => import('../components/RichField'))
 
 type ClinicalDraft = {
   chiefComplaint: string
@@ -35,9 +41,13 @@ function VisitWorkspace({ consultationId }: { consultationId?: string }) {
   const { t } = useTranslation()
 
   const [section, setSection] = useState('Clinical notes')
+  const [attachment, setAttachment] = useState<AttachmentPicker | null>(null)
+  const prescription = useRef<HTMLElement>(null)
+  const navigate = useNavigate()
+  const [openPrescription, setOpenPrescription] = useState(false)
   const { currentUser } = useAuthentication()
   const [consultation, setConsultation] = useState<Consultation | null>(null)
-  const [patient, setPatient] = useState<Patient | null>(null)
+  const { patient, setPatient, refreshError } = usePatientRecord()
   const [draft, setDraft] = useState<ClinicalDraft | null>(null)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
@@ -65,9 +75,14 @@ function VisitWorkspace({ consultationId }: { consultationId?: string }) {
       if (active) { setConsultation(data); setDraft(toDraft(data)); setPatient(patientRecord) }
     }).catch((cause: unknown) => { if (active) setError(cause instanceof Error ? cause.message : 'Consultation could not be loaded.') })
     return () => { active = false }
-  }, [consultationId])
+  }, [consultationId, setPatient])
 
-  async function save(status: 'InProgress' | 'Completed') {
+  useEffect(() => {
+    if (openPrescription && consultation && canPrintPrescription(consultation) && !pending && !dirty)
+      navigate(`/consultations/${consultation.id}/prescription`)
+  }, [openPrescription, consultation, pending, dirty, navigate])
+
+  async function save(status: 'InProgress' | 'Completed', showPrescription = false) {
     if (!consultation || !draft || pending || !editable) return
     if (status === 'Completed' && !window.confirm(t("Finalize the clinical record? Future corrections will be amendments. Payment can remain pending."))) return
     setPending(true); setError(''); setNotice('')
@@ -79,6 +94,8 @@ function VisitWorkspace({ consultationId }: { consultationId?: string }) {
       await ensureSuccess(response)
       const updated = await response.json() as Consultation
       setConsultation(updated); setDraft(toDraft(updated))
+      setOpenPrescription(showPrescription)
+      if (status === 'Completed') window.scrollTo(0, 0)
       setNotice(status === 'Completed' ? 'Clinical record finalized. Charges and payment are managed separately.' : 'All clinical changes saved.')
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'The record could not be saved.') }
     finally { setPending(false) }
@@ -107,14 +124,44 @@ function VisitWorkspace({ consultationId }: { consultationId?: string }) {
   }
 
   if (!consultation || !draft) return <>{error ? <div className="notice error" role="alert">{t(error)}</div> : <p>{t("Loading consultation...")}</p>}</>
+  const hasContent = hasPrescriptionContent(draft)
+  const fieldEditor = (field: 'chiefComplaint' | 'clinicalNotes' | 'diagnosis' | 'instructions') => {
+    const label = t(({ chiefComplaint: 'Chief complaint', clinicalNotes: 'Clinical notes', diagnosis: 'Diagnosis', instructions: 'Home care and follow-up' })[field])
+    return editable ? <RichField label={label} value={draft[field]} patientId={consultation.patientId}
+      disabled={pending} onAttachment={setAttachment}
+      onChange={value => setDraft(current => current && { ...current, [field]: value })} />
+      : <div><strong>{label}</strong><ClinicalNotes text={draft[field]} patientId={consultation.patientId} /></div>
+  }
   return <>
     <Link className="back-link" to={`/patients/${consultation.patientId}`}><ArrowLeft size={16} />{t("Back to")} {consultation.patientName}</Link>
     <header className="page-header visit-header">{patient && <PetPortrait patient={patient} />}<div><p className="eyebrow">{t(consultation.status === 'InProgress' ? 'In progress' : consultation.status)}</p><h1>{consultation.patientName}</h1>
       <p>{t("Guardian:")} {consultation.guardianName} {t("· Clinician:")} {consultation.clinicianName}</p></div><Stethoscope size={26} /></header>
-    {patient && <section className="patient-summary"><strong>{t("Allergies:")} {patient.allergies.join(', ') || t("Unknown / not assessed")}</strong>
+    {refreshError && <div className="notice error" role="alert">{t(refreshError)}</div>}
+    {patient && <section className="patient-summary"><strong>{t("Allergies:")} {formatAllergies(patient.allergies)}</strong>
       <span>{t("Latest weight:")} {patient.weight || t("Not recorded")} · {t(patient.species)} {t("· Last visit:")} {patient.lastVisit || t("Not recorded")}</span>
-      <a href={`tel:${patient.guardianPhone}`}>{patient.guardianPhone}</a></section>}
+      <a href={`tel:${patient.guardianPhone}`}><Phone size={16} aria-hidden="true" />
+        <span>{t("Guardian:")} {patient.guardianName} · {patient.guardianPhone}</span>
+      </a></section>}
     {notice && <div className="notice" role="status">{t(notice)}</div>}
+    <div className="visit-documents">
+      {canPrintPrescription(consultation)
+        ? <Link className="primary-action" to={`/consultations/${consultation.id}/prescription`}><FileOutput size={18} />{t("Print prescription")}</Link>
+        : <>
+          <button type="button" className="primary-action" disabled={!editable || pending} onClick={() => {
+            setSection('Clinical notes')
+            requestAnimationFrame(() => {
+              const panel = prescription.current
+              const target = panel?.querySelector<HTMLElement>('input:invalid, [data-print]') ?? panel?.querySelector<HTMLElement>('.home-instructions [role="textbox"]')
+              target?.scrollIntoView({ block: 'center' })
+              target?.focus({ preventScroll: true })
+            })
+          }}><FileOutput size={18} />{t("Print prescription")}</button>
+          <small>{t(consultation.status === 'Completed' ? "This consultation has no medication or home care instructions."
+            : consultation.status === 'Cancelled' ? "Cancelled" : hasContent
+              ? "Finalize clinical care before printing a prescription." : "Enter home care instructions or add medication to print a prescription.")}</small>
+        </>}
+      {consultation.status === 'Completed' && <Link className="secondary-action" to={`/consultations/${consultation.id}/report`}>{t("Medical report")}</Link>}
+    </div>
     {error && <div className="notice error" role="alert">{t(error)} <button type="button" onClick={() => window.location.reload()}>{t("Reload current record")}</button></div>}
     {blocker.state === 'blocked' && <section className="notice error" role="alertdialog" aria-label={t("Unsaved clinical changes")}>
       {pending ? t("Wait for the clinical save to finish before leaving.") : t("You have unsaved clinical changes.")} <button type="button" onClick={() => blocker.reset()}>{t("Keep editing")}</button>
@@ -132,8 +179,19 @@ function VisitWorkspace({ consultationId }: { consultationId?: string }) {
           .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : 'Patient could not be refreshed.'))
       }} />
     </div>}
-    {patient && <div hidden={section !== 'Files'}>
-      <PatientFiles patientId={patient.id} canUpload={clinicalAccess}
+    {patient && <div hidden={section !== 'Files' && !attachment}>
+      <PatientFiles key={attachment?.mode ?? 'files'} patientId={patient.id} portrait={patient.photoUrl} canUpload={clinicalAccess}
+        picker={attachment ? {
+          mode: attachment.mode,
+          close: () => setAttachment(null),
+          insert: (id, name, uploaded) => {
+            setAttachment(null)
+            setNotice(attachment.mode === 'fileLink' ? 'File linked. Save the consultation to keep the link.'
+              : uploaded ? 'Photo saved in patient files. Save the consultation to keep it in the text.'
+              : 'Photo inserted. Save the consultation to keep it in the text.')
+            requestAnimationFrame(() => attachment.insert(id, name))
+          },
+        } : undefined}
         onPortrait={url => setPatient(current => current && { ...current, photoUrl: url })} />
     </div>}
     <div hidden={section !== 'Charges'}>
@@ -144,23 +202,33 @@ function VisitWorkspace({ consultationId }: { consultationId?: string }) {
       <form className="panel consultation-form" onSubmit={event => { event.preventDefault(); void save('InProgress') }}>
         <p role="status">{!editable ? t("Read-only clinical record") : pending ? t("Saving...") : dirty ? t("Unsaved changes") : t("Clinical record saved")}</p>
         <fieldset disabled={!editable || pending}>
-          {(['chiefComplaint', 'clinicalNotes', 'diagnosis', 'instructions'] as const).map(field =>
-            <label key={field}>{t(({ chiefComplaint: 'Chief complaint', clinicalNotes: 'Clinical notes', diagnosis: 'Diagnosis', instructions: 'Home care and follow-up' })[field])}
-              <textarea rows={field === 'clinicalNotes' ? 8 : 3} value={draft[field]}
-                onChange={event => setDraft({ ...draft, [field]: event.target.value })} /></label>)}
-          <section className="prescription-editor"><div className="panel-heading"><h2>{t("Prescription directions")}</h2>
-            <button type="button" className="secondary-action" onClick={() => setDraft({ ...draft,
+          <Suspense fallback={<p>{t("Loading...")}</p>}>
+          <strong className="internal-note">{t("Internal record only — not printed on the prescription")}</strong>
+          {fieldEditor('chiefComplaint')}
+          {fieldEditor('clinicalNotes')}
+          <section className="prescription-editor" ref={prescription}>
+            <h2>{t("Veterinary prescription")}</h2>
+            <small>{t("The following fields and any photos in them appear on the prescription.")}</small>
+            {fieldEditor('diagnosis')}
+            <div className="panel-heading"><strong>{t("Medication directions")}</strong>
+            {editable && <button type="button" className="secondary-action" onClick={() => setDraft({ ...draft,
               prescriptionItems: [...draft.prescriptionItems, { medicationName: '', presentation: 'Tablet', concentration: '', dosageDirections: '', sortOrder: draft.prescriptionItems.length }] })}>
-              <Plus size={16} />{t("Medication")}</button></div>
-            <p>{t("Prescribing does not sell or dispense medication. Add supplied items to Charges separately.")}</p>
+              <Plus size={16} />{t("Medication")}</button>}</div>
+            {draft.prescriptionItems.length === 0 && <small>{t("Medication is optional. Home care instructions alone are enough.")}</small>}
+            {editable && draft.prescriptionItems.length > 0 && <small>{t("Prescribing does not sell or dispense medication. Add supplied items to Charges separately.")}</small>}
             {draft.prescriptionItems.map((item, index) => <div className="prescription-item" key={item.id ?? index}>
-              <input aria-label={t("Medication")} value={item.medicationName} onChange={event => changeItem(index, 'medicationName', event.target.value)} required />
+              <input aria-label={t("Medication")} placeholder={t("Medication")} value={item.medicationName} onChange={event => changeItem(index, 'medicationName', event.target.value)} required />
               <input aria-label={t("Presentation")} value={item.presentation} onChange={event => changeItem(index, 'presentation', event.target.value)} required />
-              <input aria-label={t("Concentration")} value={item.concentration} onChange={event => changeItem(index, 'concentration', event.target.value)} />
-              <input aria-label={t("Dosage directions")} value={item.dosageDirections} onChange={event => changeItem(index, 'dosageDirections', event.target.value)} required />
+              <input aria-label={t("Concentration")} placeholder={t("Concentration")} value={item.concentration} onChange={event => changeItem(index, 'concentration', event.target.value)} />
+              <input aria-label={t("Dosage directions")} placeholder={t("Dosage directions")} value={item.dosageDirections} onChange={event => changeItem(index, 'dosageDirections', event.target.value)} required />
               <button className="icon-button" type="button" aria-label={t("Remove medication")} onClick={() => setDraft({ ...draft, prescriptionItems: draft.prescriptionItems.filter((_, position) => position !== index).map((value, position) => ({ ...value, sortOrder: position })) })}><Trash2 size={16} /></button>
             </div>)}
+            <div className="home-instructions">{fieldEditor('instructions')}</div>
+            {editable && hasContent && <button data-print className="primary-action" type="button"
+              onClick={event => { if (event.currentTarget.form?.reportValidity()) void save('Completed', true) }}>
+              <FileOutput size={18} />{t("Complete care and print prescription")}</button>}
           </section>
+          </Suspense>
           <div className="form-actions"><button className="secondary-action" type="submit"><Save size={16} />{t("Save progress")}</button>
             <button className="primary-action" type="button" onClick={() => void save('Completed')}>{t("Complete clinical care")}</button></div>
         </fieldset>
@@ -171,13 +239,15 @@ function VisitWorkspace({ consultationId }: { consultationId?: string }) {
     {clinicalAccess && consultation.status !== 'Cancelled' && <section className="panel clinical-entry-form">
       <h2>{consultation.status === 'Completed' ? t("Add a clinical amendment") : t("Cancel visit")}</h2>
       <label>{t("Reason")}<input value={reason} maxLength={1000} onChange={event => setReason(event.target.value)} /></label>
-      {consultation.status === 'Completed' && <label>{t("Amendment note")}<textarea value={amendment} maxLength={10000} onChange={event => setAmendment(event.target.value)} /></label>}
+      {consultation.status === 'Completed' && <Suspense fallback={<p>{t("Loading...")}</p>}>
+        <RichField key={consultation.version} label={t("Amendment note")} value={amendment} disabled={pending} onChange={setAmendment} />
+      </Suspense>}
       <button className="secondary-action" type="button" disabled={pending || !reason.trim() || (consultation.status === 'Completed' && !amendment.trim())}
         onClick={() => void transition(consultation.status === 'Completed' ? 'amendments' : 'cancel')}>
         {consultation.status === 'Completed' ? t("Record amendment") : t("Cancel and retain record")}</button>
     </section>}
     {!!consultation.amendments.length && <section className="panel"><h2>{t("Amendment history")}</h2>{consultation.amendments.map(item =>
-      <article key={item.id}><strong>{item.authorName} · {new Date(item.createdAt).toLocaleString(i18n.language)}</strong><p>{item.reason}</p><p>{item.note}</p></article>)}</section>}
+      <article key={item.id}><strong>{item.authorName} · {new Date(item.createdAt).toLocaleString(i18n.language)}</strong><p>{item.reason}</p><ClinicalNotes text={item.note} patientId={consultation.patientId} /></article>)}</section>}
     </div>
   </>
 }

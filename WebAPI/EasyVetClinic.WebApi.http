@@ -1,10 +1,15 @@
 @EasyVetClinic_WebApi_HostAddress = http://localhost:5120
 @patientId = replace-with-patient-id
 @clinicId = replace-with-clinic-id
+@logoId = replace-with-id-from-logoUrl
 @files = {{EasyVetClinic_WebApi_HostAddress}}/api/patients/{{patientId}}/files
 
 GET {{EasyVetClinic_WebApi_HostAddress}}/health
 Accept: application/json
+
+###
+GET {{EasyVetClinic_WebApi_HostAddress}}/api/clinic/logo/{{logoId}}
+X-EasyVet-Clinic-Id: {{clinicId}}
 
 ###
 GET {{files}}
@@ -29,4 +34,15 @@ X-EasyVet-Clinic-Id: {{clinicId}}
 
 ###
 PUT {{files}}/{{upload.response.body.$.id}}/portrait
+X-EasyVet-Clinic-Id: {{clinicId}}
+
+###
+PUT {{files}}/{{upload.response.body.$.id}}/name
+X-EasyVet-Clinic-Id: {{clinicId}}
+Content-Type: application/json
+
+{ "name": "Left paw" }
+
+###
+DELETE {{files}}/{{upload.response.body.$.id}}
 X-EasyVet-Clinic-Id: {{clinicId}}

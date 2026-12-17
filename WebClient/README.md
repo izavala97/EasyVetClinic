@@ -12,6 +12,16 @@ npm run lint
 npm test
 ```
 
+### Shared styles
+
+Define palettes in `src/themes.ts`. Use `primary` for navigation and selected tabs, `accent` for actions and links, and neutral surfaces for content. Both theme colors must support white text at 4.5:1 contrast or better. Use the shared text, border, disabled, hover and spacing variables in `src/index.css` rather than per-screen colors. Use `panel` for cards and `primary-action`, `secondary-action` or `icon-button` for actions. Reserve warning and danger colors for operational states.
+
+### Four-role browser test
+
+The shared [verification workflow](../.github/workflows/verify.yml) runs this test in Edge on Windows after the client unit tests. Both Azure deployments require it to pass.
+
+Run `dotnet build ..\WebAPI\WebAPI.csproj` from `WebClient`, then `npm run test:roles`. The test uses an installed Microsoft Edge browser by default (set `EASYVET_BROWSER=chrome` for Chrome), a temporary Vite server, and four local development API processes sharing a disposable SQLite database and local file directory. It tests invitations, registration, appointments, clinical care, photos, documents, checkout and suspension. No running app or Entra sign-in is required. `npm test` runs the separate Node unit suite without a browser.
+
 During development, Vite proxies `/api` and `/health` to `http://localhost:5120`. Start the API from `../WebAPI` before launching the client. The Vite development server uses the API's local development identity, so no Microsoft Entra or `VITE_ENTRA_*` configuration is required to test the local app. Production builds require the Entra variables documented in [.env.example](.env.example).
 
 ## Current Experience
@@ -23,6 +33,18 @@ During development, Vite proxies `/api` and `/health` to `http://localhost:5120`
 - Version-checked clinical records, unsaved-change guards, finalization, cancellation, and attributed amendments.
 - Shared clinic prescription layout with HTTPS branding, clinic-local date, clinician credentials and a handwritten signature line.
 - Patient-specific history search, authenticated photo previews, profile photos, PDF downloads and role-based clinical controls.
+
+### Clinical workflow
+
+- In consultation editors, choose **Link file** (paperclip) to insert an existing patient PDF or image by name. Save the consultation to keep the reference. Selecting the link downloads the attachment using the current clinic session; it is not a public URL.
+- Choose **Take photo** to request the rear camera or **Choose from gallery** to open the device picker. Camera capture depends on browser and device support; desktop browsers may open a file chooser instead. Under **Files**, choose **Add file** to select a PDF, JPEG or PNG up to 10 MiB.
+- Under **Clinic profile > Clinic theme**, choose one of five palettes and save. The palette applies to the workspace and printed documents, including receipts. Existing sessions pick up another administrator's changes on reload or clinic switch. Enable color printing for full branding.
+
+- Select **Insert photo** in a clinical editor to pick an existing patient photo or preview, name and save a new one. **Save and insert photo** stores the photo under **Files** immediately. Save the consultation to persist the private `![caption](photo:UUID)` reference. Opening an existing photo under **Files** lets you rename it. Deletion leaves an unavailable-image marker.
+- **Print prescription** takes an open visit to the prescription fields. Enter home care instructions, medication directions, or both. Choose **Complete care and print prescription** and confirm finalization. Only diagnosis, medication and home care fields (including their photos) appear alongside the patient and provider details. Chief complaint and clinical notes are excluded. Payment is independent.
+- Open **Medical report** on a completed consultation to review the patient, clinical narrative, medications, amendments and clinician credentials. Review edits and print or save as PDF.
+- **Documents** and **Files > Clinical forms** offer editable hospitalization, surgery, grooming, euthanasia, boarding and voluntary discharge drafts. Supply approved clinic clauses before use. These are not finalized legal documents. Draft edits are not saved.
+- Open **Files > Clinical forms > Health certificate** on the patient or select a patient under **Documents**. Check the prefilled information, enter travel and preventive details, and review the declaration before printing. Only clinical users can confirm the declaration. Sign by hand. Changes are local to the draft and do not update records or create a saved certificate.
 - Daily patient lookup and an in-visit workspace for notes, previous visits, care, attachments and charges.
 - Clinic-specific product/service catalog administration and persistent consultation charge sheets.
 - Checkout with partial/split payments, explicit stock fulfillment, inventory movement history, and receipts.
@@ -42,6 +64,6 @@ The client uses MSAL and bearer tokens in production. Local development uses the
 - Platform-owner administration for registering clinics, opening support workspaces, and manually suspending/restoring subscription access.
 - Clinic-admin staff management, role changes, deactivation/reactivation, and manually shared invitation links.
 - Signed-in invitation acceptance, explicit access-required/suspended screens, and authorized clinic selection in the sidebar.
-- Account details exposes the signed-in Entra object ID for secure owner configuration; see [deployment setup](../DEPLOYMENT.MD).
+- The access-required screen shows the signed-in Entra object ID for owner configuration; see [deployment setup](../DEPLOYMENT.MD).
 
 See [Clinical and commercial workflows](../docs/WORKFLOWS.md) for lifecycle distinctions and deferred features. Completing care is independent of payment; prescribing and collecting payment do not reduce stock.

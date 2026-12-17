@@ -325,6 +325,10 @@ namespace EasyVetClinic.Api.Data.SqlServerMigrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
+                    b.Property<string>("Description")
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)");
+
                     b.Property<bool>("IsSuspended")
                         .HasColumnType("bit");
 
@@ -351,6 +355,13 @@ namespace EasyVetClinic.Api.Data.SqlServerMigrations
                         .IsRequired()
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("Theme")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("forest");
 
                     b.Property<string>("TimeZoneId")
                         .IsRequired()
@@ -430,6 +441,14 @@ namespace EasyVetClinic.Api.Data.SqlServerMigrations
                     b.Property<string>("LicenseNumber")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("ProfessionalName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("ProfessionalPhone")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
 
                     b.Property<string>("ProfessionalTitles")
                         .IsRequired()
@@ -519,6 +538,10 @@ namespace EasyVetClinic.Api.Data.SqlServerMigrations
                     b.Property<string>("ClinicianObjectId")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("ClinicianPhone")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
 
                     b.Property<string>("ClinicianTitles")
                         .IsRequired()
@@ -1013,6 +1036,10 @@ namespace EasyVetClinic.Api.Data.SqlServerMigrations
 
                     b.Property<DateOnly>("AdministeredOn")
                         .HasColumnType("date");
+
+                    b.Property<string>("Brand")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
 
                     b.Property<string>("ClinicId")
                         .IsRequired()

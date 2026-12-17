@@ -2,6 +2,7 @@ import { formatMoney } from '../format'
 import { useTranslation } from '../useTranslation'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Archive, Heart, PackagePlus, Pencil, Plus, Search, Wrench } from 'lucide-react'
+import { canManageCommerce } from '../roles'
 import { useAuthentication } from '../auth'
 import { commerceApi, type CatalogItem, type CatalogItemInput, type CommerceKind } from '../commerce'
 import '../commerce.css'
@@ -13,7 +14,7 @@ export function CatalogPage() {
   const { t } = useTranslation()
 
   const { currentUser } = useAuthentication()
-  const canManageCatalog = currentUser?.role === 'ClinicAdmin' || currentUser?.role === 'SuperAdmin' || currentUser?.isPlatformOwner === true
+  const canManageCatalog = canManageCommerce(currentUser)
   const [kind, setKind] = useState<CommerceKind>('Product')
   const [items, setItems] = useState<CatalogItem[]>([])
   const [includeArchived, setIncludeArchived] = useState(false)

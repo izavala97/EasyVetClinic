@@ -2,6 +2,7 @@ import { formatDateTime } from '../format'
 import { useTranslation } from '../useTranslation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AlertTriangle, ArrowDownToLine, ClipboardList, Package, Plus, RefreshCw } from 'lucide-react'
+import { canManageCommerce } from '../roles'
 import { useAuthentication } from '../auth'
 import { CommerceError, commerceApi, type CatalogItem, type InventoryAdjustment, type InventoryTransaction } from '../commerce'
 import { parsePendingAdjustment, restorePending } from '../commerceOperations'
@@ -13,7 +14,7 @@ export function InventoryPage() {
   const { t } = useTranslation()
 
   const { currentUser } = useAuthentication()
-  const canAdjust = currentUser?.role === 'ClinicAdmin' || currentUser?.role === 'SuperAdmin' || currentUser?.isPlatformOwner === true
+  const canAdjust = canManageCommerce(currentUser)
   const [items, setItems] = useState<CatalogItem[]>([])
   const [lowStock, setLowStock] = useState<CatalogItem[]>([])
   const [history, setHistory] = useState<InventoryTransaction[]>([])

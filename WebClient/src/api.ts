@@ -60,7 +60,9 @@ export type Guardian = {
 }
 
 export type ClinicProfile = {
+  theme: import('./themes').ClinicTheme
   name: string
+  description: string | null
   address: string
   logoUrl: string
   timeZoneId: string
@@ -115,6 +117,7 @@ export type Consultation = {
   version: number
   clinicianTitles: string
   clinicianLicenseNumber: string
+  clinicianPhone: string | null
   cancellationReason: string
   amendments: { id: string; authorName: string; reason: string; note: string; createdAt: string }[]
 }
@@ -142,9 +145,12 @@ export type ScheduleAppointment = {
   version: number
 }
 
-export type Clinician = { objectId: string; displayName: string; professionalTitles: string; licenseNumber: string; canEditCredentials: boolean }
+export type Clinician = {
+  objectId: string; displayName: string; professionalTitles: string; licenseNumber: string; canEditCredentials: boolean
+  professionalName: string | null; professionalPhone: string | null
+}
 export type WeightRecord = { id: string; value: number; unit: string; measuredOn: string; recordedBy: string }
-export type VaccinationRecord = { id: string; vaccineName: string; administeredOn: string; nextDueOn: string | null; lotNumber: string; veterinarianName: string }
+export type VaccinationRecord = { id: string; vaccineName: string; brand: string | null; administeredOn: string; nextDueOn: string | null; lotNumber: string; veterinarianName: string }
 
 export type Product = {
   id: string

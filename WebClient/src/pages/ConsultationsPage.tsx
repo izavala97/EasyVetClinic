@@ -1,4 +1,5 @@
 import i18n from '../i18n'
+import { noteSummary } from '../notes'
 import { useTranslation } from '../useTranslation'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -38,7 +39,7 @@ export function ConsultationsPage() {
       {consultations.map(item => <Link className="consultation-row" to={`/consultations/${item.id}`} key={item.id}>
         <span>{new Date(item.startedAt).toLocaleDateString(i18n.language)}</span><span><strong>{item.patientName}</strong><small>{item.guardianName} · {item.clinicianName}</small></span>
         <span className={`status-badge ${item.status === 'Completed' ? 'completed' : ''}`}>{t(item.status === 'InProgress' ? t("In progress") : item.status)}</span>
-        <span>{item.diagnosis || t("No diagnosis recorded")}</span></Link>)}
+        <span>{noteSummary(item.diagnosis) || t("No diagnosis recorded")}</span></Link>)}
       {!error && !consultations.length && <p>{t("No consultations match these filters.")}</p>}
     </section>
   </>

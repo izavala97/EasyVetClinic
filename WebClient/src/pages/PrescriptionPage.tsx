@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react'
 import { ArrowLeft, Printer } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
-import { type ClinicProfile, type Consultation, getJson } from '../api'
-import { canPrintPrescription, prescriptionHeader } from '../printing'
+import { type ClinicProfile, type Consultation, type Patient, getJson } from '../api'
+import { ClinicHeading, ClinicLogo } from '../components/ClinicLogo'
+import { canPrintPrescription, certificateAge, prescriptionHeader } from '../printing'
+import { clinicDateTime } from '../schedule'
 import { useTranslation } from '../useTranslation'
+import { ClinicalNotes } from '../components/ClinicalNotes'
 
 export function PrescriptionPage() {
   const { consultationId } = useParams()
@@ -12,14 +15,18 @@ export function PrescriptionPage() {
 
 function Prescription({ id }: { id: string }) {
   const { t } = useTranslation()
-  const [data, setData] = useState<{ visit: Consultation; clinic: ClinicProfile }>()
+  const [data, setData] = useState<{ visit: Consultation; clinic: ClinicProfile; patient: Patient }>()
   const [error, setError] = useState('')
   const [logoState, setLogoState] = useState<'loading' | 'ready' | 'failed'>('loading')
 
   useEffect(() => {
     let active = true
     void Promise.all([getJson<Consultation>(`/api/consultations/${id}`), getJson<ClinicProfile>('/api/clinic')])
-      .then(([visit, clinic]) => { if (active) setData({ visit, clinic }) })
+      .then(async ([visit, clinic]) => {
+        if (!active) return
+        const patient = await getJson<Patient>(`/api/patients/${visit.patientId}`)
+        if (active) setData({ visit, clinic, patient })
+      })
       .catch((cause: unknown) => {
         if (active) setError(cause instanceof Error ? cause.message : 'Prescription could not be loaded.')
       })
@@ -28,13 +35,16 @@ function Prescription({ id }: { id: string }) {
 
   if (error) return <div className="notice error" role="alert">{t(error)}</div>
   if (!data) return <p className="loading-state">{t("Loading prescription...")}</p>
-  const { visit, clinic } = data
+  const { visit, clinic, patient } = data
   const back = <Link className="back-link" to={`/consultations/${id}`}><ArrowLeft size={16} />{t("Back to consultation")}</Link>
   if (!canPrintPrescription(visit)) return <>{back}<p className="notice" role="alert">
-    {visit.status === 'Completed' ? t("This consultation has no prescribed medication.") : t("Finalize clinical care before printing a prescription.")}
+    {visit.status === 'Completed' ? t("This consultation has no medication or home care instructions.") : t("Finalize clinical care before printing a prescription.")}
   </p></>
 
   const header = prescriptionHeader(clinic, visit)
+  const age = certificateAge(patient.dateOfBirth, clinicDateTime(visit.startedAt, clinic.timeZoneId).date)
+  const guardian = patient.guardians.find(item => item.id === patient.guardianId)
+  const missing = t("Not recorded")
   return <article className="prescription-print">
     <div className="print-toolbar">
       {back}
@@ -45,29 +55,45 @@ function Prescription({ id }: { id: string }) {
         <p role="status">{t("The clinic logo is unavailable. The prescription will print without it.")}</p>}
     </div>
     <header>
-      {header.logo && logoState !== 'failed' && <img src={header.logo} alt="" referrerPolicy="no-referrer"
-        onLoad={() => setLogoState('ready')} onError={() => setLogoState('failed')} />}
-      <div><strong>{header.clinicName}</strong>{header.address && <p>{header.address}</p>}</div>
+      {header.logo && logoState !== 'failed' && <ClinicLogo path={header.logo} onStatus={setLogoState} />}
+      <ClinicHeading header={header} />
+      <span className="prescription-date">{t("Date")}: {header.date}</span>
     </header>
     <h1>{t("Veterinary prescription")}</h1>
-    <section>
-      <div><strong>{t("Patient")}</strong><span>{visit.patientName}</span></div>
-      <div><strong>{t("Guardian")}</strong><span>{visit.guardianName}</span></div>
-      <div><strong>{t("Date")}</strong><span>{header.date}</span></div>
+    <section className="prescription-details">
+      <div>
+        <strong>{t("Patient")}</strong>
+        <b>{patient.name}</b>
+        <span>{t("Species")}: {t(patient.species)} · {t("Breed")}: {patient.breed || missing}</span>
+        <span>{t("Sex")}: {t(patient.sex || 'Unknown')} · {t("Age")}: {age || missing}</span>
+        <span>{t("Latest weight:")} {patient.weight || missing}</span>
+        {patient.color && <span>{t("Color")}: {patient.color}</span>}
+      </div>
+      <div>
+        <strong>{t("Guardian")}</strong>
+        <b>{patient.guardianName}</b>
+        <span>{t("Phone")}: {patient.guardianPhone || missing}</span>
+        {guardian?.address && <span>{t("Address")}: {guardian.address}</span>}
+      </div>
     </section>
     <h2>{t("Diagnosis")}</h2>
-    <p>{visit.diagnosis || t("Not recorded")}</p>
+    <ClinicalNotes text={visit.diagnosis || t("Not recorded")} patientId={visit.patientId} />
+    {visit.prescriptionItems.length > 0 && <>
     <h2>{t("Medication directions")}</h2>
     <ol>{visit.prescriptionItems.map(item => <li key={item.id ?? item.sortOrder}>
       <strong>{item.medicationName}</strong>
       <div>{[item.presentation, item.concentration].filter(Boolean).join(' · ')}</div>
       <p>{item.dosageDirections}</p>
-    </li>)}</ol>
-    <h2>{t("Instructions")}</h2>
-    <p>{visit.instructions || t("No additional instructions.")}</p>
-    <footer>
-      <strong>{header.clinician}</strong>
-      {header.license && <span>{t("License {{number}}", { number: header.license })}</span>}
+    </li>)}</ol></>}
+    <h2>{t("Home care and follow-up")}</h2>
+    <ClinicalNotes text={visit.instructions || t("No additional instructions.")} patientId={visit.patientId} />
+    <footer className="prescription-signer">
+      <div>
+        <strong>{t("Treating clinician")}</strong>
+        <b>{header.clinician || missing}</b>
+        <span>{t("Professional license")}: {header.license || missing}</span>
+        <span>{t("Professional phone")}: {header.phone || missing}</span>
+      </div>
       <span className="signature-line">{t("Veterinarian signature")}</span>
     </footer>
   </article>

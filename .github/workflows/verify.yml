@@ -50,3 +50,12 @@ jobs:
         working-directory: WebClient
       - run: npm test
         working-directory: WebClient
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.x'
+      - name: Build local API for browser tests
+        run: dotnet build WebAPI\WebAPI.csproj --configuration Debug
+      - name: Four-role clinic workflow in Edge
+        working-directory: WebClient
+        timeout-minutes: 5
+        run: npm run test:roles

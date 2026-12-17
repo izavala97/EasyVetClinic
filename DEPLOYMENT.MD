@@ -8,7 +8,7 @@ This checklist describes the Azure resources and configuration needed before pro
 - API App Service: `EasyVetClinic-API` on Linux, deployed by [main_easyvetclinic-api.yml](.github/workflows/main_easyvetclinic-api.yml).
 - Static Web App: `EasyVetClinic-WebCli`, deployed by [azure-static-web-apps-red-plant-0ec64f60f.yml](.github/workflows/azure-static-web-apps-red-plant-0ec64f60f.yml).
 - Static Web App production domain: `https://red-plant-0ec64f60f.7.azurestaticapps.net`.
-- API default domain: `https://easyvetclinic-api-ayhmbsb2cbajeef2.canadacentral-01.azurewebsites.net`.
+- API default domain: `https://easyvetclinic-api-ayhmbsb2cbajedf2.canadacentral-01.azurewebsites.net`.
 - Local development defaults to SQLite. Production requires Azure SQL and a private Azure Blob container. These are expected targets, not proof of access. Select the correct personal subscription in the Azure portal before making changes.
 
 ## GitHub Actions configuration
@@ -84,7 +84,7 @@ Set `PatientStorage__ContainerUri=https://<account>.blob.core.windows.net/patien
 
 After deployment, upload a synthetic image, reload the patient, download the file and verify the bytes. Back up the database and container together. Enable soft delete and versioning according to the clinic's retention policy. When changing stores, copy objects with their original names before switching configuration. Files embedded before the migration remain readable in the database. Do not downgrade the schema after external uploads without restoring matching backups. If a metadata commit fails, verify the logged object key against the database before cleaning up an orphan.
 
-Only patient attachments and portraits currently use this container. The clinic logo is a separately configured HTTPS URL. Browser-printed prescriptions are not archived as signed PDFs.
+Patient attachments, portraits and uploaded clinic logos share this private container. Logos use a separate `logos` folder under each clinic's storage prefix. Existing HTTPS logo URLs remain supported. No additional container or database migration is required for uploaded logos. Browser-printed prescriptions are not archived as signed PDFs.
 
 ### Other operational settings
 - Key Vault with secrets/configuration references for SQL and Entra settings where managed identity cannot be used directly.
@@ -109,7 +109,7 @@ Only patient attachments and portraits currently use this container. The clinic 
 
 ## 8. Initial access setup
 
-- Sign in to the web app as `maizorin@hotmail.es` using the EasyVetClinic External ID tenant. Expand **Account details** in the sidebar and copy the **Entra object ID** (also returned by authenticated `GET /api/me`). This is the tenant-specific `oid`, not the SPA application ID or an object ID from another tenant.
+- Sign in with the intended owner account using the EasyVetClinic External ID tenant. Copy **Your account ID** from the access-required screen or use `objectId` from authenticated `GET /api/me`. This is the tenant-specific `oid`, not the SPA application ID or an object ID from another tenant.
 - Set the API App Service setting `PlatformAdministration__OwnerObjectId` to that exact object ID. Restart/reload and verify **Platform administration** appears only for that account. Keep the value empty until the correct account is confirmed. Ownership is never inferred from an email or a clinic's `SuperAdmin` membership.
 - The owner creates clinics through **Register clinic** (`POST /api/onboarding/clinic`). Multiple clinics are supported; there is no first-user-wins bootstrap and no automatic clinic membership for the owner.
 - The owner opens each clinic workspace and creates a `ClinicAdmin` invitation from **Clinic administration**. Copy the generated link and send it manually to the intended administrator. That administrator signs in with the matching email and accepts the invitation, then invites veterinarians and staff.
@@ -123,7 +123,7 @@ Only patient attachments and portraits currently use this container. The clinic 
 
 ## Before Go-Live
 
-- Confirm `GET https://easyvetclinic-api-ayhmbsb2cbajeef2.canadacentral-01.azurewebsites.net/health` returns HTTP 200 after an API deployment.
+- Confirm `GET https://easyvetclinic-api-ayhmbsb2cbajedf2.canadacentral-01.azurewebsites.net/health` returns HTTP 200 after an API deployment.
 - Verify SQL migration history and test an authenticated attachment upload, download and portrait update. `/health` alone does not check Blob access.
 - Verify cross-clinic access is denied with integration tests.
 - Confirm authenticated requests succeed and unauthenticated requests return HTTP 401.
