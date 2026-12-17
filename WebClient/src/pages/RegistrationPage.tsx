@@ -2,8 +2,10 @@ import { useTranslation } from '../useTranslation'
 import { canRecordCare } from '../roles'
 import { useAuthentication } from '../auth'
 import { useEffect, useState, type FormEvent } from 'react'
+import { Camera, Image } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { apiFetch, ensureSuccess, getJson, type Guardian, type Patient } from '../api'
+import { ProfilePhotoEditor } from '../components/ProfilePhotoEditor'
 
 export function RegistrationPage({ mode }: { mode: 'guardian' | 'patient' }) {
   const { t } = useTranslation()
@@ -22,6 +24,11 @@ export function RegistrationPage({ mode }: { mode: 'guardian' | 'patient' }) {
   const [newContact, setNewContact] = useState(mode === 'guardian')
   const [contact, setContact] = useState({ name: '', phone: '', alternatePhone: '', address: '', identityType: '', identityNumber: '', identityDocumentUrl: '' })
   const [patient, setPatient] = useState({ name: '', species: 'Canine', breed: '', sex: 'Unknown', weight: '', color: '', allergies: '' })
+  const [photo, setPhoto] = useState<File>()
+  const [photoToCrop, setPhotoToCrop] = useState<File>()
+  const [preview, setPreview] = useState('')
+  const [photoError, setPhotoError] = useState('')
+  const [createdPatient, setCreatedPatient] = useState<Patient | null>(null)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
 
@@ -31,6 +38,26 @@ export function RegistrationPage({ mode }: { mode: 'guardian' | 'patient' }) {
       .catch((cause: unknown) => { if (active) setError(cause instanceof Error ? cause.message : 'Contacts could not be loaded.') })
     return () => { active = false }
   }, [])
+
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview) }, [preview])
+
+  function choosePhoto(file: File | undefined) {
+    if (!file) return
+    if (file.size === 0 || file.size > 10 * 1024 * 1024) setPhotoError('Choose a non-empty file up to 10 MB.')
+    else if (!['image/jpeg', 'image/png'].includes(file.type)) setPhotoError('Choose a JPEG or PNG photo.')
+    else { setPhotoError(''); setPhotoToCrop(file) }
+  }
+
+  function finishPatient(created: Patient) {
+    if (returnTo === '/schedule') navigate(`/schedule?patientId=${encodeURIComponent(created.id)}`, { state: location.state, replace: true })
+    else navigate(returnTo ?? `/patients/${created.id}`)
+  }
+
+  async function savePhoto(created: Patient, file: File) {
+    const body = new FormData()
+    body.append('file', file)
+    await ensureSuccess(await apiFetch(`/api/patients/${encodeURIComponent(created.id)}/portrait`, { method: 'POST', body }))
+  }
 
   const search = query.trim().toLowerCase()
   const selectedGuardians = guardians.filter(item => guardianIds.includes(item.id))
@@ -59,21 +86,62 @@ export function RegistrationPage({ mode }: { mode: 'guardian' | 'patient' }) {
         navigate(returnTo ?? `/patients/new?guardianId=${encodeURIComponent(guardian.id)}`)
       } else {
         const created = await response.json() as Patient
-        if (returnTo === '/schedule') navigate(`/schedule?patientId=${encodeURIComponent(created.id)}`, { state: location.state, replace: true })
-        else navigate(returnTo ?? `/patients/${created.id}`)
+        if (photo) {
+          try { await savePhoto(created, photo) }
+          catch (cause) {
+            setCreatedPatient(created)
+            setError(cause instanceof Error ? cause.message : 'Upload failed.')
+            return
+          }
+        }
+        finishPatient(created)
       }
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Registration could not be completed.') }
     finally { setPending(false) }
   }
 
+  async function retryPhoto() {
+    if (!createdPatient || !photo || pending) return
+    setPending(true); setError('')
+    try { await savePhoto(createdPatient, photo); finishPatient(createdPatient) }
+    catch (cause) { setError(cause instanceof Error ? cause.message : 'Upload failed.') }
+    finally { setPending(false) }
+  }
+
   return <>
+    {photoToCrop && <ProfilePhotoEditor file={photoToCrop} onCancel={() => setPhotoToCrop(undefined)} onSave={cropped => {
+      setPhoto(cropped); setPreview(URL.createObjectURL(cropped)); setPhotoToCrop(undefined)
+    }} />}
     <Link className="back-link" to={returnTo ?? '/patients'} state={location.state}>{returnTo === '/schedule' ? t("Back to schedule") : t("Back to patients")}</Link>
     <header className="page-header"><div><p className="eyebrow">{t("Quick intake")}</p><h1>{mode === 'guardian' ? t("Register guardian") : t("Register patient and guardian")}</h1></div></header>
+    {createdPatient && <div className="notice">{t("The patient was registered, but the photo was not saved. Retry or continue without the photo.")}</div>}
     {error && <div className="notice error" role="alert">{t(error)}</div>}
+    {createdPatient ? <div className="form-actions">
+      <button className="primary-action" type="button" disabled={pending} onClick={() => void retryPhoto()}>{t("Retry photo upload")}</button>
+      <button className="secondary-action" type="button" disabled={pending} onClick={() => finishPatient(createdPatient)}>{t("Continue without photo")}</button>
+    </div> :
     <form className="panel registration-form" onSubmit={event => void submit(event)}>
       <fieldset disabled={pending}>
         {mode === 'patient' && <>
           <h2>{t("Patient")}</h2>
+          <div className="registration-photo">
+            <strong>{t("Profile photo (optional)")}</strong>
+            <div className="photo-actions">
+              {(['camera', 'gallery'] as const).map(source => <label className="secondary-action file-source" key={source}>
+                {source === 'camera' ? <Camera size={19} /> : <Image size={19} />}
+                {source === 'camera' ? t("Take photo") : t("Choose from gallery")}
+                <input type="file" accept="image/jpeg,image/png" capture={source === 'camera' ? 'environment' : undefined}
+                  onChange={event => { choosePhoto(event.target.files?.[0]); event.target.value = '' }} />
+              </label>)}
+            </div>
+            <small>{t("New photo (JPEG or PNG, up to 10 MB)")}</small>
+            {preview && photo && <div className="registration-photo-preview">
+              <img src={preview} alt={photo.name} /><span>{photo.name}</span>
+              <button className="secondary-action" type="button" onClick={() => { setPhoto(undefined); setPreview(''); setPhotoError('') }}>{t("Remove")}</button>
+            </div>}
+            {photoError && <div><p className="notice error" role="alert">{t(photoError)}</p>
+              <button className="secondary-action" type="button" onClick={() => setPhotoError('')}>{t("Continue without photo")}</button></div>}
+          </div>
           {(['name', 'breed', 'weight', 'color', 'allergies'] as const).filter(field =>
             canRecordCare(currentUser?.role) || (field !== 'weight' && field !== 'allergies')).map(field => <label key={field}>
             {t(({ name: 'Patient name', breed: 'Breed (optional)', weight: 'Initial weight (optional)', color: 'Color (optional)', allergies: 'Allergies (blank means unknown / not assessed)' })[field])}
@@ -128,10 +196,10 @@ export function RegistrationPage({ mode }: { mode: 'guardian' | 'patient' }) {
             </label>)}
           </details>
         </section>}
-        <button className="primary-action" type="submit" disabled={mode === 'patient' && ((!guardianIds.length && !newContact) || (newContact && duplicate))}>
+        <button className="primary-action" type="submit" disabled={mode === 'patient' && (!!photoError || (!guardianIds.length && !newContact) || (newContact && duplicate))}>
           {pending ? t("Registering...") : mode === 'guardian' ? t("Register guardian") : t("Register patient")}
         </button>
       </fieldset>
-    </form>
+    </form>}
   </>
 }

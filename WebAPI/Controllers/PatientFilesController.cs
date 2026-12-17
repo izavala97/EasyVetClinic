@@ -56,7 +56,15 @@ public sealed class PatientFilesController(IPatientFiles files) : ControllerBase
     [HttpPost, EndpointSummary("Attach a JPEG, PNG or PDF to a patient")]
     [RequireClinicRole(ClinicRoles.Veterinarian)]
     [RequestSizeLimit(MaxBytes + 65536)]
-    public async Task<ActionResult<PatientFileResponse>> Upload(string patientId, IFormFile file, [FromForm] string? photoName, CancellationToken ct)
+    public Task<ActionResult<PatientFileResponse>> Upload(string patientId, IFormFile file, [FromForm] string? photoName, CancellationToken ct) =>
+        UploadFile(patientId, file, photoName, false, ct);
+
+    [HttpPost("~/api/patients/{patientId}/portrait"), EndpointSummary("Upload a patient profile photo")]
+    [RequestSizeLimit(MaxBytes + 65536)]
+    public Task<ActionResult<PatientFileResponse>> UploadPortrait(string patientId, IFormFile file, CancellationToken ct) =>
+        UploadFile(patientId, file, null, true, ct);
+
+    private async Task<ActionResult<PatientFileResponse>> UploadFile(string patientId, IFormFile file, string? photoName, bool portrait, CancellationToken ct)
     {
         if (!await files.HasPatient(patientId, ct)) return NotFound();
         var name = Path.GetFileName(file.FileName.Replace('\\', '/')).Trim();
@@ -64,6 +72,8 @@ public sealed class PatientFilesController(IPatientFiles files) : ControllerBase
             return ValidationProblem("Provide a file name of up to 200 characters.");
         if (file.Length is 0 or > MaxBytes)
             return ValidationProblem("Choose a non-empty file up to 10 MB.");
+        if (portrait && file.Length > 250 * 1024)
+            return ValidationProblem("Profile photos must not exceed 250 KB. Crop the photo before uploading.");
 
         var content = new byte[(int)file.Length];
         await using var stream = file.OpenReadStream();
@@ -76,6 +86,7 @@ public sealed class PatientFilesController(IPatientFiles files) : ControllerBase
             _ => null
         };
         if (type is null) return ValidationProblem("Choose a JPEG, PNG or PDF with a matching file extension.");
+        if (portrait && !type.StartsWith("image/")) return ValidationProblem("Choose a JPEG or PNG photo.");
         var uploaded = DateTimeOffset.UtcNow;
         if (type.StartsWith("image/"))
         {
@@ -87,6 +98,7 @@ public sealed class PatientFilesController(IPatientFiles files) : ControllerBase
             PatientId = patientId, FileName = name, ContentType = type,
             UploadedAt = uploaded, UploadedBy = User.FindFirst("name")?.Value ?? User.FindFirst("oid")!.Value
         }, content, ct);
+        if (portrait && !await files.SetPortrait(patientId, saved.Id, ct)) return NotFound();
         return CreatedAtAction(nameof(Download), new { patientId, id = saved.Id }, saved);
     }
 }

@@ -1,7 +1,7 @@
 import { useTranslation } from './useTranslation'
 import { useState } from 'react'
 import { roleLabel } from './roles'
-import { Navigate, NavLink, Outlet, useLocation } from 'react-router-dom'
+import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router-dom'
 import {
   CalendarDays,
   ClipboardList,
@@ -32,13 +32,19 @@ function App() {
   const displayName = currentUser?.displayName ?? 'Sign-in required'
 
   if (!configured) return <main className="authentication-shell"><section className="panel authentication-panel"><h1>{t("Sign-in setup required")}</h1><p>{t("External ID configuration has not been supplied for this environment.")}</p></section></main>
-  if (isLoading) return <main className="authentication-shell"><p className="loading-state">{t("Verifying your clinic account...")}</p></main>
+  if (isLoading) return <main className="authentication-shell"><section className="panel authentication-panel authentication-loading" role="status">
+    <div className="authentication-loader" aria-hidden="true"><PawPrint size={26} /></div>
+    <p className="eyebrow">{t("EasyVetClinic")}</p>
+    <h1>{t("Verifying your clinic account...")}</h1>
+    <p>{t("This may take a moment.")}</p>
+  </section></main>
   if (!currentUser) return <main className="authentication-shell"><section className="panel authentication-panel"><p className="eyebrow">{t("EasyVetClinic")}</p><h1>{t("Sign in to continue")}</h1><p>{t(error ?? "Use your clinic account to access the workspace.")}</p><button className="primary-action" type="button" onClick={() => void signIn()}><LogIn size={18} />{t("Sign in")}</button></section></main>
   if (sessionStorage.getItem('clinicInvitation') && location.pathname !== '/invite') return <Navigate to="/invite" replace />
   const platformPage = /^\/(platform|onboarding)\/*$/i.test(location.pathname)
   const clinicAdmin = currentUser.role === 'ClinicAdmin' || currentUser.isPlatformOwner
   if (platformPage && !currentUser.isPlatformOwner) return <Navigate to="/" replace />
   if (/^\/clinic-(admin|profile)\/?$/i.test(location.pathname) && !clinicAdmin) return <Navigate to="/" replace />
+  if (/^\/professional-profile\/?$/i.test(location.pathname) && currentUser.role !== 'Veterinarian') return <Navigate to="/" replace />
   if (!currentUser.clinicId && currentUser.isPlatformOwner && !platformPage && location.pathname !== '/invite') return <Navigate to="/platform" replace />
   const blocked = !currentUser.clinicId || (currentUser.isSuspended && !currentUser.isPlatformOwner)
 
@@ -63,7 +69,9 @@ function App() {
           </>}
           {currentUser.isPlatformOwner && <NavLink to="/platform"><Shield size={18} />{t("Platform administration")}</NavLink>}
         </nav>
-        <div className="sidebar-footer"><span className="avatar">{displayName.slice(0, 2).toUpperCase()}</span><div><strong>{displayName}</strong><small>{currentUser.isPlatformOwner ? t("Platform owner") : t(roleLabel(currentUser.role ?? "No clinic assigned"))}</small></div><button className="icon-button" type="button" onClick={() => void signOut()} aria-label={t("Sign out")}><LogOut size={17} /></button></div>
+        <div className="sidebar-footer"><span className="avatar">{displayName.slice(0, 2).toUpperCase()}</span><div>{currentUser.role === 'Veterinarian' && !blocked
+          ? <Link className="sidebar-profile-link" to="/professional-profile" onClick={() => setMenuOpen(false)} aria-label={t("Edit your professional profile")}>{displayName}</Link>
+          : <strong>{displayName}</strong>}<small>{currentUser.isPlatformOwner ? t("Platform owner") : t(roleLabel(currentUser.role ?? "No clinic assigned"))}</small></div><button className="icon-button" type="button" onClick={() => void signOut()} aria-label={t("Sign out")}><LogOut size={17} /></button></div>
       </aside>
       <section className="workspace" key={currentUser.clinicId ?? 'platform'}>
         {currentUser.isPlatformOwner && currentUser.clinicId && <div className="notice">{t("Platform support workspace:")} {clinicName}{currentUser.isSuspended ? t(" (suspended for clinic users)") : ''}.</div>}

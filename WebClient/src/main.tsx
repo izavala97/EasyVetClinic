@@ -26,6 +26,7 @@ import { AppointmentsPage } from './pages/AppointmentsPage.tsx'
 import { OnboardingPage } from './pages/OnboardingPage.tsx'
 import { PlatformAdminPage } from './pages/PlatformAdminPage.tsx'
 import { InvitationPage } from './pages/InvitationPage.tsx'
+import { ProfessionalProfilePage } from './pages/ProfessionalProfilePage.tsx'
 
 applyTheme()
 await initializeAuthentication()
@@ -52,6 +53,7 @@ const router = createBrowserRouter(createRoutesFromElements(
           <Route path="catalog" lazy={async () => ({ Component: (await import('./pages/CatalogPage')).CatalogPage })} />
           <Route path="inventory" lazy={async () => ({ Component: (await import('./pages/InventoryPage')).InventoryPage })} />
           <Route path="clinic-profile" element={<ClinicProfilePage />} />
+          <Route path="professional-profile" element={<ProfessionalProfilePage />} />
           <Route path="onboarding" element={<OnboardingPage />} />
           <Route path="platform" element={<PlatformAdminPage />} />
           <Route path="clinic-admin" lazy={async () => ({ Component: (await import('./pages/ClinicAdminPage')).ClinicAdminPage })} />

@@ -94,6 +94,7 @@ try {
     $owner = Start-TestApi 'commerce-owner' 'owner@example.test'
     $admin = Start-TestApi 'commerce-admin' 'admin@example.test'
     $vet = Start-TestApi 'commerce-vet' 'vet@example.test'
+    $staff = Start-TestApi 'commerce-staff' 'staff@example.test'
 
     $profile = @{
         name = 'Commercial clinic'; address = ''; logoUrl = ''
@@ -107,6 +108,9 @@ try {
     $invitation = Invoke-Api $owner 'clinic/invitations' 'POST' @{ email = 'vet@example.test'; role = 'Veterinarian' } $clinicA.id 200
     $null = Invoke-Api $vet 'invitations/accept' 'POST' @{ token = $invitation.token } -Status 200
     $null = Invoke-Api $owner "clinic/invitations/$($invitation.invitation.id)/approve" 'POST' @{ applicantObjectId = 'commerce-vet' } $clinicA.id 204
+    $invitation = Invoke-Api $owner 'clinic/invitations' 'POST' @{ email = 'staff@example.test'; role = 'Staff' } $clinicA.id 200
+    $null = Invoke-Api $staff 'invitations/accept' 'POST' @{ token = $invitation.token } -Status 200
+    $null = Invoke-Api $owner "clinic/invitations/$($invitation.invitation.id)/approve" 'POST' @{ applicantObjectId = 'commerce-staff' } $clinicA.id 204
     $invitation = Invoke-Api $owner 'clinic/invitations' 'POST' @{ email = 'admin@example.test'; role = 'ClinicAdmin' } $clinicB.id 200
     $null = Invoke-Api $admin 'invitations/accept' 'POST' @{ token = $invitation.token } -Status 200
     $null = Invoke-Api $owner "clinic/invitations/$($invitation.invitation.id)/approve" 'POST' @{ applicantObjectId = 'commerce-admin' } $clinicB.id 204
@@ -340,7 +344,48 @@ try {
     } $clinicA.id 200
     Assert-Value ($draft.status -eq 'Voided') 'Voiding a draft account must record its status.'
     $null = Invoke-Api $vet "billing/accounts/$($draft.id)/void" 'POST' @{
-        expectedVersion = $draft.version; reason = 'Unauthorized'
+        expectedVersion = $draft.version; reason = 'Already discarded'
+    } $clinicA.id 409
+    $null = Invoke-Api $vet "billing/accounts/$($account.id)/void" 'POST' @{
+        expectedVersion = $account.version; reason = 'Closed account'
+    } $clinicA.id 409
+
+    $vetDraft = Invoke-Api $vet 'billing/accounts' 'POST' @{ patientId = $patient.id; currency = 'MXN' } $clinicA.id 201
+    $null = Invoke-Api $staff "billing/accounts/$($vetDraft.id)/void" 'POST' @{
+        expectedVersion = $vetDraft.version; reason = 'Not authorized'
+    } $clinicA.id 403
+    $null = Invoke-Api $admin "billing/accounts/$($vetDraft.id)/void" 'POST' @{
+        expectedVersion = $vetDraft.version; reason = 'Wrong clinic'
+    } $clinicB.id 404
+    $null = Invoke-Api $vet "billing/accounts/$($vetDraft.id)/void" 'POST' @{
+        expectedVersion = $vetDraft.version; reason = ' '
+    } $clinicA.id 400
+    $null = Invoke-Api $vet "billing/accounts/$($vetDraft.id)/void" 'POST' @{
+        expectedVersion = $vetDraft.version; reason = ('x' * 501)
+    } $clinicA.id 400
+    $null = Invoke-Api $vet "billing/accounts/$($vetDraft.id)/void" 'POST' @{
+        expectedVersion = $vetDraft.version + 1; reason = 'Stale version'
+    } $clinicA.id 409
+    $vetDraft = Invoke-Api $vet "billing/accounts/$($vetDraft.id)/void" 'POST' @{
+        expectedVersion = $vetDraft.version; reason = ' Duplicate intake account '
+    } $clinicA.id 200
+    $persistedVoid = Invoke-Api $admin "billing/accounts/$($vetDraft.id)" 'GET' $null $clinicA.id
+    Assert-Value ($persistedVoid.status -eq 'Voided' -and $persistedVoid.voidReason -eq 'Duplicate intake account' -and $persistedVoid.patientId -eq $patient.id) 'Veterinarians must be able to discard drafts while preserving their reason and patient.'
+
+    $vetOpen = Invoke-Api $vet 'billing/accounts' 'POST' @{ patientId = $patient.id; currency = 'MXN' } $clinicA.id 201
+    $vetOpen = Invoke-Api $vet "billing/accounts/$($vetOpen.id)/lines" 'POST' @{
+        catalogItemId = $service.id; itemType = 'Service'; quantity = 1; expectedVersion = $vetOpen.version
+    } $clinicA.id 200
+    $vetOpen = Invoke-Api $vet "billing/accounts/$($vetOpen.id)/open" 'POST' @{ expectedVersion = $vetOpen.version } $clinicA.id 200
+    $vetOpen = Invoke-Api $vet "billing/accounts/$($vetOpen.id)/payments" 'POST' @{
+        amount = 1; method = 'Card'; idempotencyKey = 'vet-void-deposit'; expectedVersion = $vetOpen.version
+    } $clinicA.id 200
+    $vetOpen = Invoke-Api $vet "billing/accounts/$($vetOpen.id)/void" 'POST' @{
+        expectedVersion = $vetOpen.version; reason = 'Account cancelled after deposit'
+    } $clinicA.id 200
+    Assert-Value ($vetOpen.status -eq 'Voided' -and $vetOpen.lines.Count -eq 1 -and $vetOpen.payments.Count -eq 1 -and $vetOpen.amountPaid -eq 1) 'Discarding an open account must retain charges and payments without recording a refund.'
+    $null = Invoke-Api $vet "billing/accounts/$($vetOpen.id)/refunds" 'POST' @{
+        expectedVersion = $vetOpen.version; amount = 1; method = 'Card'; idempotencyKey = 'unauthorized-vet-refund'; note = 'Refund'
     } $clinicA.id 403
 
     $null = Invoke-Api $admin "catalog/products/$($product.id)" 'DELETE' $null $clinicA.id 204

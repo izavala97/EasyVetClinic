@@ -130,6 +130,77 @@ test('clinic lifecycle across four workspaces', { timeout: 180000 }, async t => 
   await server.listen()
   const baseURL = server.resolvedUrls.local[0]
   browser = await chromium.launch({ channel: process.env.EASYVET_BROWSER || 'msedge' })
+  const signIn = await browser.newPage({ baseURL })
+  try {
+    let releaseRequest
+    const pending = new Promise(resolve => { releaseRequest = resolve })
+    const holdAccount = async route => { await pending; await route.fulfill({ status: 401 }) }
+    await signIn.route('**/api/me', holdAccount)
+    await signIn.goto('/')
+    await signIn.getByRole('status').getByRole('heading', { name: 'Verifying your clinic account...' }).waitFor()
+    for (const viewport of [{ width: 1280, height: 900 }, { width: 375, height: 812 }]) {
+      await signIn.setViewportSize(viewport)
+      const bounds = await signIn.locator('.authentication-loading').boundingBox()
+      assert.ok(bounds)
+      assert.ok(Math.abs(bounds.x + bounds.width / 2 - viewport.width / 2) <= 1, 'Loading panel must be horizontally centered')
+      assert.ok(Math.abs(bounds.y + bounds.height / 2 - viewport.height / 2) <= 1, 'Loading panel must be vertically centered')
+    }
+    await signIn.emulateMedia({ reducedMotion: 'reduce' })
+    assert.equal(await signIn.locator('.authentication-loader').evaluate(element => getComputedStyle(element, '::before').animationName), 'none')
+    await signIn.emulateMedia({ reducedMotion: 'no-preference' })
+    releaseRequest()
+    await button(signIn, 'Sign in').waitFor()
+    await signIn.unroute('**/api/me', holdAccount)
+    const optimized = await signIn.evaluate(async () => {
+      const { encodeProfilePhoto } = await import('/src/profilePhoto.ts')
+      const source = document.createElement('canvas')
+      source.width = 1800; source.height = 1400
+      const context = source.getContext('2d')
+      const pixels = context.createImageData(source.width, source.height)
+      let seed = 12345
+      for (let i = 0; i < pixels.data.length; i += 4) {
+        for (let c = 0; c < 3; c++) {
+          seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+          pixels.data[i + c] = seed >>> 24
+        }
+        pixels.data[i + 3] = 255
+      }
+      context.putImageData(pixels, 0, 0)
+      const image = new Image()
+      image.src = source.toDataURL()
+      await image.decode()
+      const file = await encodeProfilePhoto(image, 50, 50, 1)
+      const bitmap = await createImageBitmap(file)
+      const result = { size: file.size, type: file.type, width: bitmap.width, height: bitmap.height }
+      bitmap.close()
+      source.width = 200; source.height = 100
+      context.fillStyle = 'red'; context.fillRect(0, 0, 100, 100)
+      context.fillStyle = 'blue'; context.fillRect(100, 0, 100, 100)
+      image.src = source.toDataURL()
+      await image.decode()
+      const cropped = await createImageBitmap(await encodeProfilePhoto(image, 100, 50, 1))
+      source.width = source.height = 1
+      context.drawImage(cropped, 0, 0, 1, 1)
+      const color = [...context.getImageData(0, 0, 1, 1).data]
+      cropped.close()
+      return { ...result, color }
+    })
+    assert.ok(optimized.size <= 250 * 1024 && optimized.size > 0, 'Noisy profile photos must meet the byte limit')
+    assert.equal(optimized.type, 'image/jpeg')
+    assert.ok(optimized.width <= 1024 && optimized.width === optimized.height, 'Profile photos must meet the dimension limit')
+    assert.ok(optimized.color[2] > 240 && optimized.color[0] < 15, 'Cropping must preserve the selected region')
+    await signIn.route('**/api/me', route => route.fulfill({ status: 401 }))
+    for (const viewport of [{ width: 1280, height: 900 }, { width: 375, height: 812 }]) {
+      await signIn.setViewportSize(viewport)
+      await signIn.goto('/')
+      await button(signIn, 'Sign in').waitFor()
+      const bounds = await signIn.locator('.authentication-panel').boundingBox()
+      assert.ok(bounds)
+      assert.ok(Math.abs(bounds.x + bounds.width / 2 - viewport.width / 2) <= 1, 'Sign-in panel must be horizontally centered')
+      assert.ok(Math.abs(bounds.y + bounds.height / 2 - viewport.height / 2) <= 1, 'Sign-in panel must be vertically centered')
+      assert.ok(await signIn.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'Sign-in screen must fit the viewport')
+    }
+  } finally { await signIn.close() }
   for (const [id, width] of [['owner', 1280], ['admin', 820], ['vet', 950], ['staff', 390]]) {
     const api = await startApi(id, directory, processes)
     const page = await browser.newPage({ baseURL, viewport: { width, height: 900 } })
@@ -159,6 +230,19 @@ test('clinic lifecycle across four workspaces', { timeout: 180000 }, async t => 
     assert.equal(await owner.getByRole('heading', { name: 'Clinician credentials' }).count(), 0)
     await owner.goto('/')
     await checkDashboardThemes(owner)
+    await owner.setViewportSize({ width: 1180, height: 820 })
+    const footer = owner.locator('.sidebar-footer')
+    const footerBounds = await footer.boundingBox()
+    assert.ok(footerBounds && footerBounds.y >= 0 && footerBounds.y + footerBounds.height <= 820, 'Sign out must stay visible on a tablet')
+    await owner.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+    const scrolledFooter = await footer.boundingBox()
+    assert.ok(scrolledFooter && scrolledFooter.y >= 0 && scrolledFooter.y + scrolledFooter.height <= 820, 'Sign out must remain visible while scrolling')
+    await owner.setViewportSize({ width: 820, height: 820 })
+    await button(owner, 'Menu').click()
+    const menuFooter = await footer.boundingBox()
+    assert.ok(menuFooter && menuFooter.y >= 0 && menuFooter.y + menuFooter.height <= 820, 'Expanded tablet menu must show sign out')
+    await button(owner, 'Menu').click()
+    await owner.setViewportSize({ width: 1280, height: 900 })
 
     t.diagnostic('Clinic administration: staff, branding, credentials, catalog and inventory')
     await admin.goto('/clinic-admin')
@@ -167,6 +251,21 @@ test('clinic lifecycle across four workspaces', { timeout: 180000 }, async t => 
     await button(owner, 'Save credentials').waitFor()
     assert.equal(await owner.locator('.clinician-credentials form').count(), 1)
     await invite(admin, staff, 'staff', 'Staff')
+    for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
+      await admin.setViewportSize(viewport)
+      const members = admin.locator('.team-member')
+      const veterinarian = members.filter({ has: admin.locator('.team-member-name', { hasText: /^vet$/ }) })
+      assert.equal(await members.count(), 3)
+      assert.equal(await veterinarian.locator('select').inputValue(), 'Veterinarian')
+      assert.ok(await veterinarian.getByLabel('Active').isChecked())
+      assert.ok(await veterinarian.getByRole('button', { name: 'Save access' }).isVisible())
+      assert.ok(await admin.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'Team list must fit the viewport')
+      if (viewport.width === 1280) {
+        const rolePositions = await members.locator('select').evaluateAll(elements => elements.map(element => element.getBoundingClientRect().x))
+        assert.ok(rolePositions.every(position => Math.abs(position - rolePositions[0]) < 1), 'Team role controls must align')
+      }
+    }
+    await admin.setViewportSize({ width: 820, height: 900 })
     await field(admin, 'Email').fill('unused@example.test')
     await button(admin, 'Create invitation link').click()
     await field(admin, 'Invitation link').waitFor()
@@ -199,6 +298,22 @@ test('clinic lifecycle across four workspaces', { timeout: 180000 }, async t => 
     await field(admin, 'Professional license').fill('DEMO-01')
     await Promise.all([admin.waitForResponse(response => response.url().endsWith('/credentials') && response.ok()),
       button(admin, 'Save credentials').click()])
+    await vet.goto('/')
+    await button(vet, 'Menu').click()
+    await link(vet, 'Edit your professional profile').click()
+    await vet.getByRole('heading', { name: 'My professional profile' }).waitFor()
+    assert.equal(await field(vet, 'Professional license').inputValue(), 'DEMO-01')
+    await field(vet, 'Full name').fill('Alex Demo Smith')
+    await field(vet, 'Professional phone').fill('5550199')
+    await field(vet, 'Professional license').fill('DEMO-02')
+    await button(vet, 'Save credentials').click()
+    await vet.getByRole('status').getByText('Settings saved. Existing clinical records keep their credential snapshots.').waitFor()
+    await vet.reload()
+    assert.equal(await field(vet, 'Professional phone').inputValue(), '5550199')
+    assert.equal(await field(vet, 'Professional license').inputValue(), 'DEMO-02')
+    await vet.setViewportSize({ width: 390, height: 844 })
+    await checkScreen(vet)
+    await vet.setViewportSize({ width: 950, height: 900 })
     await admin.goto('/catalog')
     for (const [kind, name] of [['product', 'Sample food'], ['service', 'Exam fee']]) {
       if (kind === 'service') await admin.getByRole('tab', { name: 'Services' }).click()
@@ -230,10 +345,28 @@ test('clinic lifecycle across four workspaces', { timeout: 180000 }, async t => 
     await staff.getByRole('checkbox').check()
     await field(staff, 'Full name').fill('Test Guardian')
     await field(staff, 'Phone').fill('5550100')
+    await staff.getByLabel('Choose from gallery').setInputFiles({
+      name: 'comet.png', mimeType: 'image/png',
+      buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64'),
+    })
+    const crop = staff.getByRole('dialog', { name: 'Crop profile photo' })
+    await crop.getByLabel('Zoom', { exact: true }).fill('1.5')
+    await button(crop, 'Use cropped photo').click()
+    await staff.locator('.registration-photo-preview img').waitFor()
+    await staff.route('**/api/patients/*/portrait', route => route.fulfill({ status: 503 }), { times: 1 })
     await checkScreen(staff)
     await button(staff, 'Register patient').click()
+    await staff.getByText('The patient was registered, but the photo was not saved. Retry or continue without the photo.').waitFor()
+    await button(staff, 'Retry photo upload').click()
     const patient = staff.locator('.appointment-form select').first()
     await patient.locator('option:checked').filter({ hasText: 'Comet' }).waitFor({ state: 'attached' })
+    const patientId = await patient.inputValue()
+    const registered = await staff.evaluate(async id => {
+      const patients = await (await fetch('/api/patients?query=Comet')).json()
+      return { matches: patients.length, patient: await (await fetch(`/api/patients/${id}`)).json() }
+    }, patientId)
+    assert.equal(registered.matches, 1, 'Photo retry must not create another patient')
+    assert.match(registered.patient.photoUrl, new RegExp(`/api/patients/${patientId}/files/`))
     await staff.locator('.appointment-form select').nth(1).locator('option:checked[value=vet]').waitFor({ state: 'attached' })
     assert.equal(await field(staff, 'Clinic-local time').inputValue(), '11:30')
     await button(staff, 'Schedule visit').click()
@@ -273,6 +406,30 @@ test('clinic lifecycle across four workspaces', { timeout: 180000 }, async t => 
     await vet.getByText(/Sample entry \(Example brand\).*Mar 4, 2025/).waitFor()
     assert.equal(await due.inputValue(), '')
     await button(vet, 'Files').click()
+    const originalPhotos = await vet.evaluate(async id => (await fetch(`/api/patients/${id}/files`)).json(), patientId)
+    const originalPortrait = originalPhotos.find(file => file.contentType.startsWith('image/'))
+    assert.ok(originalPortrait)
+    const readOriginalPhoto = () => vet.evaluate(async ({ id, fileId }) => {
+      const response = await fetch(`/api/patients/${id}/files/${fileId}`)
+      if (!response.ok) throw new Error(`Original photo download failed: ${response.status}`)
+      return Array.from(new Uint8Array(await response.arrayBuffer()))
+    }, { id: patientId, fileId: originalPortrait.id })
+    const originalBytes = await readOriginalPhoto()
+    await vet.locator('button.attachment-row').filter({ hasText: originalPortrait.fileName }).click()
+    await button(vet, 'Use as profile photo').click()
+    const portraitEditor = vet.getByRole('dialog', { name: 'Crop profile photo' })
+    await button(portraitEditor, 'Use cropped photo').click()
+    await portraitEditor.waitFor({ state: 'hidden' })
+    const updatedPhotos = await vet.evaluate(async id => {
+      const files = await (await fetch(`/api/patients/${id}/files`)).json()
+      const patient = await (await fetch(`/api/patients/${id}`)).json()
+      return { files, portrait: patient.photoUrl }
+    }, patientId)
+    assert.equal(updatedPhotos.files.length, originalPhotos.length + 1, 'Cropping an attachment must create a separate profile copy')
+    assert.ok(updatedPhotos.files.some(file => file.id === originalPortrait.id && file.size === originalPortrait.size), 'The original attachment must be preserved')
+    assert.deepEqual(await readOriginalPhoto(), originalBytes, 'Cropping must not modify the original photo bytes')
+    const newPortrait = updatedPhotos.files.find(file => updatedPhotos.portrait.endsWith(`/${file.id}`))
+    assert.ok(newPortrait && newPortrait.size <= 250 * 1024 && newPortrait.contentType === 'image/jpeg')
     const attachment = field(vet, 'Add file')
     assert.deepEqual((await attachment.getAttribute('accept')).split(',').sort(), ['application/pdf', 'image/jpeg', 'image/png'])
     await attachment.setInputFiles({ name: 'study.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') })
@@ -283,7 +440,7 @@ test('clinic lifecycle across four workspaces', { timeout: 180000 }, async t => 
     await button(vet.getByRole('group', { name: 'Clinical notes', exact: true }), 'Insert photo').click()
     const picker = vet.getByRole('dialog')
     const upload = picker.locator('input[type=file]:not([capture])')
-    await picker.getByText('No photos yet.').waitFor()
+    await picker.getByRole('button', { name: /Photo \d{4}-\d{2}-\d{2}/ }).first().waitFor()
     await upload.setInputFiles({ name: 'observation.png', mimeType: 'image/png',
       buffer: await picker.getByRole('heading').screenshot() })
     await button(picker, 'Save and insert photo').click()
@@ -321,8 +478,8 @@ test('clinic lifecycle across four workspaces', { timeout: 180000 }, async t => 
     assert.match(text, /Follow up next week/)
     assert.match(text, /Veterinary Teaching Hospital/)
     assert.match(text, /Alex Demo Smith/)
-    assert.match(text, /Professional license: DEMO-01/)
-    assert.match(text, /Professional phone: 5550198/)
+    assert.match(text, /Professional license: DEMO-02/)
+    assert.match(text, /Professional phone: 5550199/)
     assert.match(text, /Test Guardian/)
     assert.match(text, /Phone: 5550100/)
     assert.match(text, /Comet/)
@@ -351,6 +508,7 @@ test('clinic lifecycle across four workspaces', { timeout: 180000 }, async t => 
     await button(staff, 'Charges').click()
     await link(staff, 'Open account in checkout').click()
     assert.equal(await staff.locator('.price-override-form').count(), 0)
+    assert.equal(await button(staff, 'Discard account').count(), 0)
     staff.once('dialog', dialog => dialog.accept())
     await button(staff, 'Fulfill current products').click()
     await staff.getByText('Fulfillment recorded.').waitFor()
@@ -414,6 +572,25 @@ test('clinic lifecycle across four workspaces', { timeout: 180000 }, async t => 
     await vet.locator('article.prescription-print').filter({ hasText: 'Example directions' }).waitFor()
     await vet.goto('/checkout')
     await vet.getByText('There are no pending accounts.').waitFor()
+    await button(vet, 'Create account').click()
+    await vet.locator('.checkout-detail .account-status').filter({ hasText: 'Draft' }).waitFor()
+    await field(vet, 'Required reason').fill('Duplicate walk-in account')
+    vet.once('dialog', dialog => dialog.dismiss())
+    await button(vet, 'Discard account').click()
+    assert.equal(await vet.locator('.checkout-detail .account-status').innerText(), 'Draft')
+    await vet.setViewportSize({ width: 390, height: 900 })
+    await checkScreen(vet)
+    vet.once('dialog', dialog => dialog.accept())
+    await button(vet, 'Discard account').click()
+    await vet.locator('.checkout-detail .account-status').filter({ hasText: 'Voided' }).waitFor()
+    await vet.getByText('Account discarded. Duplicate walk-in account', { exact: true }).waitFor()
+    await vet.getByText('There are no pending accounts.').waitFor()
+    assert.equal(await button(vet, 'Discard account').count(), 0)
+    await vet.reload()
+    await vet.getByRole('button', { name: /Checkout history/ }).click()
+    await vet.locator('.account-list-item').filter({ hasText: 'Voided' }).click()
+    await vet.getByText('Account discarded. Duplicate walk-in account', { exact: true }).waitFor()
+    await vet.setViewportSize({ width: 950, height: 900 })
     await vet.goto(`${record}/health-certificate`)
     await vet.locator('article header img[src^="blob:"]').waitFor()
     await vet.getByRole('checkbox').check()

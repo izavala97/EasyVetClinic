@@ -122,7 +122,11 @@ try {
     $profile.timeZoneId = 'Invalid/Zone'
     $null = Request $owner 'clinic' 'PUT' $profile 400 $clinic.id
     $profile.timeZoneId = 'America/Mexico_City'
-    $null = Request $owner 'clinicians/vet/credentials' 'PUT' @{ professionalTitles = 'DVM'; licenseNumber = 'TEST-123'; professionalName = 'Alex Sample'; professionalPhone = '5550101' } 204 $clinic.id
+    $credentials = @{ professionalTitles = 'DVM'; licenseNumber = 'TEST-123'; professionalName = 'Alex Sample'; professionalPhone = '5550101' }
+    $null = Request $staff 'clinicians/vet/credentials' 'PUT' $credentials 403
+    $null = Request $vet 'clinicians/another-vet/credentials' 'PUT' $credentials 403
+    $null = Request $vet 'clinicians/vet/credentials' 'PUT' $credentials 204
+    $null = Request $admin 'clinicians/vet/credentials' 'PUT' $credentials 204
     $patient = Request $staff 'patients' 'POST' @{
         name = 'Luna'; species = 'Feline'
         newGuardian = @{ name = 'Guardian'; phone = '5550100' }
@@ -186,9 +190,28 @@ try {
     $null = Request $vet "$path/$($file.id)" 'DELETE' $null 204
     $null = Request $staff "$path/$($file.id)" 'GET' $null 404
     Check (!(Test-Path $stored.FullName) -and !(Request $staff "patients/$($patient.id)").photoUrl) 'Delete must clear storage and portrait.'
+    $portrait = Invoke-WebRequest "$staff/api/patients/$($patient.id)/portrait" -Method Post -Form $form
+    $portraitFile = ConvertFrom-Json $portrait.Content
+    Check ($portrait.StatusCode -eq 201 -and (Request $staff "patients/$($patient.id)").photoUrl -eq "/api/$path/$($portraitFile.id)") 'Reception can upload a profile photo during intake.'
+    $portraitDownload = Invoke-WebRequest "$staff/api/$path/$($portraitFile.id)"
+    Check ([Convert]::ToBase64String($portraitDownload.Content) -eq [Convert]::ToBase64String($bytes)) 'Intake portrait bytes must round trip.'
+    $foreign = Invoke-WebRequest "$owner/api/patients/$($patient.id)/portrait" -Headers @{ 'X-EasyVet-Clinic-Id' = $other.id } -Method Post -Form $form -SkipHttpErrorCheck
+    Check ($foreign.StatusCode -eq 404) 'Profile photos cannot cross clinic boundaries.'
+    $pdf = Join-Path $directory 'document.pdf'
+    [IO.File]::WriteAllText($pdf, '%PDF-test')
+    $invalidPortrait = Invoke-WebRequest "$staff/api/patients/$($patient.id)/portrait" -Method Post -Form @{ file = Get-Item $pdf } -SkipHttpErrorCheck
+    Check ($invalidPortrait.StatusCode -eq 400) 'Profile photo upload must not allow documents.'
+    $largePortrait = Join-Path $directory 'large-portrait.png'
+    $largeBytes = [byte[]]::new(250 * 1024 + 1)
+    [Array]::Copy($bytes, $largeBytes, $bytes.Length)
+    [IO.File]::WriteAllBytes($largePortrait, $largeBytes)
+    $tooLarge = Invoke-WebRequest "$staff/api/patients/$($patient.id)/portrait" -Method Post -Form @{ file = Get-Item $largePortrait } -SkipHttpErrorCheck
+    Check ($tooLarge.StatusCode -eq 400) 'Profile photos larger than 250 KiB must be rejected.'
     [IO.File]::WriteAllText($photo, 'Not a PNG')
     $invalid = Invoke-WebRequest "$vet/api/$path" -Method Post -Form $form -SkipHttpErrorCheck
     Check ($invalid.StatusCode -eq 400) 'Reject mismatched image signatures.'
+    $invalidPortrait = Invoke-WebRequest "$staff/api/patients/$($patient.id)/portrait" -Method Post -Form $form -SkipHttpErrorCheck
+    Check ($invalidPortrait.StatusCode -eq 400) 'Reject profile photos with mismatched image signatures.'
     $null = Request $staff 'patients' 'POST' @{
         guardianIds = @(); name = 'Duplicate'; species = 'Feline'; breed = ''; sex = ''; weight = ''; color = ''; allergies = ''
         newGuardian = @{ name = 'Duplicate'; phone = '5550100' }
@@ -246,7 +269,7 @@ try {
     }
     $visit = Request $vet "consultations/$($visit.id)"
     Check ($visit.clinicianName -eq 'Alex Sample' -and $visit.clinicianTitles -eq 'DVM' -and $visit.clinicianLicenseNumber -eq 'TEST-123' -and $visit.clinicianPhone -eq '5550101') 'Clinical attribution must snapshot the assigned clinician.'
-    $null = Request $owner 'clinicians/vet/credentials' 'PUT' @{ professionalTitles = 'DVM'; licenseNumber = 'TEST-456'; professionalName = 'Updated Name'; professionalPhone = '5550102' } 204 $clinic.id
+    $null = Request $vet 'clinicians/vet/credentials' 'PUT' @{ professionalTitles = 'DVM'; licenseNumber = 'TEST-456'; professionalName = 'Updated Name'; professionalPhone = '5550102' } 204
     $original = Request $vet "consultations/$($visit.id)"
     Check ($original.clinicianName -eq 'Alex Sample' -and $original.clinicianPhone -eq '5550101' -and $original.clinicianLicenseNumber -eq 'TEST-123') 'Reprints must preserve the original professional contact details.'
     $save = @{ chiefComplaint = 'Routine'; clinicalNotes = 'Healthy'; diagnosis = 'Wellness'; instructions = 'Follow up'; status = 'InProgress'; prescriptionItems = @(@{ medicationName = 'External medication'; presentation = 'Tablet'; concentration = ''; dosageDirections = 'As directed'; sortOrder = 0 }); expectedVersion = $visit.version }

@@ -123,12 +123,12 @@ export function ClinicAdminPage() {
       <button className="primary-action" disabled={busy || loading}>{t("Create invitation link")}</button>
     </form>
     {created && <div className="notice"><label>{t("Copy and share this link now (shown only once)")}<input className="invitation-link" aria-label={t("Invitation link")} readOnly value={`${window.location.origin}/invite#token=${created.token}`} onFocus={event => event.currentTarget.select()} /></label></div>}
-    <section className="panel admin-section"><h2>{t("Team members")}</h2>
+    <section className="panel admin-section team-list"><h2>{t("Team members")}</h2>
       {loading ? <p>{t("Loading staff...")}</p> : users.length === 0 && <p>{t("No members yet. Invite the first clinic administrator above.")}</p>}
-      {users.map(user => <form className="admin-member" key={user.id} onSubmit={event => void updateUser(event, user)}>
-        <strong>{user.displayName}</strong>
-        <label>{t("Role")}<select name="role" defaultValue={user.role} disabled={user.role === 'SuperAdmin'}>{(user.role === 'SuperAdmin' ? ['SuperAdmin'] : roles).map(role => <option value={role} key={role}>{t(roleLabel(role))}</option>)}</select></label>
-        <label><input name="isActive" type="checkbox" defaultChecked={user.isActive} disabled={user.role === 'SuperAdmin'} />{t("Active")}</label>
+      {users.map(user => <form className="admin-member team-member" key={user.id} onSubmit={event => void updateUser(event, user)}>
+        <strong className="team-member-name">{user.displayName}</strong>
+        <label className="team-member-role">{t("Role")}<select name="role" defaultValue={user.role} disabled={user.role === 'SuperAdmin'}>{(user.role === 'SuperAdmin' ? ['SuperAdmin'] : roles).map(role => <option value={role} key={role}>{t(roleLabel(role))}</option>)}</select></label>
+        <label className="toggle-field team-member-active"><input name="isActive" type="checkbox" defaultChecked={user.isActive} disabled={user.role === 'SuperAdmin'} />{t("Active")}</label>
         <button className="secondary-action" disabled={busy || user.role === 'SuperAdmin'}>{t("Save access")}</button>
       </form>)}
     </section>

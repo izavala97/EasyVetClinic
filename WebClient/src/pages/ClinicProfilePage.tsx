@@ -4,6 +4,7 @@ import { apiFetch, ensureSuccess, type ClinicProfile, type Clinician, getJson } 
 import i18n, { languages } from '../i18n'
 import { applyTheme, themes } from '../themes'
 import { ClinicLogo } from '../components/ClinicLogo'
+import { ClinicianCredentialsFields } from '../components/ClinicianCredentialsFields'
 import { internationalZones, mexicoZones } from '../schedule'
 
 export function ClinicProfilePage() {
@@ -144,10 +145,7 @@ export function ClinicProfilePage() {
     {editableClinicians.length > 0 && <section className="panel clinician-credentials"><h2>{t("Clinician credentials")}</h2><p>{t("Set credentials before starting care. Prescriptions retain the treating clinician's snapshot.")}</p>
       {editableClinicians.map(clinician => <form className="clinical-entry-form" key={clinician.objectId} onSubmit={event => void save(event, clinician.objectId)}>
         <h3>{clinician.displayName}</h3>
-        <label>{t("Full name")}<input name="professionalName" defaultValue={clinician.professionalName ?? clinician.displayName} maxLength={200} /></label>
-        <label>{t("Titles")}<input name="professionalTitles" defaultValue={clinician.professionalTitles} maxLength={300} /></label>
-        <label>{t("Professional license")}<input name="licenseNumber" defaultValue={clinician.licenseNumber} maxLength={100} /></label>
-        <label>{t("Professional phone")}<input type="tel" name="professionalPhone" defaultValue={clinician.professionalPhone ?? ''} maxLength={50} /></label>
+        <ClinicianCredentialsFields clinician={clinician} />
         <button className="secondary-action" type="submit" disabled={pending}>{t("Save credentials")}</button>
       </form>)}
     </section>}

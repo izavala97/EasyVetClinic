@@ -96,6 +96,7 @@ export type BillingAccount = {
   total: number
   amountPaid: number
   balanceDue: number
+  voidReason: string | null
   lines: BillingLine[]
   payments: BillingPayment[]
 }
@@ -236,6 +237,11 @@ export const commerceApi = {
   openAccount(account: BillingAccount) {
     return request<BillingAccount>(`/api/billing/accounts/${encodeURIComponent(account.id)}/open`, {
       method: 'POST', ...versionedBody({}, account.version),
+    })
+  },
+  voidAccount(account: BillingAccount, reason: string) {
+    return request<BillingAccount>(`/api/billing/accounts/${encodeURIComponent(account.id)}/void`, {
+      method: 'POST', ...versionedBody({ reason }, account.version),
     })
   },
   payAccount(account: BillingAccount, input: { amount: number; method: PaymentMethod; idempotencyKey: string; note?: string; expectedVersion?: number; cashReceived: number | null }) {

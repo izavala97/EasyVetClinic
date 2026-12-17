@@ -4,7 +4,7 @@
 
 This release keeps the existing React / ASP.NET Core architecture and introduces one connected workflow:
 
-1. Register the patient and guardian together, or select existing contacts.
+1. Register the patient and guardian together, or select existing contacts. Optionally take or select a JPEG or PNG profile photo, then adjust the square crop, zoom and position before confirming. New portraits are encoded as JPEG at up to 1024 x 1024 pixels and 250 KiB before uploading. Selecting an existing attachment as a portrait creates an optimized copy without changing the original. Existing photos and clinical attachments are not recompressed.
 2. Schedule a clinician-specific visit or start a walk-in consultation.
 3. Record clinical notes and prescription directions.
 4. Under **Charges**, choose **Create account** if there is no linked account and billing is needed. Add catalog products and services. Viewing a visit does not create a bill.
@@ -12,7 +12,7 @@ This release keeps the existing React / ASP.NET Core architecture and introduces
 6. Complete clinical care independently of payment.
 7. Open the billing account for checkout, record payments, and print the receipt.
 
-Reception and clinic administrators can manage intake, scheduling and checkout, and read clinical records. Only veterinarians can record allergies, weights, vaccinations, consultations, amendments and patient files among clinic members. They can also add charges and collect payments. Clinic administrators manage access, settings, clinician credentials, catalog prices and stock adjustments. Memberships have one role per clinic. The platform owner retains authorized support access. Suspended clinic members cannot operate these workflows.
+Reception and clinic administrators can manage intake, scheduling and checkout, upload profile photos, and read clinical records. Only veterinarians can record allergies, weights, vaccinations, consultations, amendments and other patient files among clinic members. They can also add charges and collect payments. Clinic administrators manage access, settings, clinician credentials, catalog prices and stock adjustments. Veterinarians can also update their own credentials by selecting their name in the sidebar. Credentials are specific to the selected clinic; existing consultation snapshots remain unchanged. Memberships have one role per clinic. The platform owner retains authorized support access. Suspended clinic members cannot operate these workflows.
 
 ## Team invitations
 
@@ -48,6 +48,8 @@ Use inventory adjustments for subsequent stock receipts or corrections rather th
 | Payment status | `Unpaid`, `PartiallyPaid`, `Paid` | Derived from recorded payments and refunds; not a clinical status. |
 
 Opening an account locks its current charges. Review the charge sheet before sending it to checkout. Closing clinical care does not automatically open or pay its account.
+
+Clinic administrators and veterinarians can select **Discard account** in checkout or an editable consultation's charges for a Draft or Open account. A reason and confirmation are required. The account moves to history as Voided without deleting charges, payments or its reason. Closed accounts cannot be discarded. Reception cannot discard accounts, and refunds remain administrator-only. Discarding does not cancel clinical care, refund payments or return stock.
 
 Payments record cash, card, or transfer; card entries are bookkeeping, not payment-processor transactions. A split payment is recorded as multiple payments on the same account. Receipts are operational receipts, not fiscal invoices.
 

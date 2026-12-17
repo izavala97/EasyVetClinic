@@ -11,9 +11,28 @@ Accept: application/json
 GET {{EasyVetClinic_WebApi_HostAddress}}/api/clinic/logo/{{logoId}}
 X-EasyVet-Clinic-Id: {{clinicId}}
 
+### Update credentials as the veterinarian or a clinic administrator.
+PUT {{EasyVetClinic_WebApi_HostAddress}}/api/clinicians/replace-with-object-id/credentials
+X-EasyVet-Clinic-Id: {{clinicId}}
+Content-Type: application/json
+
+{ "professionalName": "Alex Smith", "professionalTitles": "DVM", "licenseNumber": "123456", "professionalPhone": "5550100" }
+
 ###
 GET {{files}}
 X-EasyVet-Clinic-Id: {{clinicId}}
+
+### Upload a cropped profile photo during patient intake (maximum 250 KiB).
+POST {{EasyVetClinic_WebApi_HostAddress}}/api/patients/{{patientId}}/portrait
+X-EasyVet-Clinic-Id: {{clinicId}}
+Content-Type: multipart/form-data; boundary=PatientPortrait
+
+--PatientPortrait
+Content-Disposition: form-data; name="file"; filename="photo.jpg"
+Content-Type: image/jpeg
+
+< ./photo.jpg
+--PatientPortrait--
 
 ### Place a patient photo next to this request file before uploading.
 # @name upload
@@ -46,3 +65,10 @@ Content-Type: application/json
 ###
 DELETE {{files}}/{{upload.response.body.$.id}}
 X-EasyVet-Clinic-Id: {{clinicId}}
+
+### Discard a Draft or Open account as a clinic administrator or veterinarian.
+POST {{EasyVetClinic_WebApi_HostAddress}}/api/billing/accounts/replace-with-account-id/void
+X-EasyVet-Clinic-Id: {{clinicId}}
+Content-Type: application/json
+
+{ "expectedVersion": 1, "reason": "Duplicate account created during checkout" }

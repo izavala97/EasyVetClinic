@@ -73,6 +73,7 @@ dotnet ef migrations script --context SqlServerClinicDbContext --idempotent --ou
 | `GET` | `/api/patients?query=` | Search patients by pet, guardian, or phone number. |
 | `GET` | `/api/patients/{patientId}` | Retrieve a patient summary. |
 | `GET`, `POST` | `/api/patients/{patientId}/files` | List metadata or upload a multipart `file` (JPEG, PNG or PDF, 10 MiB maximum). Upload requires clinical write access. |
+| `POST` | `/api/patients/{patientId}/portrait` | Upload a JPEG or PNG profile photo (250 KiB maximum); available to clinic members, including reception. The browser crops and encodes new portraits as JPEG at up to 1024 x 1024 pixels before uploading. |
 | `GET` | `/api/patients/{patientId}/files/{id}` | Download an attachment from the selected clinic without caching. |
 | `PUT` | `/api/patients/{patientId}/files/{id}/portrait` | Select a patient image as the profile photo; requires clinical write access. |
 | `PUT` | `/api/patients/{patientId}/files/{id}/name` | Rename a photo with `{"name":"Left paw"}`. The extension is preserved. A blank name resets to the UTC upload date, also the default for the optional multipart `photoName`. Requires clinical write access. |
@@ -86,7 +87,8 @@ dotnet ef migrations script --context SqlServerClinicDbContext --idempotent --ou
 | `POST` | `/api/billing/accounts/{id}/open` | Lock current charges and open collection. |
 | `POST` | `/api/billing/accounts/{id}/payments` | Record partial/full payment independently of stock fulfillment. |
 | `POST` | `/api/billing/accounts/{id}/fulfill` | Explicitly record physical product fulfillment. |
-| `POST` | `/api/billing/accounts/{id}/refunds`, `/api/billing/accounts/{id}/void` | Controlled administrator corrections without automatic restocking. |
+| `POST` | `/api/billing/accounts/{id}/refunds` | Administrator-only refunds without automatic restocking. |
+| `POST` | `/api/billing/accounts/{id}/void` | Clinic administrators and veterinarians can discard Draft/Open accounts with a required reason and expected version. History and payments are retained; no automatic refund or restocking. |
 | `GET` | `/api/inventory`, `/api/inventory/movements` | Stock balances and movement history. |
 | `POST` | `/api/inventory/adjustments` | Attributed stock adjustment with a reason. |
 | `POST` | `/api/patients/{patientId}/consultations` | Create an in-progress consultation. |
@@ -94,7 +96,7 @@ dotnet ef migrations script --context SqlServerClinicDbContext --idempotent --ou
 | `POST` | `/api/consultations/{id}/amendments`, `/api/consultations/{id}/cancel` | Preserve the clinical record while adding attributed corrections or cancellation. |
 | `GET`, `POST` | `/api/patients/{id}/weights`, `/api/patients/{id}/vaccinations` | Vaccinations store `vaccineName`, optional `brand` (up to 200 characters each), `lotNumber`, `administeredOn`, optional `nextDueOn` and `veterinarianName`. Recording is not billing or dispensing. |
 | `GET` | `/api/clinicians` | Active clinicians available for care and scheduling. |
-| `PUT` | `/api/clinicians/{objectId}/credentials` | Administrator-maintained `professionalTitles`, `licenseNumber`, `professionalName` (200 characters) and `professionalPhone` (50 characters), snapshotted when care starts. Omit name or phone to preserve it; send an empty string to clear it. |
+| `PUT` | `/api/clinicians/{objectId}/credentials` | A clinic administrator or the veterinarian themself updates `professionalTitles`, `licenseNumber`, `professionalName` (200 characters) and `professionalPhone` (50 characters), snapshotted when care starts. Omit name or phone to preserve it; send an empty string to clear it. |
 | `GET` | `/api/patients/{patientId}/documents/{documentType}` | Prepare a clinical document draft. |
 
 `documentType` supports `health-certificate`, `surgical-consent`, and `boarding-contract`.

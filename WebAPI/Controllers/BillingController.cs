@@ -298,7 +298,7 @@ public sealed class BillingController(ClinicDbContext db, CurrentClinic clinic) 
     }
 
     [HttpPost("{id}/void")]
-    [RequireClinicRole(ClinicRoles.ClinicAdmin)]
+    [RequireClinicRole(ClinicRoles.ClinicAdmin, ClinicRoles.Veterinarian)]
     public async Task<ActionResult<BillingAccountSummary>> VoidAccount(string id, VoidAccountRequest request)
     {
         if (string.IsNullOrWhiteSpace(request.Reason) || request.Reason.Trim().Length > 500)

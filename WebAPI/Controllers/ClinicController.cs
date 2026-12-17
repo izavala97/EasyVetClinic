@@ -119,15 +119,18 @@ public sealed class ClinicController(ClinicDbContext dbContext, CurrentClinic cu
     }
 
     [HttpPut("clinicians/{objectId}/credentials")]
-    [RequireClinicRole(ClinicRoles.ClinicAdmin)]
-    public async Task<IActionResult> UpdateClinicianCredentials(string objectId, UpdateClinicianCredentialsRequest request)
+    [RequireClinicRole(ClinicRoles.ClinicAdmin, ClinicRoles.Veterinarian)]
+    public async Task<IActionResult> UpdateClinicianCredentials(string objectId, UpdateClinicianCredentialsRequest request, CancellationToken ct)
     {
+        if (currentClinic.Role == ClinicRoles.Veterinarian &&
+            !string.Equals(User.FindFirstValue("oid"), objectId, StringComparison.Ordinal))
+            return Forbid();
         if (request.ProfessionalTitles.Length > 300 || request.LicenseNumber.Length > 100)
             return ValidationProblem("Titles must be at most 300 characters and license number at most 100.");
         if (request.ProfessionalName is { Length: > 200 } || request.ProfessionalPhone is { Length: > 50 })
             return ValidationProblem("The full name cannot exceed 200 characters or the professional phone 50 characters.");
         var clinician = await dbContext.ClinicUsers.SingleOrDefaultAsync(user => user.ClinicId == ClinicId &&
-            user.EntraObjectId == objectId && user.IsActive && user.Role == ClinicRoles.Veterinarian);
+            user.EntraObjectId == objectId && user.IsActive && user.Role == ClinicRoles.Veterinarian, ct);
         if (clinician is null) return NotFound();
         clinician.ProfessionalTitles = request.ProfessionalTitles.Trim();
         clinician.LicenseNumber = request.LicenseNumber.Trim();
@@ -135,7 +138,7 @@ public sealed class ClinicController(ClinicDbContext dbContext, CurrentClinic cu
             clinician.ProfessionalName = string.IsNullOrWhiteSpace(request.ProfessionalName) ? null : request.ProfessionalName.Trim();
         if (request.ProfessionalPhone is not null)
             clinician.ProfessionalPhone = string.IsNullOrWhiteSpace(request.ProfessionalPhone) ? null : request.ProfessionalPhone.Trim();
-        await dbContext.SaveChangesAsync();
+        await dbContext.SaveChangesAsync(ct);
         return NoContent();
     }
 

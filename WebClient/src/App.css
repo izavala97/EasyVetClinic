@@ -68,13 +68,25 @@
 .admin-member label, .admin-access-form label { display: grid; gap: 6px; font-size: 12px; color: var(--clinic-primary); }
 .admin-member label.toggle-field { display: flex; }
 .admin-member p { margin-bottom: 0; }
+.team-list { container-type: inline-size; }
+.team-member { display: grid; grid-template-columns: minmax(0, 1fr) minmax(160px, 220px) auto auto; grid-template-areas: "name role active save"; align-items: end; }
+.team-member-name { grid-area: name; align-self: center; min-width: 0; overflow-wrap: anywhere; }
+.team-member-role { grid-area: role; }
+.team-member-active { grid-area: active; align-self: center; white-space: nowrap; }
+.team-member > button { grid-area: save; min-height: 44px; }
+@container (max-width: 650px) {
+  .team-member { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name name" "role role" "active save"; }
+}
 .invitation-approval { display: grid; gap: 12px; margin-top: 12px; justify-items: start; }
 .admin-access-form { display: grid; gap: 12px; margin-top: 16px; }
 .invitation-link { display: block; width: 100%; padding: 10px; margin-top: 8px; }
-.sidebar { background: linear-gradient(var(--clinic-soft), var(--surface) 45%); border-right: 1px solid var(--line); padding: 28px 18px 20px; display: flex; flex-direction: column; }
+.sidebar { position: sticky; top: 0; height: 100vh; height: 100dvh; overflow-y: auto; background: linear-gradient(var(--clinic-soft), var(--surface) 45%); border-right: 1px solid var(--line); padding: 28px 18px 20px; display: flex; flex-direction: column; }
 .brand { display: flex; align-items: center; gap: 9px; font-family: Fraunces, serif; font-size: 24px; color: var(--clinic-primary); padding: 0 10px 44px; } .brand span { color: var(--clinic-primary); }
 nav { display: grid; gap: 5px; } nav a { color: var(--muted); text-decoration: none; padding: 11px 12px; border-radius: 6px; display: flex; align-items: center; gap: 12px; font-size: 14px; font-weight: 600; } nav a.active, nav a:hover { background: var(--clinic-paper); color: var(--clinic-primary); }
 .sidebar-footer { margin-top: auto; display: flex; gap: 10px; align-items: center; border-top: 1px solid var(--line); padding: 17px 8px 0; font-size: 12px; } .sidebar-footer small, .patient-row small { display: block; color: var(--muted); margin-top: 3px; } .avatar, .pet-avatar { display: grid; place-items: center; background: var(--clinic-accent); color: #fff; width: 33px; height: 33px; border-radius: 50%; font-size: 11px; font-weight: 700; }
+.sidebar-footer > div { min-width: 0; flex: 1; }
+.sidebar-profile-link { color: var(--ink); font-weight: 700; overflow-wrap: anywhere; }
+.sidebar-profile-link:hover { color: var(--clinic-accent); }
 .workspace { padding: 42px clamp(24px, 5vw, 76px); max-width: 1500px; width: 100%; margin-inline: auto; }
 .topbar { display: flex; align-items: end; justify-content: space-between; gap: 18px; margin-bottom: 27px; }
 .eyebrow { color: var(--clinic-accent); text-transform: uppercase; letter-spacing: .08em; font-size: 11px; font-weight: 700; margin: 0 0 6px; } h1, h2, h3, p { margin-top: 0; } h1, h2, h3 { font-family: Fraunces, serif; color: var(--ink); } h1 { margin-bottom: 0; font-size: clamp(28px, 3vw, 40px); line-height: 1.05; } h2 { font-size: 23px; margin-bottom: 0; } h3 { margin-bottom: 4px; font-size: 22px; }
@@ -89,6 +101,18 @@ nav { display: grid; gap: 5px; } nav a { color: var(--muted); text-decoration: n
 .content-grid { display: grid; grid-template-columns: minmax(0, .93fr) minmax(330px, 1.07fr); gap: var(--section-gap); }
 .panel, .metrics article { background: var(--surface); border: 1px solid var(--line); border-radius: var(--panel-radius); }
 .panel { padding: 22px; }
+.authentication-shell { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 24px; }
+.authentication-panel { width: min(100%, 440px); padding: clamp(24px, 5vw, 40px); }
+.authentication-panel h1 { margin-bottom: 12px; }
+.authentication-panel > p:not(.eyebrow) { color: var(--muted); line-height: 1.5; margin-bottom: 24px; }
+.authentication-panel .primary-action { justify-content: center; min-height: 44px; }
+.authentication-loading { display: grid; justify-items: center; text-align: center; }
+.authentication-loading > p:last-child { margin-bottom: 0; }
+.authentication-loading h1 { font-size: clamp(24px, 4vw, 32px); line-height: 1.2; }
+.authentication-loader { position: relative; display: grid; place-items: center; width: 72px; height: 72px; margin-bottom: 24px; color: var(--clinic-primary); }
+.authentication-loader::before { content: ""; position: absolute; inset: 0; border: 4px solid var(--clinic-soft); border-top-color: var(--clinic-accent); border-radius: 50%; animation: authentication-spin 1s linear infinite; }
+@keyframes authentication-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .authentication-loader::before { animation: none; } }
 .panel-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
 .icon-button { flex-shrink: 0; width: 40px; height: 40px; display: grid; place-items: center; background: var(--action-soft); border: 1px solid transparent; border-radius: 9px; color: var(--clinic-accent); }
 .appointment-list { border-top: 1px solid var(--line); }
@@ -129,6 +153,17 @@ nav { display: grid; gap: 5px; } nav a { color: var(--muted); text-decoration: n
 .registration-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .registration-form label:first-child, .consultation-form label { grid-column: 1 / -1; }
 .registration-form label, .consultation-form label { display: grid; gap: 6px; font-size: 12px; font-weight: 700; color: var(--muted); }
+.registration-photo { display: grid; gap: 8px; min-width: 0; }
+.registration-photo .file-source { position: relative; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; overflow: hidden; }
+.registration-photo .file-source input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.registration-photo-preview { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; overflow-wrap: anywhere; }
+.registration-photo-preview img { width: 72px; height: 72px; object-fit: cover; border-radius: 10px; }
+.registration-photo-preview span { min-width: 0; }
+.profile-photo-editor { max-width: 480px; }
+.profile-photo-editor canvas { display: block; width: 100%; max-height: 40dvh; object-fit: contain; background: var(--clinic-paper); }
+.profile-photo-editor fieldset { display: grid; gap: 12px; border: 0; padding: 16px 0; margin: 0; }
+.profile-photo-editor label { display: grid; gap: 6px; }
+.profile-photo-editor input[type=range] { width: 100%; min-height: 44px; padding: 0; }
 .consultation-form textarea { resize: vertical; line-height: 1.5; }
 .consultation-subtitle { color: var(--muted); font-size: 14px; margin: 8px 0 0; }
 .guardian-selector { grid-column: 1 / -1; display: grid; gap: 8px; }
@@ -464,7 +499,8 @@ nav { display: grid; gap: 5px; } nav a { color: var(--muted); text-decoration: n
 }
 @media screen and (max-width: 1024px) {
   .application-shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
-  .sidebar { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; padding: 10px 16px; border: none; }
+  .sidebar { position: static; height: auto; overflow: visible; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; padding: 10px 16px; border: none; }
+  .sidebar.expanded { max-height: 100vh; max-height: 100dvh; overflow-y: auto; }
   .sidebar .mobile-menu { display: inline-flex; }
   .sidebar .brand { padding: 0; white-space: normal; }
   .sidebar:not(.expanded) > :not(.mobile-menu, .brand) { display: none; }
@@ -481,7 +517,7 @@ nav { display: grid; gap: 5px; } nav a { color: var(--muted); text-decoration: n
   .workspace .clinician-start, .workspace .topbar > * { width: 100%; }
   .workspace .primary-action { justify-content: center; }
   .workspace .record-details { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .workspace .admin-member, .workspace .document-actions { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .workspace .admin-member:not(.team-member), .workspace .document-actions { display: grid; grid-template-columns: minmax(0, 1fr); }
   .record-tabs button { font-size: 13px; padding: 8px 5px; }
   .patient-summary .secondary-action { width: 100%; }
 }

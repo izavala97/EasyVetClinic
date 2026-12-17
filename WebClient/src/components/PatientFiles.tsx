@@ -5,6 +5,7 @@ import { useTranslation } from '../useTranslation'
 import i18n from '../i18n'
 import { NotePhoto } from './ClinicalNotes'
 import type { AttachmentPicker } from './RichField'
+import { ProfilePhotoEditor } from './ProfilePhotoEditor'
 
 type Attachment = {
   id: string
@@ -50,6 +51,7 @@ export function PatientFiles({ patientId, canUpload, onPortrait, portrait, picke
   const [savedName, setSavedName] = useState('')
   const dialog = useRef<HTMLDialogElement>(null)
   const [opened, setOpened] = useState<{ file: Attachment; url: string } | null>(null)
+  const [portraitSource, setPortraitSource] = useState<Blob>()
 
   useEffect(() => {
     let active = true
@@ -154,12 +156,24 @@ export function PatientFiles({ patientId, canUpload, onPortrait, portrait, picke
     setError('')
     try {
       const url = `${endpoint}/${file.id}`
-      await ensureSuccess(await apiFetch(`${url}/portrait`, { method: 'PUT' }))
-      onPortrait(url)
-      setOpened(null)
+      const response = await apiFetch(url)
+      await ensureSuccess(response)
+      setPortraitSource(await response.blob())
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Profile photo could not be updated.')
     } finally { setBusy(false) }
+  }
+
+  async function savePortrait(photo: File) {
+    const body = new FormData()
+    body.append('file', photo)
+    const response = await apiFetch(`/api/patients/${patientId}/portrait`, { method: 'POST', body })
+    await ensureSuccess(response)
+    const saved: Attachment = await response.json()
+    setFiles(current => [saved, ...(current ?? [])])
+    onPortrait(`${endpoint}/${saved.id}`)
+    setPortraitSource(undefined)
+    setOpened(null)
   }
 
   function source(label: string, icon: React.ReactNode, mode: 'camera' | 'gallery' | 'file') {
@@ -224,6 +238,7 @@ export function PatientFiles({ patientId, canUpload, onPortrait, portrait, picke
   }
 
   return <section className="panel patient-files" aria-busy={busy}>
+    {portraitSource && <ProfilePhotoEditor file={portraitSource} onCancel={() => setPortraitSource(undefined)} onSave={savePortrait} />}
     <h2>{t("Photos and files")}</h2>
     {uploadControls}
     {savedName && <p role="status">{t("Saved in patient files: {{name}}", { name: savedName })}</p>}

@@ -213,6 +213,7 @@ function AccountWorkspace({ account, setAccount, disabled = false, showPayments 
   const { t } = useTranslation()
   const { currentUser } = useAuthentication()
   const canOverridePrice = canManageCommerce(currentUser)
+  const canVoidAccount = canManageCommerce(currentUser) || currentUser?.role === 'Veterinarian'
   const [catalog, setCatalog] = useState<CatalogItem[]>([])
   const [catalogQuery, setCatalogQuery] = useState('')
   const [selectedItemId, setSelectedItemId] = useState('')
@@ -224,6 +225,7 @@ function AccountWorkspace({ account, setAccount, disabled = false, showPayments 
   const [overrideLineId, setOverrideLineId] = useState('')
   const [overridePrice, setOverridePrice] = useState('')
   const [overrideReason, setOverrideReason] = useState('')
+  const [voidReason, setVoidReason] = useState('')
   const [receipt, setReceipt] = useState<AccountReceipt | null>(null)
   const pendingStorageKey = `easyvet.payment.pending.${currentUser?.clinicId}.${account.id}`
   const [initial] = useState(() => restorePending(pendingStorageKey, parsePendingPayment,
@@ -368,6 +370,17 @@ function AccountWorkspace({ account, setAccount, disabled = false, showPayments 
     await mutate(() => commerceApi.openAccount(account))
   }
 
+  async function discardAccount(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!canVoidAccount || !['Draft', 'Open'].includes(account.status)) return
+    if (!voidReason.trim() || voidReason.trim().length > 500) {
+      setError('A void reason of at most 500 characters is required.')
+      return
+    }
+    if (!window.confirm(t("Discard this account? Its history and payments will be retained. No refund or stock return will be recorded."))) return
+    await mutate(() => commerceApi.voidAccount(account, voidReason.trim()))
+  }
+
   async function overrideLinePrice(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const line = account.lines.find(item => item.id === overrideLineId)
@@ -476,6 +489,15 @@ function AccountWorkspace({ account, setAccount, disabled = false, showPayments 
     </>}
     {canFulfillAccount(account) && !disabled && <div className="fulfillment-panel"><div><strong>{t("Administer or dispense products now.")}</strong><small>{t("Explicit fulfillment reduces stock independently of payment and locks fulfilled lines. Draft accounts stay open for additional charges; newly added products can be fulfilled later.")}</small></div><button className="secondary-action" type="button" disabled={busy || needsRefresh || !!pendingPayment} onClick={() => void fulfill()}><Check size={16} />{t("Fulfill current products")}</button></div>}
     {account.status === 'Closed' && !canFulfillAccount(account) && <p className="notice">{t("Account paid and fulfilled.")}</p>}
+    {canVoidAccount && !disabled && (account.status === 'Draft' || account.status === 'Open') && <form className="commerce-form" onSubmit={event => void discardAccount(event)}>
+      <h3>{t("Discard account")}</h3>
+      <p>{t("The account stays in history. Existing payments and supplied products are retained; refunds and stock returns must be handled separately.")}</p>
+      <fieldset className="commerce-fields" disabled={busy || needsRefresh || !!pendingPayment}>
+        <label>{t("Required reason")}<input required maxLength={500} value={voidReason} onChange={event => setVoidReason(event.target.value)} /></label>
+      </fieldset>
+      <button className="secondary-action" type="submit" disabled={busy || needsRefresh || !!pendingPayment}>{t("Discard account")}</button>
+    </form>}
+    {account.status === 'Voided' && <p className="notice">{t("Account discarded.")}{account.voidReason && <> {account.voidReason}</>}</p>}
     {account.consultationId && <Link className="account-consultation-link" to={`/consultations/${account.consultationId}`}>{t("Return to consultation")}</Link>}
   </>
 }
