@@ -1,7 +1,7 @@
 import i18n from '../i18n'
 import { useTranslation } from '../useTranslation'
 import { useEffect, useState } from 'react'
-import { ArrowLeft, ClipboardPlus, FileText, Pencil, Save, Trash2 } from 'lucide-react'
+import { ArrowLeft, ClipboardPlus, FileText, Pencil, Phone, Receipt, Save, Trash2 } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { apiFetch, ensureSuccess, type ConsultationHistoryItem, type Guardian, type Patient, type Clinician, getJson } from '../api'
 import { useAuthentication } from '../auth'
@@ -11,6 +11,8 @@ import { PetPortrait } from '../components/PetPortrait'
 import { canRecordCare } from '../roles'
 import { documentTypes, formPath } from '../forms'
 import { noteSummary } from '../notes'
+import { formatAllergies } from '../format'
+import { usePatientRecord } from '../usePatientRecord'
 
 export function PatientDetailPage() {
   const { t } = useTranslation()
@@ -24,11 +26,11 @@ export function PatientDetailPage() {
   const [clinicians, setClinicians] = useState<Clinician[]>([])
   const [clinicianId, setClinicianId] = useState('')
   const [starting, setStarting] = useState(false)
-  const [patient, setPatient] = useState<Patient | null>(null)
   const [availableGuardians, setAvailableGuardians] = useState<Guardian[]>([])
   const [guardianIdToLink, setGuardianIdToLink] = useState('')
   const [consultations, setConsultations] = useState<ConsultationHistoryItem[]>([])
   const [editingPatient, setEditingPatient] = useState(false)
+  const { patient, setPatient, refreshError } = usePatientRecord(editingPatient)
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -42,7 +44,7 @@ export function PatientDetailPage() {
     void getJson<Guardian[]>('/api/guardians').then(setAvailableGuardians).catch(() => {
       setError('Guardians could not be loaded.')
     })
-  }, [patientId])
+  }, [patientId, setPatient])
 
   useEffect(() => {
     void getJson<Clinician[]>('/api/clinicians').then(data => {
@@ -101,7 +103,8 @@ export function PatientDetailPage() {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: form.get('name'), species: form.get('species'), breed: form.get('breed'), sex: form.get('sex'),
-          color: form.get('color'), allergies: form.get('allergies'), distinguishingFeatures: form.get('distinguishingFeatures'),
+          color: form.get('color'), distinguishingFeatures: form.get('distinguishingFeatures'),
+          allergies: clinicalAccess && form.get('allergies') !== patient.allergies.join('; ') ? form.get('allergies') : undefined,
           dateOfBirth: form.get('dateOfBirth') || null, isActive: form.get('isActive') === 'on',
         }),
       })
@@ -139,11 +142,12 @@ export function PatientDetailPage() {
         </select></label><button className="primary-action" type="button" disabled={starting || !clinicianId} onClick={() => void startConsultation()}><ClipboardPlus size={18} />{t("Start consultation")}</button></div>}
       </header>
       {error && <div className="notice error" role="alert">{t(error)}</div>}
+      {refreshError && <div className="notice error" role="alert">{t(refreshError)}</div>}
       <div className="patient-summary">
-        <strong>{t("Allergies:")} {patient.allergies.join(', ') || t("Unknown / not assessed")}</strong>
-        <a href={`tel:${patient.guardianPhone}`}>{patient.guardianName} · {patient.guardianPhone}</a>
+        <strong>{t("Allergies:")} {formatAllergies(patient.allergies)}</strong>
+        <a href={`tel:${patient.guardianPhone}`}><Phone size={16} />{patient.guardianName} · {patient.guardianPhone}</a>
         {activeVisit && <Link to={`/consultations/${activeVisit.id}`}>{t(clinicalAccess ? "Resume consultation" : "View consultation")} · {activeVisit.clinicianName}</Link>}
-        <Link to={`/checkout?patientId=${patient.id}`}>{t("Checkout")}</Link>
+        <Link className="secondary-action" to={`/checkout?patientId=${patient.id}`}><Receipt size={16} />{t("Checkout")}</Link>
       </div>
       <div className="record-tabs" role="group" aria-label={t("Clinical record")}>
         {['Overview', 'History', 'Care', 'Files', 'Guardians'].map(name =>
@@ -181,7 +185,7 @@ export function PatientDetailPage() {
             <div><dt>{t("Sex")}</dt><dd>{t(patient.sex || 'Unknown')}</dd></div>
             <div><dt>{t("Weight")}</dt><dd>{patient.weight || t("Not recorded")}</dd></div>
             <div><dt>{t("Color")}</dt><dd>{patient.color || t("Unknown")}</dd></div>
-            <div><dt>{t("Allergies")}</dt><dd>{patient.allergies.join(', ') || t("Unknown / not assessed")}</dd></div>
+            <div><dt>{t("Allergies")}</dt><dd>{formatAllergies(patient.allergies)}</dd></div>
             <div><dt>{t("Features")}</dt><dd>{patient.distinguishingFeatures || t("Not recorded")}</dd></div>
             <div><dt>{t("Last visit")}</dt><dd>{patient.lastVisit || t("Not recorded")}</dd></div>
           </dl>}

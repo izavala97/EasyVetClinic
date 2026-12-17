@@ -6,7 +6,17 @@ import path from 'node:path'
 import ts from 'typescript'
 import i18n, { translate, languages, subscribeLanguage } from '../src/i18n.ts'
 import { spanish } from '../src/locales/es.ts'
-import { formatMoney, formatDateTime, formatDate } from '../src/format.ts'
+import { formatAllergies, formatMoney, formatDateTime, formatDate } from '../src/format.ts'
+
+test('unknown allergies, a negative assessment and clinical text remain distinct', () => {
+  i18n.changeLanguage('es')
+  try {
+    assert.equal(formatAllergies([]), 'Desconocido / sin evaluar')
+    assert.equal(formatAllergies(['No known allergies']), 'Sin alergias conocidas')
+    assert.equal(formatAllergies(['No known allergies except pollen']), 'No known allergies except pollen')
+    assert.equal(formatAllergies(['Pollen', 'Milk']), 'Pollen, Milk')
+  } finally { i18n.changeLanguage('en') }
+})
 
 test('English is the default and Spanish is supported without translating saved data', () => {
   assert.deepEqual(languages.map(item => item.code), ['en', 'es'])

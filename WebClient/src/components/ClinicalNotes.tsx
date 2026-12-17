@@ -3,6 +3,34 @@ import { apiFetch, ensureSuccess } from '../api'
 import { noteBlocks, noteTokens } from '../notes'
 import { useTranslation } from '../useTranslation'
 
+export function NoteFile({ patientId, id, name }: { patientId: string; id: string; name: string }) {
+  const { t } = useTranslation()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  async function download() {
+    setBusy(true)
+    setError('')
+    try {
+      const response = await apiFetch(`/api/patients/${patientId}/files/${id}`)
+      await ensureSuccess(response)
+      const link = document.createElement('a')
+      link.href = URL.createObjectURL(await response.blob())
+      link.download = name
+      link.click()
+      window.setTimeout(() => URL.revokeObjectURL(link.href), 60000)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'File could not be opened.')
+    } finally { setBusy(false) }
+  }
+  return <span contentEditable={false}>
+    <a href={`/patients/${patientId}`} aria-busy={busy} onClick={event => {
+      event.preventDefault()
+      if (!busy) void download()
+    }}>{name}</a>
+    {error && <span role="alert"> {t(error)}</span>}
+  </span>
+}
+
 export function NotePhoto({ path, name }: { path: string; name: string }) {
   const { t } = useTranslation()
   const [url, setUrl] = useState('')
@@ -38,7 +66,8 @@ export function NotePhoto({ path, name }: { path: string; name: string }) {
 
 export function ClinicalNotes({ text, patientId }: { text: string; patientId: string }) {
   function inline(line: string) {
-    return noteTokens(line).map(({ text, bold, photo }, index) => {
+    return noteTokens(line).map(({ text, bold, photo, file }, index) => {
+      if (file) return <NoteFile key={`${index}:${patientId}:${file}`} patientId={patientId} id={file} name={text} />
       if (photo) return <NotePhoto key={`${index}:${patientId}:${photo}`} path={`/api/patients/${patientId}/files/${photo}`} name={text} />
       return bold ? <strong key={index}>{text}</strong> : text
     })

@@ -1,9 +1,9 @@
 export const themes = {
-  rose:       { label: 'Pastel rose', primary: '#903758', accent: '#ac526d', soft: '#fbe5ed', paper: '#fff9fb' },
-  forest:     { label: 'Forest and orange', primary: '#19604c', accent: '#b54b09', soft: '#e3f2e9', paper: '#fafcf7' },
-  ocean:      { label: 'Ocean blue', primary: '#174e87', accent: '#00749a', soft: '#e0efff', paper: '#f7fbff' },
-  lavender:   { label: 'Lavender and plum', primary: '#573875', accent: '#8553aa', soft: '#eee5fa', paper: '#fcf9ff' },
-  terracotta: { label: 'Terracotta and sand', primary: '#873d2d', accent: '#99601d', soft: '#f7e6cd', paper: '#fffbf5' },
+  rose:       { label: 'Pastel rose', primary: '#863557', accent: '#006961', soft: '#fbe4ed', paper: '#f7f6fa' },
+  forest:     { label: 'Forest and orange', primary: '#145342', accent: '#a83e08', soft: '#dfefe4', paper: '#f5f7f4' },
+  ocean:      { label: 'Ocean blue', primary: '#183e70', accent: '#006d82', soft: '#dcecff', paper: '#f4f7fb' },
+  lavender:   { label: 'Lavender and plum', primary: '#513377', accent: '#a12a59', soft: '#ece4fc', paper: '#f7f6fb' },
+  terracotta: { label: 'Terracotta and sand', primary: '#8b3924', accent: '#315284', soft: '#f9e7cf', paper: '#faf7f2' },
 }
 
 export type ClinicTheme = keyof typeof themes
@@ -25,6 +25,6 @@ export function stylePrintWindow(doc: Document) {
   const style = doc.createElement('style')
   style.textContent = `body{border-top:4px solid ${accent};print-color-adjust:exact;-webkit-print-color-adjust:exact}
     body h1,body h2,pre::first-line{color:${primary}}body th{color:${primary};background:${soft}}
-    button{color:white;background:${primary};padding:10px;border:none;border-radius:6px}`
+    button{color:white;background:${accent};padding:10px;border:none;border-radius:6px}`
   doc.head.append(style)
 }

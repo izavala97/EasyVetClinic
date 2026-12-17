@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, createRoutesFromElements, Route, RouterProvider } from 'react-router-dom'
 import { AuthenticationProvider } from './AuthenticationProvider'
 import { initializeAuthentication } from './auth'
+import { applyTheme } from './themes'
 import { ClinicLanguage } from './ClinicLanguage'
 import i18n from './i18n'
 import './index.css'
@@ -26,6 +27,7 @@ import { OnboardingPage } from './pages/OnboardingPage.tsx'
 import { PlatformAdminPage } from './pages/PlatformAdminPage.tsx'
 import { InvitationPage } from './pages/InvitationPage.tsx'
 
+applyTheme()
 await initializeAuthentication()
 
 const router = createBrowserRouter(createRoutesFromElements(

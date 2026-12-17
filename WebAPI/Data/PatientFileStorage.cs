@@ -12,6 +12,13 @@ public interface IPatientFileStorage
 
 public static class PatientFileStorage
 {
+    public static string? ImageType(byte[] content) => content switch
+    {
+        [0xff, 0xd8, 0xff, ..] => "image/jpeg",
+        [137, 80, 78, 71, 13, 10, 26, 10, ..] => "image/png",
+        _ => null
+    };
+
     public static IPatientFileStorage Create(IHostEnvironment environment, IConfiguration configuration)
     {
         var endpoint = configuration["PatientStorage:ContainerUri"];

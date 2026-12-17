@@ -3,6 +3,18 @@ import assert from 'node:assert/strict'
 import i18n from '../src/i18n.ts'
 import { formatMoney } from '../src/format.ts'
 import { themes } from '../src/themes.ts'
+
+test('all themes distinguish actions from navigation with readable white text', () => {
+  for (const { label, primary, accent } of Object.values(themes)) {
+    assert.notEqual(primary, accent)
+    for (const background of [primary, accent]) {
+      const [r, g, b] = background.slice(1).match(/../g).map(hex => parseInt(hex, 16) / 255)
+        .map(channel => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4)
+      const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b
+      assert.ok(1.05 / (luminance + 0.05) >= 4.5, `${label} ${background}`)
+    }
+  }
+})
 import { canPrintPrescription, certificateAge, certificateVaccines, prescriptionHeader, printDocument, printReceipt } from '../src/printing.ts'
 
 test('certificates use completed months and do not invent missing ages or expiration dates', () => {

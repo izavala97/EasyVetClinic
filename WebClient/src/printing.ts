@@ -14,11 +14,16 @@ export function canPrintPrescription(visit: Consultation) {
   return visit.status === 'Completed' && hasPrescriptionContent(visit)
 }
 
+export function clinicLogo(url: string) {
+  return /^https:\/\//i.test(url) || /^\/api\/clinic\/logo\/[a-f0-9-]{36}$/.test(url) ? url : ''
+}
+
 export function documentHeader(clinic: ClinicProfile, issued: Date | string) {
   return {
     clinicName: clinic.name,
+    description: clinic.description,
     address: clinic.address,
-    logo: /^https:\/\//i.test(clinic.logoUrl) ? clinic.logoUrl : '',
+    logo: clinicLogo(clinic.logoUrl),
     date: formatDate(clinicDateTime(issued, clinic.timeZoneId).date),
   }
 }
@@ -28,13 +33,15 @@ export function prescriptionHeader(clinic: ClinicProfile, visit: Consultation) {
     ...documentHeader(clinic, visit.prescriptionLastUpdatedAt ?? visit.startedAt),
     clinician: [visit.clinicianTitles, visit.clinicianName].filter(Boolean).join(' '),
     license: visit.clinicianLicenseNumber,
+    phone: visit.clinicianPhone,
   }
 
 }
 
 export function certificateVaccines(records: VaccinationRecord[]) {
   return records.map(record => ({
-    id: record.id, product: record.vaccineName, lot: record.lotNumber, date: formatDate(record.administeredOn),
+    id: record.id, product: record.brand ? `${record.vaccineName} (${record.brand})` : record.vaccineName,
+    lot: record.lotNumber, date: formatDate(record.administeredOn),
   }))
 }
 

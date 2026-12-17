@@ -14,7 +14,7 @@ const field = (page, name) => page.getByLabel(name, { exact: true })
 const link = (page, name) => page.getByRole('link', { name, exact: true })
 
 async function startApi(id, directory, processes) {
-  const api = spawn('dotnet', [join('bin', 'Debug', 'net10.0', 'WebAPI.dll')], {
+  const api = spawn('dotnet', [join('bin', process.env.EASYVET_CONFIGURATION || 'Debug', 'net10.0', 'WebAPI.dll')], {
     cwd: resolve('../WebAPI'),
     env: {
       ...process.env, ASPNETCORE_ENVIRONMENT: 'Development', ASPNETCORE_URLS: 'http://127.0.0.1:0',
@@ -53,6 +53,35 @@ async function invite(sender, recipient, id, role) {
   await recipient.goto(url)
   await button(recipient, 'Accept invitation').click()
   await recipient.locator('.daily-desk').waitFor()
+}
+
+async function checkDashboardThemes(page) {
+  await page.locator('.appointments').waitFor()
+  const results = await page.evaluate(async () => {
+    const { applyTheme, themes } = await import('/src/themes.ts')
+    const original = document.documentElement.dataset.clinicTheme
+    const style = selector => getComputedStyle(document.querySelector(selector))
+    const bounds = selector => document.querySelector(selector).getBoundingClientRect()
+    const rgb = hex => `rgb(${hex.slice(1).match(/../g).map(pair => parseInt(pair, 16)).join(', ')})`
+    try {
+      return Object.entries(themes).map(([theme, { primary, accent }]) => {
+        applyTheme(theme)
+        return {
+          theme,
+          hero: style('.daily-desk').backgroundImage.includes(rgb(primary)),
+          heading: style('.daily-desk h1').color === 'rgb(255, 255, 255)',
+          links: ['.metrics a', '.appointments a'].every(selector => style(selector).color === rgb(accent)),
+          navigation: style('nav a.active').backgroundColor === rgb(primary),
+          icons: ['.metrics article', '.sidebar-footer .icon-button'].every(selector => style(selector).color === rgb(accent)),
+          cards: style('.metrics article').backgroundColor === style('.appointments').backgroundColor,
+          spacing: bounds('.appointments').top - bounds('.content-grid').bottom >= 15,
+        }
+      })
+    } finally { applyTheme(original) }
+  })
+  for (const { theme, ...checks } of results) {
+    for (const [component, passed] of Object.entries(checks)) assert.ok(passed, `${theme}: ${component}`)
+  }
 }
 
 async function checkScreen(page) {
@@ -110,10 +139,18 @@ test('clinic lifecycle across four workspaces', { timeout: 180000 }, async t => 
     await button(owner, 'Create clinic').click()
     await button(owner, 'Open support workspace / manage staff').click()
     await invite(owner, admin, 'admin', 'ClinicAdmin')
+    await owner.goto('/clinic-profile')
+    await button(owner, 'Save clinic').waitFor()
+    assert.equal(await owner.getByRole('heading', { name: 'Clinician credentials' }).count(), 0)
+    await owner.goto('/')
+    await checkDashboardThemes(owner)
 
     t.diagnostic('Clinic administration: staff, branding, credentials, catalog and inventory')
     await admin.goto('/clinic-admin')
     await invite(admin, vet, 'vet', 'Veterinarian')
+    await owner.goto('/clinic-profile')
+    await button(owner, 'Save credentials').waitFor()
+    assert.equal(await owner.locator('.clinician-credentials form').count(), 1)
     await invite(admin, staff, 'staff', 'Staff')
     await field(admin, 'Email').fill('unused@example.test')
     await button(admin, 'Create invitation link').click()
@@ -123,9 +160,27 @@ test('clinic lifecycle across four workspaces', { timeout: 180000 }, async t => 
     assert.equal(await field(admin, 'Invitation link').count(), 0)
     await checkScreen(admin)
     await admin.goto('/clinic-profile')
+    const zone = admin.locator('select[name=timeZoneId]')
+    await zone.selectOption('America/Hermosillo')
+    assert.ok(await zone.locator('option').count() > 300)
+    await admin.locator('#clinic-logo').setInputFiles({ name: 'logo.png', mimeType: 'image/png',
+      buffer: await admin.getByRole('heading', { name: 'Clinic details' }).screenshot() })
+    await button(admin, 'Replace logo').waitFor()
     await field(admin, 'Ocean blue').check()
+    await field(admin, 'Description or legal business name (optional)').fill('Veterinary Teaching Hospital')
     await button(admin, 'Save clinic').click()
     await admin.locator('html[data-clinic-theme=ocean]').waitFor({ state: 'attached' })
+    await admin.reload()
+    await admin.locator('.clinic-logo img[src^="blob:"]').waitFor()
+    assert.equal(await field(admin, 'Description or legal business name (optional)').inputValue(), 'Veterinary Teaching Hospital')
+    assert.equal(await zone.inputValue(), 'America/Hermosillo')
+    await admin.setViewportSize({ width: 390, height: 844 })
+    await checkScreen(admin)
+    assert.equal(await zone.evaluate(element => getComputedStyle(element).color),
+      await admin.locator('.clinic-profile-form input[name=name]').evaluate(element => getComputedStyle(element).color))
+    await admin.setViewportSize({ width: 820, height: 900 })
+    await field(admin, 'Full name').fill('Alex Demo Smith')
+    await field(admin, 'Professional phone').fill('5550198')
     await field(admin, 'Professional license').fill('DEMO-01')
     await Promise.all([admin.waitForResponse(response => response.url().endsWith('/credentials') && response.ok()),
       button(admin, 'Save credentials').click()])
@@ -181,13 +236,33 @@ test('clinic lifecycle across four workspaces', { timeout: 180000 }, async t => 
     await button(vet, 'Start consultation').click()
     await vet.locator('.tiptap').first().waitFor()
     const consultation = vet.url()
+    const guardianCall = vet.getByRole('link', { name: 'Guardian: Test Guardian · 5550100', exact: true })
+    assert.equal(await guardianCall.getAttribute('href'), 'tel:5550100')
     await button(vet, 'Care').click()
     await field(vet, 'Weight').fill('8.5')
     await button(vet, 'Record weight').click()
     await vet.getByText('8.5 kg', { exact: true }).first().waitFor()
-    await field(vet, 'Vaccine').fill('Sample entry')
+    await field(vet, 'Vaccine name').fill('Sample entry')
+    await field(vet, 'Brand (optional)').fill('Example brand')
+    await field(vet, 'Administered on').fill('2023-08-31')
+    await button(vet, '6 months').click()
+    const due = field(vet, 'Next due')
+    assert.equal(await due.inputValue(), '2024-02-29')
+    await field(vet, 'Administered on').fill('2024-02-29')
+    assert.equal(await due.inputValue(), '2024-08-29')
+    await button(vet, '1 year').click()
+    assert.equal(await due.inputValue(), '2025-02-28')
+    await due.fill('2025-03-04')
+    assert.equal(await button(vet, '1 year').getAttribute('aria-pressed'), 'false')
     await button(vet, 'Record vaccination').click()
-    await vet.getByText('Sample entry').waitFor()
+    await vet.getByText(/Sample entry \(Example brand\).*Mar 4, 2025/).waitFor()
+    assert.equal(await due.inputValue(), '')
+    await button(vet, 'Files').click()
+    const attachment = field(vet, 'Add file')
+    assert.deepEqual((await attachment.getAttribute('accept')).split(',').sort(), ['application/pdf', 'image/jpeg', 'image/png'])
+    await attachment.setInputFiles({ name: 'study.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') })
+    await button(vet, 'Save file').click()
+    await vet.getByText('Saved in patient files: study.pdf').waitFor()
     await button(vet, 'Clinical notes').click()
     await vet.getByRole('textbox', { name: 'Clinical notes' }).fill('Internal observation')
     await button(vet.getByRole('group', { name: 'Clinical notes', exact: true }), 'Insert photo').click()
@@ -198,6 +273,13 @@ test('clinic lifecycle across four workspaces', { timeout: 180000 }, async t => 
       buffer: await picker.getByRole('heading').screenshot() })
     await button(picker, 'Save and insert photo').click()
     await picker.waitFor({ state: 'hidden' })
+    await button(vet.getByRole('group', { name: 'Clinical notes', exact: true }), 'Link file').click()
+    await picker.getByRole('button', { name: /study\.pdf/ }).click()
+    const [editorDownload] = await Promise.all([
+      vet.waitForEvent('download'),
+      vet.getByRole('link', { name: 'study.pdf' }).click(),
+    ])
+    assert.equal(editorDownload.suggestedFilename(), 'study.pdf')
     await vet.getByRole('textbox', { name: 'Home care and follow-up' }).fill('Follow up next week')
     await button(vet, 'Save progress').click()
     await vet.getByText('All clinical changes saved.').waitFor()
@@ -212,11 +294,25 @@ test('clinic lifecycle across four workspaces', { timeout: 180000 }, async t => 
     vet.once('dialog', dialog => dialog.accept())
     await button(vet, 'Complete care and print prescription').click()
     await vet.locator('article.prescription-print').waitFor()
+    await vet.locator('article header img[src^="blob:"]').waitFor()
     await checkScreen(vet)
+    await vet.setViewportSize({ width: 390, height: 900 })
+    await checkScreen(vet)
+    await vet.setViewportSize({ width: 950, height: 900 })
+    await vet.emulateMedia({ media: 'print' })
     const text = await vet.locator('article').innerText()
+    assert.equal(await vet.locator('article .print-toolbar').isVisible(), false)
+    await vet.emulateMedia({ media: 'screen' })
     assert.match(text, /Follow up next week/)
-    assert.match(text, /DEMO-01/)
-    assert.doesNotMatch(text, /Internal observation|Medication directions/)
+    assert.match(text, /Veterinary Teaching Hospital/)
+    assert.match(text, /Alex Demo Smith/)
+    assert.match(text, /Professional license: DEMO-01/)
+    assert.match(text, /Professional phone: 5550198/)
+    assert.match(text, /Test Guardian/)
+    assert.match(text, /Phone: 5550100/)
+    assert.match(text, /Comet/)
+    assert.match(text, /Latest weight: 8.5 kg/)
+    assert.doesNotMatch(text, /Internal observation|Medication directions|study\.pdf/)
     await link(vet, 'Back to consultation').click()
     await field(vet, 'Reason').fill('Clarification')
     await vet.getByRole('textbox', { name: 'Amendment note' }).fill('Private correction')
@@ -224,11 +320,18 @@ test('clinic lifecycle across four workspaces', { timeout: 180000 }, async t => 
     await vet.getByText('Attributed amendment recorded.').waitFor()
     await link(vet, 'Medical report').click()
     await vet.locator('.tiptap').filter({ hasText: 'Internal observation' }).waitFor()
+    await vet.locator('article header').getByText('Veterinary Teaching Hospital').waitFor()
     await checkScreen(vet)
 
     t.diagnostic('Reception: review finalized care and settle the linked account')
     await staff.goto(consultation)
     await staff.getByText('Read-only clinical record').waitFor()
+    const [download] = await Promise.all([
+      staff.waitForEvent('download'),
+      staff.getByRole('link', { name: 'study.pdf' }).click(),
+    ])
+    assert.equal(download.suggestedFilename(), 'study.pdf')
+    assert.equal(await download.failure(), null)
     assert.equal(await staff.locator('[contenteditable=true]').count(), 0)
     await button(staff, 'Charges').click()
     await link(staff, 'Open account in checkout').click()
@@ -254,11 +357,40 @@ test('clinic lifecycle across four workspaces', { timeout: 180000 }, async t => 
     await receipt.close()
     await checkScreen(staff)
     await staff.goto('/patients')
+    await staff.locator('.patient-directory').waitFor()
+    assert.equal(await staff.locator('.sidebar .account-details').count(), 0)
+    const directoryGap = await staff.evaluate(() => document.querySelector('.patient-directory').getBoundingClientRect().top
+      - document.querySelector('.page-header').getBoundingClientRect().bottom)
+    assert.ok(directoryGap >= 16)
     await staff.locator('.patient-row').click()
     await staff.locator('.patient-summary').waitFor()
     const record = staff.url()
     await vet.goto(record)
-    await button(vet, 'Start consultation').click()
+    await button(vet, 'Edit patient').click()
+    await field(vet, 'Allergies').fill('Pollen; Milk')
+    await button(vet, 'Save patient').click()
+    await vet.locator('.patient-summary strong').filter({ hasText: 'Pollen, Milk' }).waitFor()
+    await staff.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await staff.locator('.patient-summary strong').filter({ hasText: 'Pollen, Milk' }).waitFor()
+    await staff.locator('.record-details dd').filter({ hasText: 'Pollen, Milk' }).waitFor()
+    const start = button(vet, 'Start consultation')
+    const clinician = vet.locator('.clinician-start select')
+    await clinician.locator('option:checked[value=vet]').waitFor({ state: 'attached' })
+    const background = locator => locator.evaluate(element => getComputedStyle(element).backgroundColor)
+    const selected = await background(vet.locator('.record-tabs button[aria-pressed=true]'))
+    const inactive = await background(vet.locator('.record-tabs button[aria-pressed=false]').first())
+    const enabled = await background(start)
+    await clinician.selectOption('')
+    assert.ok(await start.isDisabled())
+    const disabled = await background(start)
+    assert.equal(new Set([enabled, disabled, selected, inactive]).size, 4)
+    await start.hover()
+    assert.equal(await background(start), disabled)
+    await clinician.selectOption('vet')
+    await start.hover()
+    assert.notEqual(await background(start), enabled)
+    await start.click()
+    await vet.locator('.patient-summary strong').filter({ hasText: 'Pollen, Milk' }).waitFor()
     await button(vet, 'Medication').click()
     await field(vet, 'Medication').fill('Demo item')
     await field(vet, 'Dosage directions').fill('Example directions')
@@ -268,6 +400,7 @@ test('clinic lifecycle across four workspaces', { timeout: 180000 }, async t => 
     await vet.goto('/checkout')
     await vet.getByText('There are no pending accounts.').waitFor()
     await vet.goto(`${record}/health-certificate`)
+    await vet.locator('article header img[src^="blob:"]').waitFor()
     await vet.getByRole('checkbox').check()
     await button(vet, 'Print certificate').last().waitFor()
     await field(vet, 'Destination').fill('Test destination')
@@ -277,12 +410,14 @@ test('clinic lifecycle across four workspaces', { timeout: 180000 }, async t => 
     await checkScreen(staff)
     await button(staff, 'Files').click()
     await button(staff, 'Health certificate').click()
-    assert.equal(await staff.locator('.certificate-products input').first().inputValue(), 'Sample entry')
+    await staff.locator('article header').getByText('Veterinary Teaching Hospital').waitFor()
+    assert.equal(await staff.locator('.certificate-products input').first().inputValue(), 'Sample entry (Example brand)')
     assert.equal(await staff.getByRole('checkbox').count(), 0)
     await checkScreen(staff)
     for (const form of ['hospitalization', 'surgical-consent', 'grooming', 'euthanasia', 'boarding-contract', 'discharge']) {
       await staff.goto(`${record}/forms/${form}`)
       await button(staff, 'Print draft').waitFor()
+      await staff.locator('article header img[src^="blob:"]').waitFor()
       await checkScreen(staff)
     }
     await staff.goto('/guardians/new')

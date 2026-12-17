@@ -1,9 +1,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { clinicDateTime, appointmentReasons, schedulePatients } from '../src/schedule.ts'
+import { addCalendarMonths, clinicDateTime, appointmentReasons, schedulePatients, internationalZones, mexicoZones } from '../src/schedule.ts'
 import { canManageCommerce, canRecordCare, invitationRole, updatedClinicAccess } from '../src/roles.ts'
 import { consultationAccount } from '../src/commerceOperations.ts'
 import { canLeaveWorkspace, registerWorkspaceGuard } from '../src/navigationGuard.ts'
+
+test('dose intervals use calendar months and clamp to the last valid day', () => {
+  assert.equal(addCalendarMonths('2026-12-16', 6), '2027-06-16')
+  assert.equal(addCalendarMonths('2023-08-31', 6), '2024-02-29')
+  assert.equal(addCalendarMonths('2024-02-29', 12), '2025-02-28')
+  assert.equal(addCalendarMonths('2026-01-31', 3), '2026-04-30')
+})
 
 for (const [role, care, commerce] of [
   ['SuperAdmin', true, true], ['ClinicAdmin', false, true], ['Veterinarian', true, false],
@@ -44,6 +51,14 @@ test('viewing care never creates a bill and explicit creation reuses a concurren
   assert.equal(await consultationAccount([other], 'visit'), null)
   assert.equal(await consultationAccount([other], 'visit', async () => linked), linked)
   assert.equal(await consultationAccount([other, linked], 'visit', () => assert.fail('duplicate bill')), linked)
+})
+
+test('clinic zones include Mexico, preserve saved aliases and avoid duplicate options', () => {
+  const zones = ['UTC', ...mexicoZones, ...internationalZones('US/Eastern')]
+  assert.equal(new Set(zones).size, zones.length)
+  for (const zone of ['America/Hermosillo', 'America/Ciudad_Juarez', 'America/Lima', 'Europe/Madrid', 'US/Eastern']) {
+    assert.ok(zones.includes(zone))
+  }
 })
 
 test('clinic dates are independent of browser time zone', () => {

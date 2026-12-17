@@ -4,6 +4,7 @@ import { apiFetch, ensureSuccess, getJson } from '../api'
 import { useTranslation } from '../useTranslation'
 import i18n from '../i18n'
 import { NotePhoto } from './ClinicalNotes'
+import type { AttachmentPicker } from './RichField'
 
 type Attachment = {
   id: string
@@ -34,7 +35,7 @@ function Thumbnail({ path, name }: { path: string; name: string }) {
 export function PatientFiles({ patientId, canUpload, onPortrait, portrait, picker }: {
   patientId: string
   portrait: string
-  picker?: { insert: (id: string, name: string, uploaded: boolean) => void; close: () => void }
+  picker?: { mode: AttachmentPicker['mode']; insert: (id: string, name: string, uploaded: boolean) => void; close: () => void }
   canUpload: boolean
   onPortrait: (url: string) => void
 }) {
@@ -161,10 +162,10 @@ export function PatientFiles({ patientId, canUpload, onPortrait, portrait, picke
     } finally { setBusy(false) }
   }
 
-  function source(label: string, icon: React.ReactNode, mode: 'camera' | 'gallery' | 'pdf') {
+  function source(label: string, icon: React.ReactNode, mode: 'camera' | 'gallery' | 'file') {
     return <label className="secondary-action file-source">
       {icon}{label}
-      <input type="file" disabled={busy || !files} accept={mode === 'pdf' ? 'application/pdf' : 'image/jpeg,image/png'}
+      <input type="file" disabled={busy || !files} accept={mode === 'file' ? 'application/pdf,image/jpeg,image/png' : 'image/jpeg,image/png'}
         capture={mode === 'camera' ? 'environment' : undefined} onChange={event => {
         const file = event.target.files?.[0]
         if (file) choose(file)
@@ -174,11 +175,11 @@ export function PatientFiles({ patientId, canUpload, onPortrait, portrait, picke
   }
 
   const uploadControls = <>
-    {canUpload && !selected && <div>
+    {canUpload && !selected && picker?.mode !== 'fileLink' && <div>
       <div className="photo-actions">
         {source(t("Take photo"), <Camera size={19} />, 'camera')}
         {source(t("Choose from gallery"), <Image size={19} />, 'gallery')}
-        {!picker && source(t("Add PDF"), <FileText size={19} />, 'pdf')}
+        {!picker && source(t("Add file"), <FileText size={19} />, 'file')}
       </div>
       <small>{picker ? t("New photo (JPEG or PNG, up to 10 MB)") : t("Add a photo or document (JPEG, PNG or PDF, up to 10 MB)")}</small>
     </div>}
@@ -199,21 +200,23 @@ export function PatientFiles({ patientId, canUpload, onPortrait, portrait, picke
   </>
 
   if (picker) {
-    const photos = files?.filter(file => file.contentType.startsWith('image/'))
-    return <dialog className="photo-picker" ref={dialog} aria-label={t("Insert photo")}
+    const linking = picker.mode === 'fileLink'
+    const title = linking ? t("Link file") : t("Insert photo")
+    const choices = linking ? files : files?.filter(file => file.contentType.startsWith('image/'))
+    return <dialog className="photo-picker" ref={dialog} aria-label={title}
       onCancel={event => { event.preventDefault(); if (!busy) picker.close() }}>
       <div className="patient-files" aria-busy={busy}>
-        <div className="panel-heading"><h2>{t("Insert photo")}</h2>
+        <div className="panel-heading"><h2>{title}</h2>
           <button className="secondary-action" disabled={busy} onClick={picker.close}>{t("Close")}</button>
         </div>
         {uploadControls}
         {!selected && <>
-          <strong>{t("Choose a photo from the patient's files")}</strong>
-          {photos?.length === 0 && <p>{t("No photos yet.")}</p>}
-          {photos?.map(photo => <button key={photo.id} className="attachment-row" disabled={busy}
-            onClick={() => picker.insert(photo.id, photo.fileName, false)}>
-            <Thumbnail path={`${endpoint}/${photo.id}`} name={photo.fileName} />
-            <span>{photo.fileName}<small>{new Date(photo.uploadedAt).toLocaleDateString(i18n.language)}</small></span>
+          <strong>{linking ? t("Choose a file from the patient's record") : t("Choose a photo from the patient's files")}</strong>
+          {choices?.length === 0 && <p>{linking ? t("No files attached yet.") : t("No photos yet.")}</p>}
+          {choices?.map(file => <button key={file.id} className="attachment-row" disabled={busy}
+            onClick={() => picker.insert(file.id, file.fileName, false)}>
+            {file.contentType.startsWith('image/') ? <Thumbnail path={`${endpoint}/${file.id}`} name={file.fileName} /> : <FileText size={20} />}
+            <span>{file.fileName}<small>{new Date(file.uploadedAt).toLocaleDateString(i18n.language)}</small></span>
           </button>)}
         </>}
       </div>

@@ -4,6 +4,7 @@ import { Printer } from 'lucide-react'
 import { getJson, type Clinician, type ClinicProfile, type Patient, type VaccinationRecord } from '../api'
 import { useAuthentication } from '../auth'
 import { formatDate } from '../format'
+import { ClinicHeading, ClinicLogo } from '../components/ClinicLogo'
 import { certificateAge, certificateVaccines, documentHeader } from '../printing'
 import { clinicDateTime } from '../schedule'
 import { canRecordCare } from '../roles'
@@ -76,9 +77,8 @@ function Certificate({ id }: { id: string }) {
       <small>{t("Edits apply only to this printout. Review the details before signing.")}</small>
     </div>
     <header>
-      {header.logo && logo !== 'failed' && <img src={header.logo} alt="" referrerPolicy="no-referrer"
-        onLoad={() => setLogo('ready')} onError={() => setLogo('failed')} />}
-      <div><strong>{header.clinicName}</strong><p>{header.address}</p></div>
+      {header.logo && logo !== 'failed' && <ClinicLogo path={header.logo} onStatus={setLogo} />}
+      <ClinicHeading header={header} />
     </header>
     <h1>{t("Health certificate")}</h1>
     {!reviewed && <strong>{t("Draft — review before signing")}</strong>}

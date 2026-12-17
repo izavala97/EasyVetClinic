@@ -63,7 +63,6 @@ function App() {
           </>}
           {currentUser.isPlatformOwner && <NavLink to="/platform"><Shield size={18} />{t("Platform administration")}</NavLink>}
         </nav>
-        <details className="account-details"><summary>{t("Account details")}</summary><p>{t("Entra object ID")}</p><code>{currentUser.objectId}</code></details>
         <div className="sidebar-footer"><span className="avatar">{displayName.slice(0, 2).toUpperCase()}</span><div><strong>{displayName}</strong><small>{currentUser.isPlatformOwner ? t("Platform owner") : t(roleLabel(currentUser.role ?? "No clinic assigned"))}</small></div><button className="icon-button" type="button" onClick={() => void signOut()} aria-label={t("Sign out")}><LogOut size={17} /></button></div>
       </aside>
       <section className="workspace" key={currentUser.clinicId ?? 'platform'}>

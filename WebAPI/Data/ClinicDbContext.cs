@@ -34,6 +34,7 @@ public class ClinicDbContext(DbContextOptions options) : DbContext(options)
             entity.HasKey(clinic => clinic.Id);
             entity.Property(clinic => clinic.Name).HasMaxLength(200).IsRequired();
             entity.Property(clinic => clinic.Address).HasMaxLength(500);
+            entity.Property(clinic => clinic.Description).HasMaxLength(250);
             entity.Property(clinic => clinic.SuspensionReason).HasMaxLength(500);
             entity.Property(clinic => clinic.TimeZoneId).HasMaxLength(100);
             entity.Property(clinic => clinic.Language).HasMaxLength(10).HasDefaultValue("en").IsRequired();
@@ -68,6 +69,8 @@ public class ClinicDbContext(DbContextOptions options) : DbContext(options)
             entity.HasKey(user => user.Id);
             entity.Property(user => user.EntraObjectId).HasMaxLength(100).IsRequired();
             entity.Property(user => user.DisplayName).HasMaxLength(200).IsRequired();
+            entity.Property(user => user.ProfessionalName).HasMaxLength(200);
+            entity.Property(user => user.ProfessionalPhone).HasMaxLength(50);
             entity.Property(user => user.Role).HasMaxLength(50).IsRequired();
             entity.HasIndex(user => new { user.ClinicId, user.EntraObjectId }).IsUnique();
             entity.HasOne(user => user.Clinic).WithMany(clinic => clinic.Users).HasForeignKey(user => user.ClinicId);
@@ -109,6 +112,7 @@ public class ClinicDbContext(DbContextOptions options) : DbContext(options)
 
         modelBuilder.Entity<Consultation>(entity =>
         {
+            entity.Property(consultation => consultation.ClinicianPhone).HasMaxLength(50);
             entity.HasKey(consultation => consultation.Id);
             entity.Property(consultation => consultation.Version).IsConcurrencyToken();
             entity.HasIndex(consultation => new { consultation.ClinicId, consultation.PatientId });
@@ -135,6 +139,7 @@ public class ClinicDbContext(DbContextOptions options) : DbContext(options)
         {
             entity.HasKey(record => record.Id);
             entity.Property(record => record.VaccineName).HasMaxLength(200).IsRequired();
+            entity.Property(record => record.Brand).HasMaxLength(200);
             entity.Property(record => record.LotNumber).HasMaxLength(100);
             entity.Property(record => record.VeterinarianName).HasMaxLength(200).IsRequired();
             entity.HasIndex(record => new { record.ClinicId, record.PatientId, record.AdministeredOn });

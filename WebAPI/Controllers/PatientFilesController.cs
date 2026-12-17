@@ -70,8 +70,8 @@ public sealed class PatientFilesController(IPatientFiles files) : ControllerBase
         await stream.ReadExactlyAsync(content, ct);
         var type = Path.GetExtension(name).ToLowerInvariant() switch
         {
-            ".jpg" or ".jpeg" when content is [0xff, 0xd8, 0xff, ..] => "image/jpeg",
-            ".png" when content is [137, 80, 78, 71, 13, 10, 26, 10, ..] => "image/png",
+            ".jpg" or ".jpeg" when PatientFileStorage.ImageType(content) == "image/jpeg" => "image/jpeg",
+            ".png" when PatientFileStorage.ImageType(content) == "image/png" => "image/png",
             ".pdf" when content.AsSpan().StartsWith("%PDF-"u8) => "application/pdf",
             _ => null
         };

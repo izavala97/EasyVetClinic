@@ -69,13 +69,17 @@ Clinical saves include an expected version. Conflicting edits must be reloaded r
 
 Finalized notes and prescription directions cannot be overwritten. An amendment stores its author, timestamp, reason, and note while preserving the original record. Cancellation retains the visit and its reason. Financial accounts are not silently cancelled when clinical care is cancelled.
 
-Prescription item identifiers survive edits. Each new consultation snapshots its treating clinician's display name and professional credentials. Set credentials under Clinic settings before starting care. Updating the clinician profile later does not change an existing consultation.
+Prescription item identifiers survive edits. Before starting care, set the veterinarian's full name, titles, professional license and professional phone under **Clinic profile → Clinician credentials**. Each consultation retains these details, falling back to the account display name when no professional name is configured. Later changes do not alter existing visits. Missing credentials are marked as not recorded. Prescriptions show current patient details, age at the visit, latest recorded weight and the primary guardian's name, phone and available address.
 
 ### Shared prescription template
 
+In **Clinic profile**, use **Description or legal business name** for an optional line below the clinic name on prescriptions, certificates, medical reports and forms. Enter a business type, legal name or other description (up to 250 characters). Clear the field and save to hide the line.
+
 Select **Clinic profile > Clinic theme** and save to set the shared palette for the workspace, prescriptions, certificates, forms, medical reports and receipts. Reprints use the currently loaded clinic theme. The printer or browser can override colors and background graphics.
 
-The clinic administrator sets the name, address, HTTPS logo, time zone and language in **Clinic profile**. All veterinarians use one layout. The logo must be accessible to the browser without credentials. If unavailable, the text header remains printable. Reprints use the current clinic profile, not a historical copy of its branding.
+The clinic administrator sets the name, address, logo, time zone and language in **Clinic profile**. Choose **Upload logo** (JPEG or PNG, up to 2 MB), review the preview and select **Save clinic**. Replacing or removing a logo also requires saving. Uploads use the existing private file store. Alternatively, enter a browser-accessible HTTPS logo URL. All veterinarians use one layout. If the logo is unavailable, the text header remains printable. Reprints use the current clinic profile, not a historical copy of its branding.
+
+The credentials panel appears only when there are editable active veterinarians. Clinic administrators and the platform owner in a support workspace can update those credentials. The support identity itself has no editable clinician credentials.
 
 Complete the consultation with home care instructions, medication directions or both, then select **Print prescription**. The template lists the patient, guardian, diagnosis, medication directions when present, home care instructions and the treating clinician's saved credentials. Photos in the diagnosis or home care instructions are printed. Chief complaint, clinical notes and amendments are excluded. There is no public link. The date uses the last prescription update at finalization in the clinic time zone, falling back to the visit start for legacy records. Verify the details before signing. The signature line is for handwriting; it is not an electronic signature or an archived PDF.
 
@@ -97,7 +101,9 @@ From **Schedule**, select **Register patient and guardian** to keep the visit sl
 
 Weight measurements and vaccinations have separate timelines. A backdated weight does not replace a more recent displayed measurement. Recording a vaccination does not automatically create a charge or consume vaccine stock.
 
-Configure the clinic time zone under Clinic settings. Appointment entry and calendar display use that zone, independently of the browser. Ambiguous or nonexistent daylight-saving times are rejected. New appointment starts are stored as UTC instants. Different clinicians may work simultaneously; overlapping intervals for the same clinician are rejected.
+Enter the vaccine name, optional brand and lot number. The timeline and health certificate show the brand when recorded. Select 1, 3 or 6 months or 1 year to calculate the next due date from the administration date. Shorter months use their last valid day. Change the suggested date manually or leave it blank. No interval is selected by default.
+
+Choose the clinic time zone under Clinic settings. The selector lists UTC, Mexican cities and the browser's international time zones. Appointment entry and calendar display use that zone, independently of the browser. Ambiguous or nonexistent daylight-saving times are rejected. New appointment starts are stored as UTC instants. Different clinicians may work simultaneously; overlapping intervals for the same clinician are rejected.
 
 ## Development data and migrations
 

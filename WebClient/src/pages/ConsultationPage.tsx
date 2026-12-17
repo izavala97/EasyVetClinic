@@ -1,9 +1,9 @@
 import i18n from '../i18n'
 import { useTranslation } from '../useTranslation'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
-import type { InsertPhoto } from '../components/RichField'
+import type { AttachmentPicker } from '../components/RichField'
 import { ClinicalNotes } from '../components/ClinicalNotes'
-import { ArrowLeft, FileOutput, Plus, Save, Stethoscope, Trash2 } from 'lucide-react'
+import { ArrowLeft, FileOutput, Phone, Plus, Save, Stethoscope, Trash2 } from 'lucide-react'
 import { Link, useBlocker, useNavigate, useParams } from 'react-router-dom'
 import { useAuthentication } from '../auth'
 import { canRecordCare } from '../roles'
@@ -15,6 +15,8 @@ import { PatientCareTimeline } from '../components/PatientCareTimeline'
 import { VisitHistory } from '../components/VisitHistory'
 import { registerWorkspaceGuard } from '../navigationGuard'
 import { canPrintPrescription, hasPrescriptionContent } from '../printing'
+import { formatAllergies } from '../format'
+import { usePatientRecord } from '../usePatientRecord'
 
 const RichField = lazy(() => import('../components/RichField'))
 
@@ -39,13 +41,13 @@ function VisitWorkspace({ consultationId }: { consultationId?: string }) {
   const { t } = useTranslation()
 
   const [section, setSection] = useState('Clinical notes')
-  const [insertPhoto, setInsertPhoto] = useState<InsertPhoto | null>(null)
+  const [attachment, setAttachment] = useState<AttachmentPicker | null>(null)
   const prescription = useRef<HTMLElement>(null)
   const navigate = useNavigate()
   const [openPrescription, setOpenPrescription] = useState(false)
   const { currentUser } = useAuthentication()
   const [consultation, setConsultation] = useState<Consultation | null>(null)
-  const [patient, setPatient] = useState<Patient | null>(null)
+  const { patient, setPatient, refreshError } = usePatientRecord()
   const [draft, setDraft] = useState<ClinicalDraft | null>(null)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
@@ -73,7 +75,7 @@ function VisitWorkspace({ consultationId }: { consultationId?: string }) {
       if (active) { setConsultation(data); setDraft(toDraft(data)); setPatient(patientRecord) }
     }).catch((cause: unknown) => { if (active) setError(cause instanceof Error ? cause.message : 'Consultation could not be loaded.') })
     return () => { active = false }
-  }, [consultationId])
+  }, [consultationId, setPatient])
 
   useEffect(() => {
     if (openPrescription && consultation && canPrintPrescription(consultation) && !pending && !dirty)
@@ -126,7 +128,7 @@ function VisitWorkspace({ consultationId }: { consultationId?: string }) {
   const fieldEditor = (field: 'chiefComplaint' | 'clinicalNotes' | 'diagnosis' | 'instructions') => {
     const label = t(({ chiefComplaint: 'Chief complaint', clinicalNotes: 'Clinical notes', diagnosis: 'Diagnosis', instructions: 'Home care and follow-up' })[field])
     return editable ? <RichField label={label} value={draft[field]} patientId={consultation.patientId}
-      disabled={pending} onPhoto={insert => setInsertPhoto(() => insert)}
+      disabled={pending} onAttachment={setAttachment}
       onChange={value => setDraft(current => current && { ...current, [field]: value })} />
       : <div><strong>{label}</strong><ClinicalNotes text={draft[field]} patientId={consultation.patientId} /></div>
   }
@@ -134,9 +136,12 @@ function VisitWorkspace({ consultationId }: { consultationId?: string }) {
     <Link className="back-link" to={`/patients/${consultation.patientId}`}><ArrowLeft size={16} />{t("Back to")} {consultation.patientName}</Link>
     <header className="page-header visit-header">{patient && <PetPortrait patient={patient} />}<div><p className="eyebrow">{t(consultation.status === 'InProgress' ? 'In progress' : consultation.status)}</p><h1>{consultation.patientName}</h1>
       <p>{t("Guardian:")} {consultation.guardianName} {t("· Clinician:")} {consultation.clinicianName}</p></div><Stethoscope size={26} /></header>
-    {patient && <section className="patient-summary"><strong>{t("Allergies:")} {patient.allergies.join(', ') || t("Unknown / not assessed")}</strong>
+    {refreshError && <div className="notice error" role="alert">{t(refreshError)}</div>}
+    {patient && <section className="patient-summary"><strong>{t("Allergies:")} {formatAllergies(patient.allergies)}</strong>
       <span>{t("Latest weight:")} {patient.weight || t("Not recorded")} · {t(patient.species)} {t("· Last visit:")} {patient.lastVisit || t("Not recorded")}</span>
-      <a href={`tel:${patient.guardianPhone}`}>{patient.guardianPhone}</a></section>}
+      <a href={`tel:${patient.guardianPhone}`}><Phone size={16} aria-hidden="true" />
+        <span>{t("Guardian:")} {patient.guardianName} · {patient.guardianPhone}</span>
+      </a></section>}
     {notice && <div className="notice" role="status">{t(notice)}</div>}
     <div className="visit-documents">
       {canPrintPrescription(consultation)
@@ -174,15 +179,17 @@ function VisitWorkspace({ consultationId }: { consultationId?: string }) {
           .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : 'Patient could not be refreshed.'))
       }} />
     </div>}
-    {patient && <div hidden={section !== 'Files' && !insertPhoto}>
-      <PatientFiles key={insertPhoto ? 'picker' : 'files'} patientId={patient.id} portrait={patient.photoUrl} canUpload={clinicalAccess}
-        picker={insertPhoto ? {
-          close: () => setInsertPhoto(null),
+    {patient && <div hidden={section !== 'Files' && !attachment}>
+      <PatientFiles key={attachment?.mode ?? 'files'} patientId={patient.id} portrait={patient.photoUrl} canUpload={clinicalAccess}
+        picker={attachment ? {
+          mode: attachment.mode,
+          close: () => setAttachment(null),
           insert: (id, name, uploaded) => {
-            setInsertPhoto(null)
-            setNotice(uploaded ? 'Photo saved in patient files. Save the consultation to keep it in the text.'
+            setAttachment(null)
+            setNotice(attachment.mode === 'fileLink' ? 'File linked. Save the consultation to keep the link.'
+              : uploaded ? 'Photo saved in patient files. Save the consultation to keep it in the text.'
               : 'Photo inserted. Save the consultation to keep it in the text.')
-            requestAnimationFrame(() => insertPhoto(id, name))
+            requestAnimationFrame(() => attachment.insert(id, name))
           },
         } : undefined}
         onPortrait={url => setPatient(current => current && { ...current, photoUrl: url })} />

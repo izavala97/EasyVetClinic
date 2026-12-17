@@ -79,6 +79,12 @@ try {
     $savedProfile = Request $owner 'clinic' 'PUT' $profile 200 $clinic.id
     Check ($savedProfile.language -eq 'en') 'Existing clinics must default to English.'
     Check ($savedProfile.theme -eq 'forest') 'New clinics must receive the default theme.'
+    $profile.description = '  Veterinary Hospital  '
+    $named = Request $admin 'clinic' 'PUT' $profile
+    Check ($named.description -eq 'Veterinary Hospital') 'Trim the optional document heading.'
+    $profile.description = 'x' * 251
+    $null = Request $admin 'clinic' 'PUT' $profile 400
+    $profile.Remove('description')
     foreach ($theme in @('rose', 'forest', 'ocean', 'lavender', 'terracotta')) {
         $profile.theme = $theme
         $themed = Request $admin 'clinic' 'PUT' $profile
@@ -93,6 +99,10 @@ try {
     $staffProfile = Request $staff 'clinic'
     Check ($staffProfile.language -eq 'es') 'All clinic members must receive the same language.'
     Check ($staffProfile.theme -eq 'terracotta') 'Invalid or omitted themes must preserve the clinic-wide selection.'
+    Check ($staffProfile.description -eq 'Veterinary Hospital') 'Omitted descriptions must preserve the shared heading.'
+    $profile.description = ''
+    $cleared = Request $admin 'clinic' 'PUT' $profile
+    Check ([string]::IsNullOrEmpty($cleared.description)) 'An empty description must remove the heading.'
     $null = Request $staff 'clinic' 'PUT' $profile 403
     $profile.language = 'fr'
     $null = Request $owner 'clinic' 'PUT' $profile 400 $clinic.id
@@ -110,7 +120,7 @@ try {
     $profile.timeZoneId = 'Invalid/Zone'
     $null = Request $owner 'clinic' 'PUT' $profile 400 $clinic.id
     $profile.timeZoneId = 'America/Mexico_City'
-    $null = Request $owner 'clinicians/vet/credentials' 'PUT' @{ professionalTitles = 'DVM'; licenseNumber = 'TEST-123' } 204 $clinic.id
+    $null = Request $owner 'clinicians/vet/credentials' 'PUT' @{ professionalTitles = 'DVM'; licenseNumber = 'TEST-123'; professionalName = 'Alex Sample'; professionalPhone = '5550101' } 204 $clinic.id
     $patient = Request $staff 'patients' 'POST' @{
         name = 'Luna'; species = 'Feline'
         newGuardian = @{ name = 'Guardian'; phone = '5550100' }
@@ -145,6 +155,24 @@ try {
     $other = Request $owner 'onboarding/clinic' 'POST' @{ name = 'Other clinic'; address = ''; logoUrl = '' } 201
     Check ((Request $owner 'clinic' 'GET' $null 200 $other.id).theme -eq 'forest') 'Themes must not leak across clinics.'
     $null = Request $owner "$path/$($file.id)" 'GET' $null 404 $other.id
+    $branding = $profile.Clone()
+    $branding.timeZoneId = 'America/Hermosillo'
+    $branding.logoContent = [Convert]::ToBase64String($bytes)
+    $null = Request $staff 'clinic' 'PUT' $branding 403
+    $null = Request $vet 'clinic' 'PUT' $branding 403
+    $branded = Request $admin 'clinic' 'PUT' $branding
+    Check ($branded.timeZoneId -eq 'America/Hermosillo' -and $branded.logoUrl.StartsWith('/api/clinic/logo/')) 'Save a private logo and time zone.'
+    $logo = Invoke-WebRequest "$staff$($branded.logoUrl)"
+    Check ([Convert]::ToBase64String($logo.Content) -eq $branding.logoContent) 'Members can read their clinic logo.'
+    $null = Request $owner $branded.logoUrl.Substring(5) 'GET' $null 404 $other.id
+    $replacement = Request $admin 'clinic' 'PUT' $branding
+    $null = Request $staff $branded.logoUrl.Substring(5) 'GET' $null 404
+    $branding.logoContent = 'bm90IGFuIGltYWdl'
+    $null = Request $admin 'clinic' 'PUT' $branding 400
+    Check ((Request $staff 'clinic').logoUrl -eq $replacement.logoUrl) 'Invalid uploads must preserve the previous logo.'
+    $null = Request $admin 'clinic' 'PUT' $profile
+    $null = Request $staff $replacement.logoUrl.Substring(5) 'GET' $null 404
+    Check (@(Get-ChildItem (Join-Path $directory 'attachments') -Recurse -File).Count -eq 1) 'Removed logos must not remain in storage.'
     Remove-Item -LiteralPath $stored.FullName
     $null = Request $staff "$path/$($file.id)" 'GET' $null 503
     [IO.File]::WriteAllBytes($stored.FullName, $bytes)
@@ -215,7 +243,10 @@ try {
         $client.Dispose()
     }
     $visit = Request $vet "consultations/$($visit.id)"
-    Check ($visit.clinicianName -eq 'vet' -and $visit.clinicianTitles -eq 'DVM' -and $visit.clinicianLicenseNumber -eq 'TEST-123') 'Clinical attribution must snapshot the assigned clinician.'
+    Check ($visit.clinicianName -eq 'Alex Sample' -and $visit.clinicianTitles -eq 'DVM' -and $visit.clinicianLicenseNumber -eq 'TEST-123' -and $visit.clinicianPhone -eq '5550101') 'Clinical attribution must snapshot the assigned clinician.'
+    $null = Request $owner 'clinicians/vet/credentials' 'PUT' @{ professionalTitles = 'DVM'; licenseNumber = 'TEST-456'; professionalName = 'Updated Name'; professionalPhone = '5550102' } 204 $clinic.id
+    $original = Request $vet "consultations/$($visit.id)"
+    Check ($original.clinicianName -eq 'Alex Sample' -and $original.clinicianPhone -eq '5550101' -and $original.clinicianLicenseNumber -eq 'TEST-123') 'Reprints must preserve the original professional contact details.'
     $save = @{ chiefComplaint = 'Routine'; clinicalNotes = 'Healthy'; diagnosis = 'Wellness'; instructions = 'Follow up'; status = 'InProgress'; prescriptionItems = @(@{ medicationName = 'External medication'; presentation = 'Tablet'; concentration = ''; dosageDirections = 'As directed'; sortOrder = 0 }); expectedVersion = $visit.version }
     $null = Request $staff "consultations/$($visit.id)" 'PUT' $save 403
     $null = Request $admin "consultations/$($visit.id)" 'PUT' $save 403

@@ -2,6 +2,8 @@
 
 The EasyVetClinic REST API is built with ASP.NET Core on .NET 10. The project file is `WebAPI.csproj`; source-code namespaces use `EasyVetClinic.Api`.
 
+Clinic administrators can include `logoContent` (base64 JPEG or PNG, up to 2 MB decoded, without a data URL prefix) in `PUT /api/clinic`. The response contains a private `logoUrl` served by `GET /api/clinic/logo/{id}` for authorized clinic members. For subsequent edits, omit `logoContent` and send the current `logoUrl` to retain the logo, an empty string to remove it, or an HTTPS URL to use an externally hosted logo.
+
 ## Run
 
 From the repository root, use the shared development launcher:
@@ -89,9 +91,9 @@ dotnet ef migrations script --context SqlServerClinicDbContext --idempotent --ou
 | `POST` | `/api/patients/{patientId}/consultations` | Create an in-progress consultation. |
 | `PUT` | `/api/consultations/{id}` | Save or finalize clinical care using an expected version. |
 | `POST` | `/api/consultations/{id}/amendments`, `/api/consultations/{id}/cancel` | Preserve the clinical record while adding attributed corrections or cancellation. |
-| `GET`, `POST` | `/api/patients/{id}/weights`, `/api/patients/{id}/vaccinations` | Structured clinical timelines; recording is not billing or dispensing. |
+| `GET`, `POST` | `/api/patients/{id}/weights`, `/api/patients/{id}/vaccinations` | Vaccinations store `vaccineName`, optional `brand` (up to 200 characters each), `lotNumber`, `administeredOn`, optional `nextDueOn` and `veterinarianName`. Recording is not billing or dispensing. |
 | `GET` | `/api/clinicians` | Active clinicians available for care and scheduling. |
-| `PUT` | `/api/clinicians/{objectId}/credentials` | Administrator-maintained professional credentials, snapshotted when care starts. |
+| `PUT` | `/api/clinicians/{objectId}/credentials` | Administrator-maintained `professionalTitles`, `licenseNumber`, `professionalName` (200 characters) and `professionalPhone` (50 characters), snapshotted when care starts. Omit name or phone to preserve it; send an empty string to clear it. |
 | `GET` | `/api/patients/{patientId}/documents/{documentType}` | Prepare a clinical document draft. |
 
 `documentType` supports `health-certificate`, `surgical-consent`, and `boarding-contract`.
@@ -111,6 +113,8 @@ Invitations require matching authoritative `email`/`emails` claims on acceptance
 Catalog and inventory administration are available through the application. Legacy sales remain historical records; new commercial workflows must use billing accounts rather than bypassing the inventory ledger.
 
 `GET /api/clinic` includes `language`, defaulting to `en` for new and migrated clinics. Clinic administrators and the platform owner can persist `en` or `es` through `PUT /api/clinic`; unsupported codes are rejected and omitted/null values preserve the current preference. This clinic-wide setting controls client localization, not stored clinical text or identity-provider screens.
+
+`GET /api/clinic` returns the optional `description` used in document headers. `PUT /api/clinic` accepts up to 250 characters. Omit the field to keep the existing value or send an empty string to remove it.
 
 `GET /api/clinic` also returns `theme`. The same profile permissions apply to `PUT /api/clinic`. Supported values are `forest` (default), `rose`, `ocean`, `lavender`, and `terracotta`. Omitted or null values preserve the current theme. The `AddClinicTheme` migrations add the setting to existing SQLite and SQL Server clinics.
 

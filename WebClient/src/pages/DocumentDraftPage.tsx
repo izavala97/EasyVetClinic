@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { Printer } from 'lucide-react'
 import { getJson, type ClinicProfile, type Consultation, type Patient } from '../api'
 import { documentTypes } from '../forms'
+import { ClinicHeading, ClinicLogo } from '../components/ClinicLogo'
 import { certificateAge, documentHeader } from '../printing'
 import { clinicDateTime } from '../schedule'
 import { formatDateTime } from '../format'
@@ -53,9 +54,8 @@ function Draft({ patientId, formId, consultationId }: { patientId?: string; form
       <small>{t("Edits apply only to this printout. Review the details before signing.")}</small>
     </div>
     <header>
-      {header.logo && logo !== 'failed' && <img src={header.logo} alt="" referrerPolicy="no-referrer"
-        onLoad={() => setLogo('ready')} onError={() => setLogo('failed')} />}
-      <div><strong>{header.clinicName}</strong><p>{header.address}</p></div>
+      {header.logo && logo !== 'failed' && <ClinicLogo path={header.logo} onStatus={setLogo} />}
+      <ClinicHeading header={header} />
     </header>
     <h1>{form ? t(form.label) : t("Medical report")}</h1>
     <strong>{t("Draft — review before signing")}</strong>

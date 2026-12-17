@@ -5,6 +5,7 @@ public sealed class Clinic
     public string Id { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public string Address { get; set; } = string.Empty;
+    public string? Description { get; set; }
     public string LogoUrl { get; set; } = string.Empty;
     public bool IsSuspended { get; set; }
     public string SuspensionReason { get; set; } = string.Empty;
@@ -102,6 +103,7 @@ public sealed class Consultation
     public string ClinicianObjectId { get; set; } = string.Empty;
     public string ClinicianTitles { get; set; } = string.Empty;
     public string ClinicianLicenseNumber { get; set; } = string.Empty;
+    public string? ClinicianPhone { get; set; }
     public string CancellationReason { get; set; } = string.Empty;
     public int Version { get; set; } = 1;
     public List<ClinicalAmendment> Amendments { get; } = [];
@@ -140,6 +142,7 @@ public sealed class VaccinationRecord
     public string ClinicId { get; set; } = string.Empty;
     public string PatientId { get; set; } = string.Empty;
     public string VaccineName { get; set; } = string.Empty;
+    public string? Brand { get; set; }
     public DateOnly AdministeredOn { get; set; }
     public DateOnly? NextDueOn { get; set; }
     public string LotNumber { get; set; } = string.Empty;
@@ -223,6 +226,8 @@ public sealed class ClinicUser
     public string DisplayName { get; set; } = string.Empty;
     public string Role { get; set; } = ClinicRoles.Staff;
     public string ProfessionalTitles { get; set; } = string.Empty;
+    public string? ProfessionalName { get; set; }
+    public string? ProfessionalPhone { get; set; }
     public string LicenseNumber { get; set; } = string.Empty;
     public bool IsActive { get; set; } = true;
     public Clinic Clinic { get; set; } = null!;
