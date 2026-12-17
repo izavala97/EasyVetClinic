@@ -391,7 +391,7 @@ namespace EasyVetClinic.Api.Data.Migrations
             modelBuilder.Entity("EasyVetClinic.Api.Data.ClinicDocumentTemplate", b =>
                 {
                     b.Property<string>("ClinicId")
-                        .HasMaxLength(100)
+                        .HasMaxLength(450)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("DocumentType")
@@ -524,7 +524,7 @@ namespace EasyVetClinic.Api.Data.Migrations
             modelBuilder.Entity("EasyVetClinic.Api.Data.ClinicWhatsApp", b =>
                 {
                     b.Property<string>("ClinicId")
-                        .HasMaxLength(100)
+                        .HasMaxLength(450)
                         .HasColumnType("TEXT");
 
                     b.Property<bool>("AppointmentConfirmations")
@@ -1295,7 +1295,7 @@ namespace EasyVetClinic.Api.Data.Migrations
 
                     b.Property<string>("ClinicId")
                         .IsRequired()
-                        .HasMaxLength(100)
+                        .HasMaxLength(450)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("ConsultationId")

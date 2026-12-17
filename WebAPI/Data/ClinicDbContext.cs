@@ -35,8 +35,8 @@ public class ClinicDbContext(DbContextOptions options) : DbContext(options)
     {
         modelBuilder.Entity<ClinicDocumentTemplate>(entity =>
         {
-            entity.Property(item => item.ClinicId).HasMaxLength(100);
-            entity.HasKey(item => new { item.ClinicId, item.DocumentType });
+            entity.Property(item => item.ClinicId).HasMaxLength(450);
+            entity.HasKey(item => new { item.ClinicId, item.DocumentType }).IsClustered(false);
             entity.Property(item => item.DocumentType).HasMaxLength(40);
             entity.Property(item => item.Clauses).HasMaxLength(20000);
             entity.Property(item => item.Version).IsConcurrencyToken();
@@ -44,7 +44,7 @@ public class ClinicDbContext(DbContextOptions options) : DbContext(options)
         });
         modelBuilder.Entity<ClinicWhatsApp>(entity =>
         {
-            entity.Property(item => item.ClinicId).HasMaxLength(100);
+            entity.Property(item => item.ClinicId).HasMaxLength(450);
             entity.HasKey(item => item.ClinicId);
             entity.Property(item => item.PhoneNumberId).HasMaxLength(50);
             entity.HasIndex(item => item.PhoneNumberId).IsUnique().HasFilter("[PhoneNumberId] <> ''");
@@ -63,7 +63,7 @@ public class ClinicDbContext(DbContextOptions options) : DbContext(options)
         });
         modelBuilder.Entity<WhatsAppDelivery>(entity =>
         {
-            entity.Property(item => item.ClinicId).HasMaxLength(100);
+            entity.Property(item => item.ClinicId).HasMaxLength(450);
             entity.Property(item => item.ConsultationId).HasMaxLength(100);
             entity.HasKey(item => item.Id);
             entity.Property(item => item.DeduplicationKey).HasMaxLength(64);

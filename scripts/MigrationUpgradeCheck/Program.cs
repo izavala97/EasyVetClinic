@@ -3,6 +3,12 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 
+if (args is ["--sqlserver"])
+{
+    await CheckSqlServerUpgrade();
+    return;
+}
+
 if (args.Length != 1) throw new ArgumentException("An isolated database path is required.");
 var options = new DbContextOptionsBuilder<ClinicDbContext>()
     .UseSqlite($"Data Source={args[0]}").Options;
@@ -76,6 +82,58 @@ await migrator.MigrateAsync();
 Require(await db.InventoryMovements.CountAsync(item => item.ProductId == product.Id) == 1,
     "Repeated migration must not duplicate opening inventory.");
 Console.WriteLine("Populated SQLite upgrade checks passed: 13");
+
+static async Task CheckSqlServerUpgrade()
+{
+    var connection = Environment.GetEnvironmentVariable("EASYVET_SQLSERVER_TEST_CONNECTION")
+        ?? throw new InvalidOperationException("Set EASYVET_SQLSERVER_TEST_CONNECTION to a dedicated empty SQL Server test database.");
+    var options = new DbContextOptionsBuilder<SqlServerClinicDbContext>().UseSqlServer(connection).Options;
+    await using var db = new SqlServerClinicDbContext(options);
+    var tables = await db.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM sys.tables").SingleAsync();
+    Require(tables == 0, "SQL Server upgrade checks require an empty dedicated database.");
+
+    var migrator = db.GetService<IMigrator>();
+    await migrator.MigrateAsync("20261217031523_AddInvitationApproval");
+    await db.Database.ExecuteSqlRawAsync("""
+        INSERT INTO Clinics (Id,Name,Address,LogoUrl)
+        VALUES ('upgrade-clinic','Existing clinic','Old clinic address','');
+        INSERT INTO Guardians (Id,ClinicId,Name,Phone,AlternatePhone,Address,IdentityType,IdentityNumber,IdentityDocumentUrl)
+        VALUES ('upgrade-guardian','upgrade-clinic','Existing guardian','525555010000','','Old address','','','');
+        """);
+    await migrator.MigrateAsync();
+    await migrator.MigrateAsync();
+    var clinic = await db.Clinics.SingleAsync();
+    var guardian = await db.Guardians.SingleAsync();
+    Require(clinic.Address == "Old clinic address" && clinic.DefaultCountry == "MX" &&
+        guardian.Phone == "525555010000" && guardian.Address == "Old address" && !guardian.PhoneCountryConfirmed,
+        "SQL Server migration must preserve existing clinic and guardian data.");
+    var foreignKeys = await db.Database.SqlQueryRaw<int>("""
+        SELECT COUNT(*) AS Value FROM sys.foreign_key_columns f
+        JOIN sys.columns dependent ON dependent.object_id = f.parent_object_id AND dependent.column_id = f.parent_column_id
+        JOIN sys.columns principal ON principal.object_id = f.referenced_object_id AND principal.column_id = f.referenced_column_id
+        WHERE f.referenced_object_id = OBJECT_ID('Clinics')
+          AND f.parent_object_id IN (OBJECT_ID('ClinicDocumentTemplates'), OBJECT_ID('ClinicWhatsApps'), OBJECT_ID('WhatsAppDeliveries'))
+          AND dependent.max_length = principal.max_length
+        """).SingleAsync();
+    Require(foreignKeys == 3, "All new clinic foreign keys must match the clinic ID column length.");
+    var nonclusteredKey = await db.Database.SqlQueryRaw<int>("""
+        SELECT COUNT(*) AS Value FROM sys.indexes
+        WHERE object_id = OBJECT_ID('ClinicDocumentTemplates') AND is_primary_key = 1 AND type = 2
+        """).SingleAsync();
+    Require(nonclusteredKey == 1, "The document template composite primary key must be nonclustered.");
+    var longClinicId = new string('c', 101);
+    db.Clinics.Add(new Clinic { Id = longClinicId, Name = "Long ID clinic" });
+    await db.SaveChangesAsync();
+    db.ClinicDocumentTemplates.Add(new ClinicDocumentTemplate { ClinicId = longClinicId, DocumentType = "surgical-consent" });
+    db.ClinicWhatsApps.Add(new ClinicWhatsApp { ClinicId = longClinicId });
+    db.WhatsAppDeliveries.Add(new WhatsAppDelivery { ClinicId = longClinicId, DeduplicationKey = "upgrade-test" });
+    await db.SaveChangesAsync();
+    Require(await db.ClinicDocumentTemplates.AnyAsync(item => item.ClinicId == longClinicId) &&
+        await db.ClinicWhatsApps.AnyAsync(item => item.ClinicId == longClinicId) &&
+        await db.WhatsAppDeliveries.AnyAsync(item => item.ClinicId == longClinicId),
+        "Communication records must support existing clinic IDs longer than 100 characters.");
+    Console.WriteLine("Populated SQL Server upgrade checks passed.");
+}
 
 static void Require(bool condition, string message)
 {

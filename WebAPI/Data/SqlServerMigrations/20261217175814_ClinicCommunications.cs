@@ -15,7 +15,7 @@ namespace EasyVetClinic.Api.Data.SqlServerMigrations
                 name: "ClinicDocumentTemplates",
                 columns: table => new
                 {
-                    ClinicId = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: false),
+                    ClinicId = table.Column<string>(type: "nvarchar(450)", maxLength: 450, nullable: false),
                     DocumentType = table.Column<string>(type: "nvarchar(40)", maxLength: 40, nullable: false),
                     Clauses = table.Column<string>(type: "nvarchar(max)", maxLength: 20000, nullable: false),
                     Version = table.Column<int>(type: "int", nullable: false),
@@ -24,7 +24,8 @@ namespace EasyVetClinic.Api.Data.SqlServerMigrations
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_ClinicDocumentTemplates", x => new { x.ClinicId, x.DocumentType });
+                    table.PrimaryKey("PK_ClinicDocumentTemplates", x => new { x.ClinicId, x.DocumentType })
+                        .Annotation("SqlServer:Clustered", false);
                     table.ForeignKey(
                         name: "FK_ClinicDocumentTemplates_Clinics_ClinicId",
                         column: x => x.ClinicId,
@@ -36,7 +37,7 @@ namespace EasyVetClinic.Api.Data.SqlServerMigrations
                 name: "ClinicWhatsApps",
                 columns: table => new
                 {
-                    ClinicId = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: false),
+                    ClinicId = table.Column<string>(type: "nvarchar(450)", maxLength: 450, nullable: false),
                     PhoneNumberId = table.Column<string>(type: "nvarchar(50)", maxLength: 50, nullable: false),
                     TemplateLanguage = table.Column<string>(type: "nvarchar(max)", nullable: false),
                     PrescriptionTemplate = table.Column<string>(type: "nvarchar(max)", nullable: false),
@@ -85,7 +86,7 @@ namespace EasyVetClinic.Api.Data.SqlServerMigrations
                 columns: table => new
                 {
                     Id = table.Column<string>(type: "nvarchar(450)", nullable: false),
-                    ClinicId = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: false),
+                    ClinicId = table.Column<string>(type: "nvarchar(450)", maxLength: 450, nullable: false),
                     PatientId = table.Column<string>(type: "nvarchar(max)", nullable: false),
                     GuardianId = table.Column<string>(type: "nvarchar(max)", nullable: false),
                     Phone = table.Column<string>(type: "nvarchar(max)", nullable: false),

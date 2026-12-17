@@ -396,8 +396,8 @@ namespace EasyVetClinic.Api.Data.SqlServerMigrations
             modelBuilder.Entity("EasyVetClinic.Api.Data.ClinicDocumentTemplate", b =>
                 {
                     b.Property<string>("ClinicId")
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)");
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
 
                     b.Property<string>("DocumentType")
                         .HasMaxLength(40)
@@ -419,7 +419,8 @@ namespace EasyVetClinic.Api.Data.SqlServerMigrations
                         .IsConcurrencyToken()
                         .HasColumnType("int");
 
-                    b.HasKey("ClinicId", "DocumentType");
+                    b.HasKey("ClinicId", "DocumentType")
+                        .IsClustered(false);
 
                     b.ToTable("ClinicDocumentTemplates");
                 });
@@ -529,8 +530,8 @@ namespace EasyVetClinic.Api.Data.SqlServerMigrations
             modelBuilder.Entity("EasyVetClinic.Api.Data.ClinicWhatsApp", b =>
                 {
                     b.Property<string>("ClinicId")
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)");
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
 
                     b.Property<bool>("AppointmentConfirmations")
                         .HasColumnType("bit");
@@ -1300,8 +1301,8 @@ namespace EasyVetClinic.Api.Data.SqlServerMigrations
 
                     b.Property<string>("ClinicId")
                         .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)");
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
 
                     b.Property<string>("ConsultationId")
                         .HasMaxLength(100)
