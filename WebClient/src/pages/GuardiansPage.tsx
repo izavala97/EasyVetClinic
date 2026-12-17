@@ -2,6 +2,9 @@ import { useTranslation } from '../useTranslation'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { apiFetch, ensureSuccess, getJson, type Guardian } from '../api'
+import { GuardianWhatsAppConsent } from '../components/GuardianWhatsAppConsent'
+import { CountrySelect } from '../components/CountrySelect'
+import { phoneWithCountry } from '../contactDetails'
 
 export function GuardiansPage() {
   const { t } = useTranslation()
@@ -42,16 +45,26 @@ export function GuardiansPage() {
     <section className="content-grid"><section className="panel">
       <label>{t("Search contacts")}<input value={query} onChange={event => setQuery(event.target.value)} placeholder={t("Name or phone")} /></label>
       {contacts.map(contact => <button className="appointment-management-row" key={contact.id} type="button" onClick={() => setSelected(contact)}>
-        <strong>{contact.name}</strong><span>{contact.phone}</span></button>)}
+        <strong>{contact.name}</strong><span>{phoneWithCountry(contact.phone, contact.phoneCountry, contact.phoneCountryConfirmed)}</span></button>)}
       {!contacts.length && <p>{t("No matching guardians.")}</p>}
     </section>{selected && <form className="panel" onSubmit={event => void save(event)}><fieldset disabled={pending}>
       <h2>{t("Edit guardian")}</h2>
+      <label>{t("Phone country code")}<CountrySelect label={t("Phone country code")} callingCode value={selected.phoneCountry} onChange={value => setSelected({ ...selected, phoneCountry: value })} /></label>
+      {!selected.phoneCountryConfirmed && <p className="notice">{t("Verify the country and remove any existing country code from the phone numbers before saving.")}</p>}
+      <small>{t("The country code applies to both phone numbers. Enter the national number without the country code.")}</small>
       {(['name', 'phone', 'alternatePhone', 'address', 'identityType', 'identityNumber', 'identityDocumentUrl'] as const).map(field =>
         <label key={field}>{t(({ name: 'Name', phone: 'Phone', alternatePhone: 'Alternate phone', address: 'Address', identityType: 'Identity type',
           identityNumber: 'Identity number', identityDocumentUrl: 'Identity document URL' })[field])}
           <input value={selected[field]} type={field === 'identityDocumentUrl' ? 'url' : 'text'} required={field === 'name' || field === 'phone'}
             onChange={event => setSelected({ ...selected, [field]: event.target.value })} /></label>)}
+      {(['addressNeighborhood', 'addressPostalCode', 'addressState'] as const).map(field => <label key={field}>
+        {t(({ addressNeighborhood: 'Neighborhood', addressPostalCode: 'Postal code', addressState: 'State or province' })[field])}
+        <input maxLength={field === 'addressPostalCode' ? 30 : 200} value={selected[field]}
+          onChange={event => setSelected({ ...selected, [field]: event.target.value })} />
+      </label>)}
+      <label>{t("Address country")}<CountrySelect label={t("Address country")} value={selected.addressCountry} onChange={value => setSelected({ ...selected, addressCountry: value })} /></label>
       <button type="submit" className="primary-action">{t("Save guardian")}</button>
     </fieldset></form>}</section>
+    {selected && <GuardianWhatsAppConsent key={selected.id} guardianId={selected.id} />}
   </>
 }

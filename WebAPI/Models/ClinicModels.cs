@@ -27,7 +27,13 @@ public sealed record GuardianSummary(
     string Address,
     string IdentityType,
     string IdentityNumber,
-    string IdentityDocumentUrl);
+    string IdentityDocumentUrl,
+    string PhoneCountry,
+    bool PhoneCountryConfirmed,
+    string AddressNeighborhood,
+    string AddressPostalCode,
+    string AddressState,
+    string AddressCountry);
 
 public sealed record CreateGuardianRequest(
     string Name,
@@ -36,7 +42,12 @@ public sealed record CreateGuardianRequest(
     string? Address,
     string? IdentityType,
     string? IdentityNumber,
-    string? IdentityDocumentUrl);
+    string? IdentityDocumentUrl,
+    string? PhoneCountry = null,
+    string? AddressNeighborhood = null,
+    string? AddressPostalCode = null,
+    string? AddressState = null,
+    string? AddressCountry = null);
 
 public sealed record UpdateGuardianRequest(
     string Name,
@@ -45,7 +56,12 @@ public sealed record UpdateGuardianRequest(
     string Address,
     string IdentityType,
     string IdentityNumber,
-    string IdentityDocumentUrl);
+    string IdentityDocumentUrl,
+    string? PhoneCountry = null,
+    string? AddressNeighborhood = null,
+    string? AddressPostalCode = null,
+    string? AddressState = null,
+    string? AddressCountry = null);
 
 public sealed record CreatePatientRequest(
     IReadOnlyList<string>? GuardianIds,
@@ -165,7 +181,12 @@ public sealed record ClinicProfile(
     string TimeZoneId,
     string Language,
     string Theme,
-    string? Description);
+    string? Description,
+    string DefaultCountry,
+    string AddressNeighborhood,
+    string AddressPostalCode,
+    string AddressState,
+    string AddressCountry);
 
 public sealed record UpdateClinicProfileRequest(
     string Name,
@@ -175,7 +196,12 @@ public sealed record UpdateClinicProfileRequest(
     string? Language = null,
     string? Theme = null,
     byte[]? LogoContent = null,
-    string? Description = null);
+    string? Description = null,
+    string? DefaultCountry = null,
+    string? AddressNeighborhood = null,
+    string? AddressPostalCode = null,
+    string? AddressState = null,
+    string? AddressCountry = null);
 
 public sealed record ConsultationSummary(
     string Id,

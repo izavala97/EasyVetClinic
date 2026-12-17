@@ -98,8 +98,27 @@ dotnet ef migrations script --context SqlServerClinicDbContext --idempotent --ou
 | `GET` | `/api/clinicians` | Active clinicians available for care and scheduling. |
 | `PUT` | `/api/clinicians/{objectId}/credentials` | A clinic administrator or the veterinarian themself updates `professionalTitles`, `licenseNumber`, `professionalName` (200 characters) and `professionalPhone` (50 characters), snapshotted when care starts. Omit name or phone to preserve it; send an empty string to clear it. |
 | `GET` | `/api/patients/{patientId}/documents/{documentType}` | Prepare a clinical document draft. |
+| `GET` | `/api/clinic/document-templates` | Read the six clinic-wide consent templates; all clinic members. |
+| `PUT` | `/api/clinic/document-templates/{documentType}` | Save approved clauses with `expectedVersion`; administrator only. |
+| `GET`, `PUT` | `/api/clinic/whatsapp` | Read connection status without credentials; only administrators can update settings. |
+| `GET`, `PUT` | `/api/guardians/{id}/whatsapp` | Read or record an international number, explicit permission, and supporting evidence. |
+| `GET` | `/api/patients/{id}/whatsapp-recipients` | Review all linked guardians, including excluded contacts. |
+| `POST` | `/api/consultations/{id}/whatsapp-prescription` | Multipart PDF (5 MiB maximum) and `expectedVersion`; returns `202 Accepted` and a delivery-history location. Requires a finalized prescription and authorized recipients. |
+| `GET` | `/api/clinic/whatsapp/deliveries?consultationId=` | Latest 100 clinic-scoped delivery records, optionally filtered by consultation. |
+| `POST` | `/api/clinic/whatsapp/deliveries/{id}/retry?confirmedNotDelivered=true` | Administrator-only retry of Failed/Unknown records after independent reconciliation. |
+| `GET`, `POST` | `/api/whatsapp/webhook` | Meta subscription verification and HMAC-SHA256-verified statuses/opt-outs; no browser bearer token. |
 
 `documentType` supports `health-certificate`, `surgical-consent`, and `boarding-contract`.
+
+The separate clinic template endpoints support `hospitalization`, `surgical-consent`, `grooming`, `euthanasia`, `boarding-contract`, and `discharge`. These configure clauses for browser print drafts, not stored signed documents.
+
+## Optional WhatsApp delivery
+
+Follow [Meta Cloud API setup](../DEPLOYMENT.MD#whatsapp-business-meta-cloud-api) before enabling a clinic. Tokens are server-only and scoped through `WhatsApp:Clinics:<clinic-id>:AccessToken`. The UI never reads or submits them. No Meta registration, phone migration, template approval, or live credential validation is performed automatically.
+
+For local development only, set `WhatsApp__Mode=Simulated` before starting the API. Configure the clinic's number ID/template names in **Clinic profile > WhatsApp Business**, enable the required features, and record guardian permission. Simulated jobs exercise the private PDF store and queue, ending in `Simulated`, never `Delivered`. Startup rejects this mode outside Development.
+
+Prescription uploads require a `.pdf` filename and PDF signature. The PDF is generated in the authenticated browser and stored privately; the server does not reconstruct, digitally sign, or verify its clinical contents. It does not expose a public download link. The worker polls every 15 seconds and must remain running for reminders. Only verified Meta callbacks establish Delivered/Read; uncertain submissions are not automatically resent. See [queue semantics](../docs/WORKFLOWS.md#clinic-document-templates-and-whatsapp).
 
 ## Technical Conventions
 
@@ -120,5 +139,7 @@ Catalog and inventory administration are available through the application. Lega
 `GET /api/clinic` returns the optional `description` used in document headers. `PUT /api/clinic` accepts up to 250 characters. Omit the field to keep the existing value or send an empty string to remove it.
 
 `GET /api/clinic` also returns `theme`. The same profile permissions apply to `PUT /api/clinic`. Supported values are `forest` (default), `rose`, `ocean`, `lavender`, and `terracotta`. Omitted or null values preserve the current theme. The `AddClinicTheme` migrations add the setting to existing SQLite and SQL Server clinics.
+
+Clinic profiles expose `defaultCountry`, `addressCountry`, `addressState`, `addressNeighborhood`, and `addressPostalCode`; country values are uppercase region codes such as `MX`. Administrators can update them, while omitted values preserve existing settings. New clinics default to Mexico. Guardian create/update accepts the same structured address fields and `phoneCountry`. Creating without these fields uses the clinic default but leaves `phoneCountryConfirmed` false; explicitly saving `phoneCountry` confirms the shared country for both national phone numbers. Existing phone digits and address text are never automatically rewritten. Migration assigns Mexico to existing records while leaving phone countries unconfirmed. Verify legacy numbers before international dialing.
 
 See [Clinical and commercial workflows](../docs/WORKFLOWS.md) for additive migrations, concurrency, verification commands, and first-release limitations.

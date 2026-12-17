@@ -6,6 +6,9 @@ import { applyTheme, themes } from '../themes'
 import { ClinicLogo } from '../components/ClinicLogo'
 import { ClinicianCredentialsFields } from '../components/ClinicianCredentialsFields'
 import { internationalZones, mexicoZones } from '../schedule'
+import { ClinicDocumentSettings } from '../components/ClinicDocumentSettings'
+import { ClinicWhatsAppSettings } from '../components/ClinicWhatsAppSettings'
+import { CountrySelect } from '../components/CountrySelect'
 
 export function ClinicProfilePage() {
   const { t } = useTranslation()
@@ -17,6 +20,7 @@ export function ClinicProfilePage() {
   const [pending, setPending] = useState(false)
   const [logoUrl, setLogoUrl] = useState('')
   const [preview, setPreview] = useState('')
+  const [section, setSection] = useState('general')
   useEffect(() => {
     void Promise.all([getJson<ClinicProfile>('/api/clinic'), getJson<Clinician[]>('/api/clinicians')])
       .then(([clinic, team]) => { setProfile(clinic); setLogoUrl(clinic.logoUrl); setClinicians(team) })
@@ -56,7 +60,9 @@ export function ClinicProfilePage() {
     } :
       { name: form.get('name'), description: form.get('description'), address: form.get('address'),
         logoUrl, logoContent: preview.split(',')[1], timeZoneId: form.get('timeZoneId'),
-        language: form.get('language'), theme: form.get('theme') }
+        language: form.get('language'), theme: form.get('theme'), defaultCountry: form.get('defaultCountry'),
+        addressNeighborhood: form.get('addressNeighborhood'), addressPostalCode: form.get('addressPostalCode'),
+        addressState: form.get('addressState'), addressCountry: form.get('addressCountry') }
     setPending(true); setError(''); setNotice('')
     try {
       const response = await apiFetch(objectId ? `/api/clinicians/${objectId}/credentials` : '/api/clinic', {
@@ -83,9 +89,16 @@ export function ClinicProfilePage() {
   const editableClinicians = clinicians.filter(clinician => clinician.canEditCredentials)
   return <>
     <header className="page-header"><h1>{t("Clinic settings")}</h1></header>
+    <nav className="clinic-settings-tabs" aria-label={t("Clinic settings sections")}>
+      {([['general', 'General settings'], ['appearance', 'Branding'], ['professionals', 'Clinician credentials'],
+        ['documents', 'Document templates'], ['whatsapp', 'WhatsApp Business']] as const).map(([id, label]) =>
+        <button key={id} type="button" className="secondary-action" aria-current={section === id ? 'page' : undefined}
+          onClick={() => { setSection(id); setNotice(''); setError('') }}>{t(label)}</button>)}
+    </nav>
     {notice && <div className="notice" role="status">{t(notice)}</div>}{error && <div className="notice error" role="alert">{t(error)}</div>}
-    <form className="panel clinic-profile-form" onSubmit={event => void save(event)}>
+    <form className="panel clinic-profile-form settings-section" hidden={section !== 'general' && section !== 'appearance'} onSubmit={event => void save(event)}>
       <fieldset disabled={pending}><h2>{t("Clinic details")}</h2>
+        <div className="settings-section" hidden={section !== 'general'}>
         <label>{t("Clinic name")}<input name="name" defaultValue={profile.name} maxLength={200} required /></label>
         <label>{t("Description or legal business name (optional)")}
           <input name="description" defaultValue={profile.description ?? ''} maxLength={250}
@@ -93,7 +106,13 @@ export function ClinicProfilePage() {
         </label>
         <small id="clinic-description-help">{t("Shown below the clinic name on prescriptions, certificates, reports and forms.")}</small>
         <label>{t("Address")}<input name="address" defaultValue={profile.address} maxLength={500} /></label>
-        <section className="clinic-logo">
+        <label>{t("Neighborhood")}<input name="addressNeighborhood" defaultValue={profile.addressNeighborhood} maxLength={200} /></label>
+        <label>{t("Postal code")}<input name="addressPostalCode" defaultValue={profile.addressPostalCode} maxLength={30} /></label>
+        <label>{t("State or province")}<input name="addressState" defaultValue={profile.addressState} maxLength={200} /></label>
+        <label>{t("Address country")}<CountrySelect label={t("Address country")} name="addressCountry" defaultValue={profile.addressCountry} /></label>
+        <label>{t("Default country for new guardians")}<CountrySelect label={t("Default country for new guardians")} name="defaultCountry" defaultValue={profile.defaultCountry} callingCode /></label>
+        </div>
+        <section className="clinic-logo settings-section" hidden={section !== 'appearance'}>
           <strong>{t("Clinic logo")}</strong>
           {preview ? <img src={preview} alt={t("Clinic logo")} /> :
             profile.logoUrl && logoUrl === profile.logoUrl && <ClinicLogo key={logoUrl} path={logoUrl} />}
@@ -116,6 +135,7 @@ export function ClinicProfilePage() {
             <label>{t("Logo URL")}<input type="url" value={logoUrl} onChange={event => setLogoUrl(event.target.value)} /></label>
           </details>}
         </section>
+        <div className="settings-section" hidden={section !== 'general'}>
         <label>{t("Time zone")}<select name="timeZoneId" defaultValue={profile.timeZoneId} required>
           <option value="UTC">UTC</option>
           <optgroup label={t("Mexico")}>{mexicoZones.map(zone =>
@@ -127,7 +147,9 @@ export function ClinicProfilePage() {
           {languages.map(language => <option key={language.code} value={language.code}>{language.name}</option>)}
         </select></label>
         <p>{t("This language is used by all staff in this clinic. Clinical notes and catalog names are not translated.")}</p>
-        <fieldset className="theme-options">
+        <p>{t("Appointments use this time zone, independently of the browser. Existing appointment instants do not move when it changes.")}</p>
+        </div>
+        <fieldset className="theme-options settings-section" hidden={section !== 'appearance'}>
           <legend>{t("Clinic theme")}</legend>
           <p>{t("Applies to all staff, prescriptions, forms, reports and receipts.")}</p>
           {Object.entries(themes).map(([id, palette]) => <label key={id}>
@@ -138,11 +160,12 @@ export function ClinicProfilePage() {
             </span>
           </label>)}
         </fieldset>
-        <p>{t("Appointments use this time zone, independently of the browser. Existing appointment instants do not move when it changes.")}</p>
         <button className="primary-action" type="submit">{t("Save clinic")}</button>
       </fieldset>
     </form>
-    {editableClinicians.length > 0 && <section className="panel clinician-credentials"><h2>{t("Clinician credentials")}</h2><p>{t("Set credentials before starting care. Prescriptions retain the treating clinician's snapshot.")}</p>
+    {section === 'documents' && <ClinicDocumentSettings />}
+    {section === 'whatsapp' && <ClinicWhatsAppSettings />}
+    {section === 'professionals' && editableClinicians.length > 0 && <section className="panel clinician-credentials"><h2>{t("Clinician credentials")}</h2><p>{t("Set credentials before starting care. Prescriptions retain the treating clinician's snapshot.")}</p>
       {editableClinicians.map(clinician => <form className="clinical-entry-form" key={clinician.objectId} onSubmit={event => void save(event, clinician.objectId)}>
         <h3>{clinician.displayName}</h3>
         <ClinicianCredentialsFields clinician={clinician} />

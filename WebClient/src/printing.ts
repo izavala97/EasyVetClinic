@@ -5,6 +5,7 @@ import i18n from './i18n.ts'
 import { formatDate, formatDateTime, formatMoney } from './format.ts'
 import type { ClinicProfile, Consultation, VaccinationRecord } from './api'
 import { clinicDateTime } from './schedule.ts'
+import { formattedAddress } from './contactDetails.ts'
 
 export function hasPrescriptionContent(visit: Pick<Consultation, 'instructions' | 'prescriptionItems'>) {
   return visit.prescriptionItems.length > 0 || noteSummary(visit.instructions).trim().length > 0
@@ -22,7 +23,7 @@ export function documentHeader(clinic: ClinicProfile, issued: Date | string) {
   return {
     clinicName: clinic.name,
     description: clinic.description,
-    address: clinic.address,
+    address: formattedAddress(clinic),
     logo: clinicLogo(clinic.logoUrl),
     date: formatDate(clinicDateTime(issued, clinic.timeZoneId).date),
   }

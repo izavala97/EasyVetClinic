@@ -32,6 +32,9 @@ function Start-ClinicalApi([string]$identity, [string]$email) {
     $start.Environment['ApplicationInsights__ConnectionString'] = ''
     $start.Environment['APPLICATIONINSIGHTS_CONNECTION_STRING'] = ''
     $start.Environment['APPINSIGHTS_CONNECTION_STRING'] = ''
+    $start.Environment['WhatsApp__Mode'] = 'Simulated'
+    $start.Environment['WhatsApp__AppSecret'] = 'local-test-webhook-secret'
+    $start.Environment['WhatsApp__VerifyToken'] = 'local-test-verification'
     $process = [Diagnostics.Process]::Start($start)
     $processes.Add($process)
     $deadline = [DateTime]::UtcNow.AddSeconds(40)
@@ -62,8 +65,8 @@ function Check([bool]$condition, [string]$message) {
 }
 
 try {
-    & dotnet build (Join-Path $api 'WebAPI.csproj') --no-restore --configuration $Configuration
-    if ($LASTEXITCODE -ne 0) { throw 'API build failed.' }
+    & dotnet run --project (Join-Path $PSScriptRoot 'CommunicationCheck') --configuration $Configuration
+    if ($LASTEXITCODE -ne 0) { throw 'Communication verification failed.' }
     New-Item -ItemType Directory -Path $directory | Out-Null
     $owner = Start-ClinicalApi 'owner' 'owner@example.test'
     $profile = @{ name = 'Clinical test'; address = ''; logoUrl = '' }
@@ -81,6 +84,17 @@ try {
     $savedProfile = Request $owner 'clinic' 'PUT' $profile 200 $clinic.id
     Check ($savedProfile.language -eq 'en') 'Existing clinics must default to English.'
     Check ($savedProfile.theme -eq 'forest') 'New clinics must receive the default theme.'
+    Check ($savedProfile.defaultCountry -eq 'MX' -and $savedProfile.addressCountry -eq 'MX') 'New clinics must default to Mexico.'
+    $profile.defaultCountry = 'CA'
+    $profile.addressCountry = 'US'; $profile.addressNeighborhood = 'North district'
+    $profile.addressState = 'California'; $profile.addressPostalCode = '90210'
+    $addressProfile = Request $admin 'clinic' 'PUT' $profile
+    Check ($addressProfile.defaultCountry -eq 'CA' -and $addressProfile.addressCountry -eq 'US' -and
+        $addressProfile.addressNeighborhood -eq 'North district' -and $addressProfile.addressState -eq 'California' -and
+        $addressProfile.addressPostalCode -eq '90210') 'Clinic address and default country must save independently.'
+    $profile.defaultCountry = 'ZZ'
+    $null = Request $admin 'clinic' 'PUT' $profile 400
+    $profile.defaultCountry = 'CA'
     $profile.description = '  Veterinary Hospital  '
     $named = Request $admin 'clinic' 'PUT' $profile
     Check ($named.description -eq 'Veterinary Hospital') 'Trim the optional document heading.'
@@ -132,6 +146,19 @@ try {
         newGuardian = @{ name = 'Guardian'; phone = '5550100' }
     } 201
     Check ($patient.guardianName -eq 'Guardian') 'Combined intake should create and link the guardian.'
+    $legacyContact = Request $staff "guardians/$($patient.guardianId)"
+    Check ($legacyContact.phoneCountry -eq 'CA' -and $legacyContact.addressCountry -eq 'CA' -and !$legacyContact.phoneCountryConfirmed) 'Omitted country fields use the clinic default without assuming that a legacy client supplied a national number.'
+    $updatedContact = Request $staff "guardians/$($patient.guardianId)" 'PUT' @{
+        name = 'Guardian'; phone = '5550100'; alternatePhone = ''; address = 'Main street'
+        identityType = ''; identityNumber = ''; identityDocumentUrl = ''; phoneCountry = 'MX'
+        addressCountry = 'MX'; addressState = 'Sonora'; addressNeighborhood = 'Centro'; addressPostalCode = '83000'
+    }
+    Check ($updatedContact.phoneCountryConfirmed -and $updatedContact.phoneCountry -eq 'MX' -and $updatedContact.addressState -eq 'Sonora' -and
+        $updatedContact.addressNeighborhood -eq 'Centro' -and $updatedContact.addressPostalCode -eq '83000') 'Guardian phone country and structured address must persist on update.'
+    $roundTrip = Request $staff "patients/$($patient.id)"
+    Check ($roundTrip.guardians[0].addressCountry -eq 'MX' -and $roundTrip.guardians[0].addressNeighborhood -eq 'Centro') 'Patient details must return structured guardian addresses.'
+    $profile.defaultCountry = 'MX'
+    $null = Request $admin 'clinic' 'PUT' $profile
     $clinicians = Request $admin 'clinicians'
     Check (@($clinicians).Count -eq 1 -and $clinicians.objectId -eq 'vet') 'Only veterinarians should be available for scheduling.'
     $null = Request $admin "patients/$($patient.id)/consultations" 'POST' @{ clinicianObjectId = 'vet' } 403
@@ -290,6 +317,92 @@ try {
     Check ($amended.amendments.Count -eq 1 -and $amended.clinicalNotes -eq 'Healthy') 'Amendments must preserve original notes.'
     $record = Request $staff "patients/$($patient.id)"
     Check (![string]::IsNullOrWhiteSpace($record.lastVisit)) 'Completed care must update last visit.'
+
+    $templates = @(Request $staff 'clinic/document-templates')
+    Check ($templates.Count -eq 6 -and @($templates | Where-Object { $_.clauses }).Count -eq 0) 'Clinics must start with empty, separate consent templates.'
+    $clause = @{ clauses = 'Clinic-approved anesthesia clauses.'; expectedVersion = 0 }
+    $null = Request $vet 'clinic/document-templates/surgical-consent' 'PUT' $clause 403
+    $null = Request $staff 'clinic/document-templates/surgical-consent' 'PUT' $clause 403
+    $null = Request $admin 'clinic/document-templates/surgical-consent' 'PUT' $clause 204
+    $null = Request $admin 'clinic/document-templates/surgical-consent' 'PUT' $clause 409
+    $template = @(Request $vet 'clinic/document-templates') | Where-Object { $_.documentType -eq 'surgical-consent' }
+    Check ($template.clauses -eq $clause.clauses -and $template.version -eq 1) 'All staff must load the same approved clauses.'
+    $otherTemplates = @(Request $owner 'clinic/document-templates' 'GET' $null 200 $other.id)
+    Check (@($otherTemplates | Where-Object { $_.clauses }).Count -eq 0) 'Document clauses must never leak across clinics.'
+    $settings = Request $admin 'clinic/whatsapp'
+    Check (!$settings.enabled -and $settings.simulated) 'WhatsApp must be disabled until explicitly configured, with simulation clearly marked.'
+    $messagingSettings = @{ phoneNumberId = '10001'; templateLanguage = 'en_US'; prescriptionTemplate = 'clinic_prescription'
+        confirmationTemplate = 'clinic_confirmation'; reminderTemplate = 'clinic_reminder'; enabled = $true
+        appointmentConfirmations = $true; appointmentReminders = $true; expectedVersion = 0 }
+    $null = Request $vet 'clinic/whatsapp' 'PUT' $messagingSettings 403
+    $null = Request $staff 'clinic/whatsapp' 'PUT' $messagingSettings 403
+    $settings = Request $admin 'clinic/whatsapp' 'PUT' $messagingSettings
+    Check ($settings.enabled -and !$settings.PSObject.Properties['accessToken']) 'Clinic configuration must never return credentials.'
+    $null = Request $admin 'clinic/whatsapp' 'PUT' $messagingSettings 409
+    $permissionPath = "guardians/$($patient.guardianId)/whatsapp"
+    $permission = Request $staff $permissionPath
+    Check (!$permission.allowed) 'A contact phone number must not imply WhatsApp permission.'
+    $null = Request $owner $permissionPath 'GET' $null 404 $other.id
+    $permission = Request $staff $permissionPath 'PUT' @{
+        phone = '+525555010000'; allowed = $true; evidence = 'Written test permission'; expectedVersion = 0
+    }
+    $secondGuardian = Request $staff 'guardians' 'POST' @{ name = 'Second guardian'; phone = '5550198' } 201
+    $null = Request $staff "patients/$($patient.id)/guardians/$($secondGuardian.id)" 'POST' $null 204
+    $null = Request $staff "guardians/$($secondGuardian.id)/whatsapp" 'PUT' @{
+        phone = '+525555010001'; allowed = $true; evidence = 'Written test permission'; expectedVersion = 0
+    }
+    $excludedGuardian = Request $staff 'guardians' 'POST' @{ name = 'No permission'; phone = '5550197' } 201
+    $null = Request $staff "patients/$($patient.id)/guardians/$($excludedGuardian.id)" 'POST' $null 204
+    $recipients = @(Request $staff "patients/$($patient.id)/whatsapp-recipients")
+    Check (@($recipients | Where-Object { $_.eligible }).Count -eq 2 -and @($recipients | Where-Object { !$_.eligible }).Count -eq 2) 'Recipients must include all authorized guardians and explicitly exclude contacts without permission.'
+    $null = Request $staff "guardians/$($excludedGuardian.id)/whatsapp" 'PUT' @{
+        phone = '+525555010000'; allowed = $true; evidence = 'Shared number with written permission'; expectedVersion = 0
+    }
+    $pdf = Join-Path $directory 'prescription.pdf'
+    [IO.File]::WriteAllText($pdf, "%PDF-1.4`n%%EOF")
+    $sendForm = @{ file = Get-Item $pdf; expectedVersion = $amended.version }
+    $sent = Invoke-WebRequest "$staff/api/consultations/$($visit.id)/whatsapp-prescription" -Method Post -Form $sendForm -SkipHttpErrorCheck
+    $sentBody = if ($sent.Content -is [byte[]]) { [Text.Encoding]::UTF8.GetString($sent.Content) } else { $sent.Content }
+    Check ($sent.StatusCode -eq 202) "A finalized prescription must be queued: $sentBody"
+    $jobs = @(ConvertFrom-Json $sentBody)
+    Check ($jobs.Count -eq 2) 'Three authorized guardians sharing two phone numbers must receive only two deliveries.'
+    $again = Invoke-WebRequest "$staff/api/consultations/$($visit.id)/whatsapp-prescription" -Method Post -Form $sendForm
+    Check (((@(ConvertFrom-Json $again.Content).id | Sort-Object) -join ',') -eq (($jobs.id | Sort-Object) -join ',')) 'Repeated sends must reuse the persisted delivery IDs.'
+    $deadline = [DateTime]::UtcNow.AddSeconds(25)
+    do {
+        Start-Sleep -Milliseconds 500
+        $history = @(Request $staff "clinic/whatsapp/deliveries?consultationId=$($visit.id)")
+    } while (@($history | Where-Object { $_.status -ne 'Simulated' }).Count -gt 0 -and [DateTime]::UtcNow -lt $deadline)
+    Check (@($history | Where-Object { $_.status -eq 'Simulated' }).Count -eq 2) 'Simulation must exercise persisted dispatch without claiming actual delivery.'
+    Check (@(Request $owner 'clinic/whatsapp/deliveries' 'GET' $null 200 $other.id).Count -eq 0) 'Delivery history must be clinic-scoped.'
+
+    $future = [DateTimeOffset]::UtcNow.AddHours(3)
+    $futureRequest = @{ patientId = $patient.id; startsAt = $future.ToString('o'); reason = 'General consultation'; clinicianName = 'vet'; clinicianObjectId = 'vet'; durationMinutes = 30 }
+    $futureAppointment = Request $staff 'appointments' 'POST' $futureRequest 201
+    $reminders = @(Request $staff 'clinic/whatsapp/deliveries') | Where-Object { $_.kind -eq 'AppointmentReminder' -and $_.status -eq 'Queued' }
+    Check ($reminders.Count -eq 2 -and [Math]::Abs((([DateTimeOffset]$reminders[0].scheduledFor) - $future.AddMinutes(-30)).TotalSeconds) -lt 1) 'Reminders must be persisted for exactly 30 minutes before the clinic appointment instant.'
+    $futureRequest.startsAt = $future.AddHours(1).ToString('o')
+    $futureRequest.expectedVersion = $futureAppointment.version
+    $rescheduled = Request $staff "appointments/$($futureAppointment.id)" 'PUT' $futureRequest
+    $rescheduledReminders = @(Request $staff 'clinic/whatsapp/deliveries') | Where-Object { $_.kind -eq 'AppointmentReminder' -and $_.status -eq 'Queued' }
+    Check ($rescheduledReminders.Count -eq 2 -and [Math]::Abs((([DateTimeOffset]$rescheduledReminders[0].scheduledFor) - $future.AddHours(1).AddMinutes(-30)).TotalSeconds) -lt 1) 'Rescheduling must replace old reminders with the new due instant.'
+    $futureRequest.status = 'Cancelled'; $futureRequest.expectedVersion = $rescheduled.version
+    $null = Request $staff "appointments/$($futureAppointment.id)" 'PUT' $futureRequest
+    $cancelledReminders = @(Request $staff 'clinic/whatsapp/deliveries') | Where-Object { $_.kind -eq 'AppointmentReminder' -and $_.status -eq 'Cancelled' }
+    Check ($cancelledReminders.Count -eq 4) 'Rescheduling and cancelling an appointment must invalidate both sets of reminders.'
+    $badHook = Invoke-WebRequest "$staff/api/whatsapp/webhook" -Method Post -ContentType 'application/json' -Body '{}' -SkipHttpErrorCheck
+    Check ($badHook.StatusCode -eq 401) 'Unsigned webhook payloads must be rejected.'
+    $hookBody = ConvertTo-Json @{ entry = @(@{ changes = @(@{ value = @{ metadata = @{ phone_number_id = '10001' }
+        messages = @(@{ from = '525555010000'; text = @{ body = 'STOP' } }) } }) }) } -Depth 20 -Compress
+    $hookBytes = [Text.Encoding]::UTF8.GetBytes($hookBody)
+    $hash = [Security.Cryptography.HMACSHA256]::HashData([Text.Encoding]::UTF8.GetBytes('local-test-webhook-secret'), $hookBytes)
+    $null = Invoke-WebRequest "$staff/api/whatsapp/webhook" -Method Post -ContentType 'application/json' -Body $hookBytes -Headers @{
+        'X-Hub-Signature-256' = 'sha256=' + [Convert]::ToHexString($hash).ToLowerInvariant()
+    }
+    $revoked = Request $staff $permissionPath
+    Check (!$revoked.allowed -and $revoked.version -gt $permission.version) 'A signed WhatsApp opt-out must revoke permission before later dispatches.'
+    Check (!(Request $staff "guardians/$($excludedGuardian.id)/whatsapp").allowed) 'Opting out a shared phone must revoke every matching guardian permission.'
+
     $cancelled = Request $vet "patients/$($patient.id)/consultations" 'POST' @{ clinicianObjectId = 'vet' } 201
     $cancelled = Request $vet "consultations/$($cancelled.id)"
     $null = Request $vet "consultations/$($cancelled.id)/cancel" 'POST' @{ reason = 'Created by mistake'; expectedVersion = $cancelled.version } 204

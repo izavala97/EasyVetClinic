@@ -19,12 +19,15 @@
     "@tiptap/react": "^3.35.2",
     "@tiptap/starter-kit": "^3.35.2",
     "lucide-react": "^1.25.0",
+    "libphonenumber-js": "^1.12.37",
+    "pdfmake": "^0.3.16",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
     "react-router-dom": "^7.18.7"
   },
   "devDependencies": {
     "@types/node": "^24.19.4",
+    "@types/pdfmake": "^0.3.6",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@typescript/native": "npm:typescript@^7.0.2",

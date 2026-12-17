@@ -26,9 +26,55 @@ public class ClinicDbContext(DbContextOptions options) : DbContext(options)
     public DbSet<InventoryMovement> InventoryMovements => Set<InventoryMovement>();
     public DbSet<Sale> Sales => Set<Sale>();
     public DbSet<SaleLine> SaleLines => Set<SaleLine>();
+    public DbSet<ClinicDocumentTemplate> ClinicDocumentTemplates => Set<ClinicDocumentTemplate>();
+    public DbSet<ClinicWhatsApp> ClinicWhatsApps => Set<ClinicWhatsApp>();
+    public DbSet<GuardianWhatsApp> GuardianWhatsApps => Set<GuardianWhatsApp>();
+    public DbSet<WhatsAppDelivery> WhatsAppDeliveries => Set<WhatsAppDelivery>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<ClinicDocumentTemplate>(entity =>
+        {
+            entity.Property(item => item.ClinicId).HasMaxLength(100);
+            entity.HasKey(item => new { item.ClinicId, item.DocumentType });
+            entity.Property(item => item.DocumentType).HasMaxLength(40);
+            entity.Property(item => item.Clauses).HasMaxLength(20000);
+            entity.Property(item => item.Version).IsConcurrencyToken();
+            entity.HasOne<Clinic>().WithMany().HasForeignKey(item => item.ClinicId).OnDelete(DeleteBehavior.NoAction);
+        });
+        modelBuilder.Entity<ClinicWhatsApp>(entity =>
+        {
+            entity.Property(item => item.ClinicId).HasMaxLength(100);
+            entity.HasKey(item => item.ClinicId);
+            entity.Property(item => item.PhoneNumberId).HasMaxLength(50);
+            entity.HasIndex(item => item.PhoneNumberId).IsUnique().HasFilter("[PhoneNumberId] <> ''");
+            entity.Property(item => item.Version).IsConcurrencyToken();
+            entity.HasOne<Clinic>().WithMany().HasForeignKey(item => item.ClinicId).OnDelete(DeleteBehavior.NoAction);
+        });
+        modelBuilder.Entity<GuardianWhatsApp>(entity =>
+        {
+            entity.Property(item => item.ClinicId).HasMaxLength(100);
+            entity.HasKey(item => item.GuardianId);
+            entity.Property(item => item.Phone).HasMaxLength(15);
+            entity.Property(item => item.Evidence).HasMaxLength(1000);
+            entity.Property(item => item.Version).IsConcurrencyToken();
+            entity.HasOne<Guardian>().WithMany().HasForeignKey(item => item.GuardianId).OnDelete(DeleteBehavior.NoAction);
+            entity.HasIndex(item => new { item.ClinicId, item.Phone });
+        });
+        modelBuilder.Entity<WhatsAppDelivery>(entity =>
+        {
+            entity.Property(item => item.ClinicId).HasMaxLength(100);
+            entity.Property(item => item.ConsultationId).HasMaxLength(100);
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.DeduplicationKey).HasMaxLength(64);
+            entity.HasIndex(item => item.DeduplicationKey).IsUnique();
+            entity.Property(item => item.ProviderMessageId).HasMaxLength(500);
+            entity.Property(item => item.CallbackId).HasMaxLength(36);
+            entity.Property(item => item.Status).HasMaxLength(30);
+            entity.HasIndex(item => new { item.Status, item.DueAtTicks });
+            entity.HasIndex(item => new { item.ClinicId, item.ConsultationId });
+            entity.HasOne<Clinic>().WithMany().HasForeignKey(item => item.ClinicId).OnDelete(DeleteBehavior.NoAction);
+        });
         modelBuilder.Entity<Clinic>(entity =>
         {
             entity.HasKey(clinic => clinic.Id);

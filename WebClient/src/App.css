@@ -347,6 +347,13 @@ nav { display: grid; gap: 5px; } nav a { color: var(--muted); text-decoration: n
   .prescription-print .prescription-details, .prescription-print .prescription-signer { grid-template-columns: 1fr; }
 }
 .signature-line { border-top: 1px solid; margin: 56px auto 0; width: min(100%, 280px); padding-top: 6px; }
+.clinic-settings-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+.clinic-settings-tabs [aria-current=page] { background: var(--clinic-primary); color: white; }
+.settings-section[hidden] { display: none; }
+.approved-clauses { white-space: pre-wrap; overflow-wrap: anywhere; }
+.whatsapp-history { display: grid; gap: 12px; }
+.whatsapp-history article { display: grid; gap: 6px; border-top: 1px solid var(--line); padding-top: 12px; overflow-wrap: anywhere; }
+.whatsapp-recipient-list { display: grid; gap: 8px; padding: 0; list-style: none; }
 @media print {
   .workspace:has(.prescription-print) > .notice, .prescription-print .print-toolbar { display: none; }
   .prescription-print { background: white; color: black; font-size: 11pt; }

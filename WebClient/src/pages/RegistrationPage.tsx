@@ -4,8 +4,9 @@ import { useAuthentication } from '../auth'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Camera, Image } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { apiFetch, ensureSuccess, getJson, type Guardian, type Patient } from '../api'
+import { apiFetch, ensureSuccess, getJson, type ClinicProfile, type Guardian, type Patient } from '../api'
 import { ProfilePhotoEditor } from '../components/ProfilePhotoEditor'
+import { CountrySelect } from '../components/CountrySelect'
 
 export function RegistrationPage({ mode }: { mode: 'guardian' | 'patient' }) {
   const { t } = useTranslation()
@@ -22,7 +23,8 @@ export function RegistrationPage({ mode }: { mode: 'guardian' | 'patient' }) {
   const [guardianIds, setGuardianIds] = useState<string[]>(registeredGuardian ? [registeredGuardian] : [])
   const [primaryId, setPrimaryId] = useState(registeredGuardian ?? '')
   const [newContact, setNewContact] = useState(mode === 'guardian')
-  const [contact, setContact] = useState({ name: '', phone: '', alternatePhone: '', address: '', identityType: '', identityNumber: '', identityDocumentUrl: '' })
+  const [contact, setContact] = useState({ name: '', phone: '', alternatePhone: '', address: '', phoneCountry: '', addressNeighborhood: '',
+    addressPostalCode: '', addressState: '', addressCountry: '', identityType: '', identityNumber: '', identityDocumentUrl: '' })
   const [patient, setPatient] = useState({ name: '', species: 'Canine', breed: '', sex: 'Unknown', weight: '', color: '', allergies: '' })
   const [photo, setPhoto] = useState<File>()
   const [photoToCrop, setPhotoToCrop] = useState<File>()
@@ -30,12 +32,23 @@ export function RegistrationPage({ mode }: { mode: 'guardian' | 'patient' }) {
   const [photoError, setPhotoError] = useState('')
   const [createdPatient, setCreatedPatient] = useState<Patient | null>(null)
   const [pending, setPending] = useState(false)
+  const [countryReady, setCountryReady] = useState(false)
   const [error, setError] = useState('')
+
+  function updateContact(update: Partial<typeof contact>) {
+    setContact(current => ({ ...current, ...update }))
+  }
 
   useEffect(() => {
     let active = true
     void getJson<Guardian[]>('/api/guardians').then(data => { if (active) setGuardians(data) })
       .catch((cause: unknown) => { if (active) setError(cause instanceof Error ? cause.message : 'Contacts could not be loaded.') })
+    void getJson<ClinicProfile>('/api/clinic').then(profile => {
+      if (active) {
+        setContact(current => ({ ...current, phoneCountry: current.phoneCountry || profile.defaultCountry, addressCountry: current.addressCountry || profile.defaultCountry }))
+        setCountryReady(true)
+      }
+    }).catch((cause: unknown) => { if (active) setError(cause instanceof Error ? cause.message : 'Clinic settings could not be loaded.') })
     return () => { active = false }
   }, [])
 
@@ -63,7 +76,7 @@ export function RegistrationPage({ mode }: { mode: 'guardian' | 'patient' }) {
   const selectedGuardians = guardians.filter(item => guardianIds.includes(item.id))
   const matching = search.length >= 2 ? guardians.filter(item => !guardianIds.includes(item.id) &&
     [item.name, item.phone, item.alternatePhone].some(value => value.toLowerCase().includes(search))) : []
-  const duplicate = guardians.some(item => item.phone.replace(/\D/g, '') === contact.phone.replace(/\D/g, '') && contact.phone !== '')
+  const duplicate = guardians.some(item => item.phoneCountry === contact.phoneCountry && item.phone.replace(/\D/g, '') === contact.phone.replace(/\D/g, '') && contact.phone !== '')
 
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -183,20 +196,27 @@ export function RegistrationPage({ mode }: { mode: 'guardian' | 'patient' }) {
         </>}
         {newContact && <section className="intake-contact-form">
           <h2>{t("New guardian")}</h2>
+          <label>{t("Phone country code")}<CountrySelect label={t("Phone country code")} callingCode value={contact.phoneCountry} onChange={value => updateContact({ phoneCountry: value })} /></label>
+          <small>{t("The country code applies to both phone numbers. Enter the national number without the country code.")}</small>
           {(['name', 'phone', 'alternatePhone', 'address'] as const).map(field => <label key={field}>
             {t(({ name: 'Full name', phone: 'Phone', alternatePhone: 'Alternate phone', address: 'Address' })[field])}
             <input value={contact[field]} type={field.includes('Phone') || field === 'phone' ? 'tel' : 'text'}
-              required={field === 'name' || field === 'phone'} onChange={event => setContact({ ...contact, [field]: event.target.value })} />
+              required={field === 'name' || field === 'phone'} onChange={event => updateContact({ [field]: event.target.value })} />
           </label>)}
+          {(['addressNeighborhood', 'addressPostalCode', 'addressState'] as const).map(field => <label key={field}>
+            {t(({ addressNeighborhood: 'Neighborhood', addressPostalCode: 'Postal code', addressState: 'State or province' })[field])}
+            <input maxLength={field === 'addressPostalCode' ? 30 : 200} value={contact[field]} onChange={event => updateContact({ [field]: event.target.value })} />
+          </label>)}
+          <label>{t("Address country")}<CountrySelect label={t("Address country")} value={contact.addressCountry} onChange={value => updateContact({ addressCountry: value })} /></label>
           {duplicate && <p className="notice error">{t("A contact with this phone already exists. Select that contact to avoid duplicates.")}</p>}
           <details><summary>{t("Identity details (optional)")}</summary>
             {(['identityType', 'identityNumber', 'identityDocumentUrl'] as const).map(field => <label key={field}>
               {t(({ identityType: 'Identity type', identityNumber: 'Identity number', identityDocumentUrl: 'Identity document URL' })[field])}
-              <input type={field === 'identityDocumentUrl' ? 'url' : 'text'} value={contact[field]} onChange={event => setContact({ ...contact, [field]: event.target.value })} />
+              <input type={field === 'identityDocumentUrl' ? 'url' : 'text'} value={contact[field]} onChange={event => updateContact({ [field]: event.target.value })} />
             </label>)}
           </details>
         </section>}
-        <button className="primary-action" type="submit" disabled={mode === 'patient' && (!!photoError || (!guardianIds.length && !newContact) || (newContact && duplicate))}>
+        <button className="primary-action" type="submit" disabled={newContact && !countryReady || mode === 'patient' && (!!photoError || (!guardianIds.length && !newContact) || (newContact && duplicate))}>
           {pending ? t("Registering...") : mode === 'guardian' ? t("Register guardian") : t("Register patient")}
         </button>
       </fieldset>

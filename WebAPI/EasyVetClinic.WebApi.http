@@ -2,10 +2,46 @@
 @patientId = replace-with-patient-id
 @clinicId = replace-with-clinic-id
 @logoId = replace-with-id-from-logoUrl
+@guardianId = replace-with-guardian-id
+@consultationId = replace-with-finalized-consultation-id
+@deliveryId = replace-with-delivery-id
 @files = {{EasyVetClinic_WebApi_HostAddress}}/api/patients/{{patientId}}/files
 
 GET {{EasyVetClinic_WebApi_HostAddress}}/health
 Accept: application/json
+
+### Update clinic address and the country used for new guardian contacts.
+PUT {{EasyVetClinic_WebApi_HostAddress}}/api/clinic
+X-EasyVet-Clinic-Id: {{clinicId}}
+Content-Type: application/json
+
+{
+  "name": "Example clinic",
+  "address": "123 Main Street",
+  "logoUrl": "",
+  "timeZoneId": "America/Mexico_City",
+  "defaultCountry": "MX",
+  "addressNeighborhood": "Centro",
+  "addressPostalCode": "83000",
+  "addressState": "Sonora",
+  "addressCountry": "MX"
+}
+
+### Register a guardian with a national phone number and structured address.
+POST {{EasyVetClinic_WebApi_HostAddress}}/api/guardians
+X-EasyVet-Clinic-Id: {{clinicId}}
+Content-Type: application/json
+
+{
+  "name": "Example guardian",
+  "phone": "5550100",
+  "phoneCountry": "MX",
+  "address": "123 Main Street",
+  "addressNeighborhood": "Centro",
+  "addressPostalCode": "83000",
+  "addressState": "Sonora",
+  "addressCountry": "MX"
+}
 
 ###
 GET {{EasyVetClinic_WebApi_HostAddress}}/api/clinic/logo/{{logoId}}
@@ -72,3 +108,83 @@ X-EasyVet-Clinic-Id: {{clinicId}}
 Content-Type: application/json
 
 { "expectedVersion": 1, "reason": "Duplicate account created during checkout" }
+
+### Read shared clauses as any clinic member.
+GET {{EasyVetClinic_WebApi_HostAddress}}/api/clinic/document-templates
+X-EasyVet-Clinic-Id: {{clinicId}}
+
+### Save approved clauses as a clinic administrator; reload expectedVersion first.
+PUT {{EasyVetClinic_WebApi_HostAddress}}/api/clinic/document-templates/surgical-consent
+X-EasyVet-Clinic-Id: {{clinicId}}
+Content-Type: application/json
+
+{ "clauses": "Replace with independently reviewed clinic-approved clauses.", "expectedVersion": 0 }
+
+### Read Meta connection readiness; no credentials are returned.
+GET {{EasyVetClinic_WebApi_HostAddress}}/api/clinic/whatsapp
+X-EasyVet-Clinic-Id: {{clinicId}}
+
+### Save disabled connection settings as an administrator. Configure server credentials and Meta approvals before enabling.
+PUT {{EasyVetClinic_WebApi_HostAddress}}/api/clinic/whatsapp
+X-EasyVet-Clinic-Id: {{clinicId}}
+Content-Type: application/json
+
+{
+  "phoneNumberId": "",
+  "templateLanguage": "es_MX",
+  "prescriptionTemplate": "clinic_prescription",
+  "confirmationTemplate": "clinic_confirmation",
+  "reminderTemplate": "clinic_reminder",
+  "enabled": false,
+  "appointmentConfirmations": false,
+  "appointmentReminders": false,
+  "expectedVersion": 0
+}
+
+### Read guardian permission.
+GET {{EasyVetClinic_WebApi_HostAddress}}/api/guardians/{{guardianId}}/whatsapp
+X-EasyVet-Clinic-Id: {{clinicId}}
+
+### Record an explicit refusal. Never assume permission from a contact phone number.
+PUT {{EasyVetClinic_WebApi_HostAddress}}/api/guardians/{{guardianId}}/whatsapp
+X-EasyVet-Clinic-Id: {{clinicId}}
+Content-Type: application/json
+
+{ "phone": "", "allowed": false, "evidence": "Guardian declined WhatsApp communications at intake.", "expectedVersion": 0 }
+
+### Review authorized and excluded recipients.
+GET {{EasyVetClinic_WebApi_HostAddress}}/api/patients/{{patientId}}/whatsapp-recipients
+X-EasyVet-Clinic-Id: {{clinicId}}
+
+### Place a synthetic finalized prescription PDF beside this request file. Requires enabled settings and explicit guardian permission.
+POST {{EasyVetClinic_WebApi_HostAddress}}/api/consultations/{{consultationId}}/whatsapp-prescription
+X-EasyVet-Clinic-Id: {{clinicId}}
+Content-Type: multipart/form-data; boundary=PrescriptionUpload
+
+--PrescriptionUpload
+Content-Disposition: form-data; name="expectedVersion"
+
+1
+--PrescriptionUpload
+Content-Disposition: form-data; name="file"; filename="prescription.pdf"
+Content-Type: application/pdf
+
+< ./prescription.pdf
+--PrescriptionUpload--
+
+### Retrieve persisted delivery states.
+GET {{EasyVetClinic_WebApi_HostAddress}}/api/clinic/whatsapp/deliveries?consultationId={{consultationId}}
+X-EasyVet-Clinic-Id: {{clinicId}}
+
+### Administrator only: use exclusively after independent confirmation of nondelivery.
+POST {{EasyVetClinic_WebApi_HostAddress}}/api/clinic/whatsapp/deliveries/{{deliveryId}}/retry?confirmedNotDelivered=true
+X-EasyVet-Clinic-Id: {{clinicId}}
+
+### Expected 403 with a placeholder verification token.
+GET {{EasyVetClinic_WebApi_HostAddress}}/api/whatsapp/webhook?hub.mode=subscribe&hub.verify_token=placeholder&hub.challenge=verification-challenge
+
+### Expected 401: an unsigned payload must never change delivery states or guardian permissions.
+POST {{EasyVetClinic_WebApi_HostAddress}}/api/whatsapp/webhook
+Content-Type: application/json
+
+{ "entry": [] }

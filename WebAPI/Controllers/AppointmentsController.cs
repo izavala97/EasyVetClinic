@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System.Globalization;
+using EasyVetClinic.Api.Services;
 
 namespace EasyVetClinic.Api.Controllers;
 
@@ -13,7 +14,7 @@ namespace EasyVetClinic.Api.Controllers;
 [Route("api/appointments")]
 [Authorize]
 [RequireClinicAccess]
-public sealed class AppointmentsController(ClinicDbContext dbContext, CurrentClinic currentClinic) : ControllerBase
+public sealed class AppointmentsController(ClinicDbContext dbContext, CurrentClinic currentClinic, IClinicMessaging messaging) : ControllerBase
 {
     private string ClinicId => currentClinic.Id;
     private static readonly string[] Statuses = ["Scheduled", "CheckedIn", "InProgress", "Completed", "Cancelled", "NoShow"];
@@ -63,6 +64,8 @@ public sealed class AppointmentsController(ClinicDbContext dbContext, CurrentCli
         };
         dbContext.Appointments.Add(appointment);
         await dbContext.SaveChangesAsync();
+        await messaging.Schedule(appointment, true, HttpContext.RequestAborted);
+        await dbContext.SaveChangesAsync();
         await transaction.CommitAsync();
         appointment.Patient = patient;
         return Created($"api/appointments/{appointment.Id}", MapAppointment(appointment));
@@ -95,6 +98,8 @@ public sealed class AppointmentsController(ClinicDbContext dbContext, CurrentCli
         if (request.Status is not ("Cancelled" or "NoShow") &&
             await HasOverlap(appointment.Id, request.ClinicianObjectId, clinician.DisplayName, startsAt.Value, request.DurationMinutes))
             return Conflict(new ProblemDetails { Title = "This clinician already has an overlapping appointment." });
+        var rescheduled = appointment.StartsAt != startsAt.Value || appointment.PatientId != patient.Id ||
+            appointment.Status != "Scheduled" && request.Status == "Scheduled";
         appointment.PatientId = patient.Id;
         appointment.Patient = patient;
         appointment.StartsAt = startsAt.Value;
@@ -106,6 +111,8 @@ public sealed class AppointmentsController(ClinicDbContext dbContext, CurrentCli
         appointment.Version++;
         try { await dbContext.SaveChangesAsync(); }
         catch (DbUpdateConcurrencyException) { return Conflict(new ProblemDetails { Title = "The appointment changed. Reload it before saving." }); }
+        await messaging.Schedule(appointment, rescheduled, HttpContext.RequestAborted);
+        await dbContext.SaveChangesAsync();
         await transaction.CommitAsync();
         return Ok(MapAppointment(appointment));
     }

@@ -17,6 +17,7 @@ import { registerWorkspaceGuard } from '../navigationGuard'
 import { canPrintPrescription, hasPrescriptionContent } from '../printing'
 import { formatAllergies } from '../format'
 import { usePatientRecord } from '../usePatientRecord'
+import { primaryGuardianPhone } from '../contactDetails'
 
 const RichField = lazy(() => import('../components/RichField'))
 
@@ -124,6 +125,7 @@ function VisitWorkspace({ consultationId }: { consultationId?: string }) {
   }
 
   if (!consultation || !draft) return <>{error ? <div className="notice error" role="alert">{t(error)}</div> : <p>{t("Loading consultation...")}</p>}</>
+  const guardianPhone = patient ? primaryGuardianPhone(patient) : ''
   const hasContent = hasPrescriptionContent(draft)
   const fieldEditor = (field: 'chiefComplaint' | 'clinicalNotes' | 'diagnosis' | 'instructions') => {
     const label = t(({ chiefComplaint: 'Chief complaint', clinicalNotes: 'Clinical notes', diagnosis: 'Diagnosis', instructions: 'Home care and follow-up' })[field])
@@ -139,8 +141,8 @@ function VisitWorkspace({ consultationId }: { consultationId?: string }) {
     {refreshError && <div className="notice error" role="alert">{t(refreshError)}</div>}
     {patient && <section className="patient-summary"><strong>{t("Allergies:")} {formatAllergies(patient.allergies)}</strong>
       <span>{t("Latest weight:")} {patient.weight || t("Not recorded")} · {t(patient.species)} {t("· Last visit:")} {patient.lastVisit || t("Not recorded")}</span>
-      <a href={`tel:${patient.guardianPhone}`}><Phone size={16} aria-hidden="true" />
-        <span>{t("Guardian:")} {patient.guardianName} · {patient.guardianPhone}</span>
+      <a href={`tel:${guardianPhone.replaceAll(' ', '')}`}><Phone size={16} aria-hidden="true" />
+        <span>{t("Guardian:")} {patient.guardianName} · {guardianPhone}</span>
       </a></section>}
     {notice && <div className="notice" role="status">{t(notice)}</div>}
     <div className="visit-documents">

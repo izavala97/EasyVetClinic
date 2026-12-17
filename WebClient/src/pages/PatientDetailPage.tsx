@@ -13,6 +13,7 @@ import { documentTypes, formPath } from '../forms'
 import { noteSummary } from '../notes'
 import { formatAllergies } from '../format'
 import { usePatientRecord } from '../usePatientRecord'
+import { phoneWithCountry, primaryGuardianPhone } from '../contactDetails'
 
 export function PatientDetailPage() {
   const { t } = useTranslation()
@@ -124,6 +125,7 @@ export function PatientDetailPage() {
   const visits = consultations.filter(visit => [visit.diagnosis, visit.clinicianName, visit.startedAt, t(visit.status)]
     .some(value => value.toLowerCase().includes(historyQuery.trim().toLowerCase())))
   const activeVisit = consultations.find(visit => visit.status === 'InProgress')
+  const guardianPhone = primaryGuardianPhone(patient)
 
   return (
     <>
@@ -145,7 +147,7 @@ export function PatientDetailPage() {
       {refreshError && <div className="notice error" role="alert">{t(refreshError)}</div>}
       <div className="patient-summary">
         <strong>{t("Allergies:")} {formatAllergies(patient.allergies)}</strong>
-        <a href={`tel:${patient.guardianPhone}`}><Phone size={16} />{patient.guardianName} · {patient.guardianPhone}</a>
+        <a href={`tel:${guardianPhone.replaceAll(' ', '')}`}><Phone size={16} />{patient.guardianName} · {guardianPhone}</a>
         {activeVisit && <Link to={`/consultations/${activeVisit.id}`}>{t(clinicalAccess ? "Resume consultation" : "View consultation")} · {activeVisit.clinicianName}</Link>}
         <Link className="secondary-action" to={`/checkout?patientId=${patient.id}`}><Receipt size={16} />{t("Checkout")}</Link>
       </div>
@@ -206,7 +208,7 @@ export function PatientDetailPage() {
         {section === 'History' && !!consultations.length && !visits.length && <p>{t("No matching consultations.")}</p>}
       </section>}
       <div hidden={section !== 'Guardians'}>
-      <section className="panel patient-guardians"><div className="panel-heading"><div><p className="eyebrow">{t("Guardians")}</p><h2>{t("Linked contacts")}</h2></div><Link className="secondary-action" to={`/guardians/new?patientId=${patient.id}&returnTo=${encodeURIComponent(`/patients/${patient.id}`)}`}><Pencil size={16} />{t("Add new guardian")}</Link></div><div className="guardian-list">{patient.guardians.map((linkedGuardian) => <article key={linkedGuardian.id}><strong>{linkedGuardian.name}</strong><span>{linkedGuardian.phone}{linkedGuardian.alternatePhone && ` · ${linkedGuardian.alternatePhone}`}</span><small>{linkedGuardian.id === patient.guardianId ? t("Primary guardian") : t("Additional guardian")}</small>{linkedGuardian.id !== patient.guardianId && <button className="icon-button" type="button" aria-label={t("Remove {{value0}}", { value0: linkedGuardian.name })} onClick={() => void removeGuardian(linkedGuardian.id)}><Trash2 size={16} /></button>}</article>)}</div>{availableGuardians.some((candidate) => !patient.guardians.some((linkedGuardian) => linkedGuardian.id === candidate.id)) && <div className="existing-guardian"><label>{t("Link an existing guardian")}<select value={guardianIdToLink} onChange={(event) => setGuardianIdToLink(event.target.value)}><option value="">{t("Select guardian")}</option>{availableGuardians.filter((candidate) => !patient.guardians.some((linkedGuardian) => linkedGuardian.id === candidate.id)).map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.name} - {candidate.phone}</option>)}</select></label><button className="secondary-action" type="button" disabled={!guardianIdToLink} onClick={() => void linkExistingGuardian()}>{t("Link guardian")}</button></div>}</section>
+      <section className="panel patient-guardians"><div className="panel-heading"><div><p className="eyebrow">{t("Guardians")}</p><h2>{t("Linked contacts")}</h2></div><Link className="secondary-action" to={`/guardians/new?patientId=${patient.id}&returnTo=${encodeURIComponent(`/patients/${patient.id}`)}`}><Pencil size={16} />{t("Add new guardian")}</Link></div><div className="guardian-list">{patient.guardians.map((linkedGuardian) => <article key={linkedGuardian.id}><strong>{linkedGuardian.name}</strong><span>{phoneWithCountry(linkedGuardian.phone, linkedGuardian.phoneCountry, linkedGuardian.phoneCountryConfirmed)}{linkedGuardian.alternatePhone && ` · ${phoneWithCountry(linkedGuardian.alternatePhone, linkedGuardian.phoneCountry, linkedGuardian.phoneCountryConfirmed)}`}</span><small>{linkedGuardian.id === patient.guardianId ? t("Primary guardian") : t("Additional guardian")}</small>{linkedGuardian.id !== patient.guardianId && <button className="icon-button" type="button" aria-label={t("Remove {{value0}}", { value0: linkedGuardian.name })} onClick={() => void removeGuardian(linkedGuardian.id)}><Trash2 size={16} /></button>}</article>)}</div>{availableGuardians.some((candidate) => !patient.guardians.some((linkedGuardian) => linkedGuardian.id === candidate.id)) && <div className="existing-guardian"><label>{t("Link an existing guardian")}<select value={guardianIdToLink} onChange={(event) => setGuardianIdToLink(event.target.value)}><option value="">{t("Select guardian")}</option>{availableGuardians.filter((candidate) => !patient.guardians.some((linkedGuardian) => linkedGuardian.id === candidate.id)).map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.name} - {phoneWithCountry(candidate.phone, candidate.phoneCountry, candidate.phoneCountryConfirmed)}</option>)}</select></label><button className="secondary-action" type="button" disabled={!guardianIdToLink} onClick={() => void linkExistingGuardian()}>{t("Link guardian")}</button></div>}</section>
       </div>
       <div hidden={section !== 'Files'}>
         <PatientFiles key={patient.id} patientId={patient.id} portrait={patient.photoUrl} canUpload={clinicalAccess}

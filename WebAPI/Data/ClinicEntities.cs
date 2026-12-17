@@ -5,6 +5,11 @@ public sealed class Clinic
     public string Id { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public string Address { get; set; } = string.Empty;
+    public string AddressNeighborhood { get; set; } = string.Empty;
+    public string AddressPostalCode { get; set; } = string.Empty;
+    public string AddressState { get; set; } = string.Empty;
+    public string AddressCountry { get; set; } = "MX";
+    public string DefaultCountry { get; set; } = "MX";
     public string? Description { get; set; }
     public string LogoUrl { get; set; } = string.Empty;
     public bool IsSuspended { get; set; }
@@ -29,6 +34,12 @@ public sealed class Guardian
     public string Phone { get; set; } = string.Empty;
     public string AlternatePhone { get; set; } = string.Empty;
     public string Address { get; set; } = string.Empty;
+    public string AddressNeighborhood { get; set; } = string.Empty;
+    public string AddressPostalCode { get; set; } = string.Empty;
+    public string AddressState { get; set; } = string.Empty;
+    public string AddressCountry { get; set; } = "MX";
+    public string PhoneCountry { get; set; } = "MX";
+    public bool PhoneCountryConfirmed { get; set; }
     public string IdentityType { get; set; } = string.Empty;
     public string IdentityNumber { get; set; } = string.Empty;
     public string IdentityDocumentUrl { get; set; } = string.Empty;

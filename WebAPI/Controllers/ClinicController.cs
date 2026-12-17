@@ -53,6 +53,9 @@ public sealed class ClinicController(ClinicDbContext dbContext, CurrentClinic cu
         }
         if (request.Description is { Length: > 250 })
             return ValidationProblem("Clinic description cannot exceed 250 characters.");
+        if (!ContactDetails.ValidCountry(request.DefaultCountry) ||
+            !ContactDetails.ValidAddress(request.AddressNeighborhood, request.AddressPostalCode, request.AddressState, request.AddressCountry))
+            return ValidationProblem("Provide a valid country and address fields within their length limits.");
         if (string.IsNullOrWhiteSpace(request.TimeZoneId) || request.TimeZoneId.Length > 100)
             return ValidationProblem("Select a valid time zone identifier.");
         try { _ = TimeZoneInfo.FindSystemTimeZoneById(request.TimeZoneId); }
@@ -85,6 +88,11 @@ public sealed class ClinicController(ClinicDbContext dbContext, CurrentClinic cu
 
         clinic.Name = request.Name.Trim();
         clinic.Address = request.Address.Trim();
+        if (request.DefaultCountry is not null) clinic.DefaultCountry = request.DefaultCountry;
+        if (request.AddressNeighborhood is not null) clinic.AddressNeighborhood = request.AddressNeighborhood.Trim();
+        if (request.AddressPostalCode is not null) clinic.AddressPostalCode = request.AddressPostalCode.Trim();
+        if (request.AddressState is not null) clinic.AddressState = request.AddressState.Trim();
+        if (request.AddressCountry is not null) clinic.AddressCountry = request.AddressCountry;
         if (request.Description is not null)
             clinic.Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim();
         clinic.LogoUrl = logo;
@@ -196,5 +204,10 @@ public sealed class ClinicController(ClinicDbContext dbContext, CurrentClinic cu
         clinic.TimeZoneId,
         clinic.Language,
         clinic.Theme,
-        clinic.Description);
+        clinic.Description,
+        clinic.DefaultCountry,
+        clinic.AddressNeighborhood,
+        clinic.AddressPostalCode,
+        clinic.AddressState,
+        clinic.AddressCountry);
 }

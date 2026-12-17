@@ -24,6 +24,10 @@ Open a patient to review allergies, contact the primary guardian, resume a visit
 
 Under **Files**, choose one JPEG, PNG or PDF at a time (up to 10 MiB), optionally name the photo, then select **Save file**. Select a saved attachment to preview or download it. **Use as profile photo** assigns a portrait. In a clinical editor, **Insert photo** opens the patient's photos without leaving the text. Select an existing photo or choose **Save and insert photo** for a new one. Uploads persist independently of the consultation draft. Save the visit to keep the reference. Deleting a photo clears its matching portrait and leaves an unavailable-image marker in saved notes. Every request requires clinic access. New files use private local storage or Azure Blob Storage, with metadata in SQLite or SQL Server. Existing embedded attachments remain readable. Extension and signature checks are not malware scanning.
 
+Clinic administrators choose a default country under **Clinic profile > General settings**. New clinics default to Mexico. New guardians start with that country for their phone and address; each can be changed independently. One phone-country selection applies to both the primary and alternate phone: enter national numbers without the calling code. The calling code is displayed and used for call links only after confirmation. WhatsApp permission and its international number remain separate and must still be recorded explicitly.
+
+Clinic and guardian addresses retain the original free-text address and additionally store neighborhood, postal code, state/province, and country. Existing address text and phone digits are not rewritten. Existing clinics and guardians are assigned Mexico by the migration, but their phone country is **unconfirmed** because an old number may already include a country code. Open each guardian, verify the country and national numbers, then save before relying on international dialing. Changing the clinic default affects new guardians, not existing contacts.
+
 From **Today**, search by patient, guardian or phone, or resume a visit from the active queue. In a consultation, switch between **Clinical notes**, **History**, **Care**, **Files** and **Charges** without leaving the draft. Expand a previous visit to review its notes, prescription and amendments. The asterisk marks unsaved work. Save progress before closing the tab; switching sections is not an autosave.
 
 Opening **Checkout** from a patient filters pending and past accounts to that patient. Review existing accounts before creating another. **Exact cash** fills the amount and cash received; **Full balance** fills the amount for other methods. Neither action submits payment. Confirm the amount and method before selecting **Record payment**.
@@ -81,7 +85,7 @@ Prescription item identifiers survive edits. Before starting care, set the veter
 
 In **Clinic profile**, use **Description or legal business name** for an optional line below the clinic name on prescriptions, certificates, medical reports and forms. Enter a business type, legal name or other description (up to 250 characters). Clear the field and save to hide the line.
 
-Select **Clinic profile > Clinic theme** and save to set the shared palette for the workspace, prescriptions, certificates, forms, medical reports and receipts. Reprints use the currently loaded clinic theme. The printer or browser can override colors and background graphics.
+Select **Clinic profile > Branding > Clinic theme** and save to set the shared palette for the workspace, prescriptions, certificates, forms, medical reports and receipts. Reprints use the currently loaded clinic theme. The printer or browser can override colors and background graphics.
 
 The clinic administrator sets the name, address, logo, time zone and language in **Clinic profile**. Choose **Upload logo** (JPEG or PNG, up to 2 MB), review the preview and select **Save clinic**. Replacing or removing a logo also requires saving. Uploads use the existing private file store. Alternatively, enter a browser-accessible HTTPS logo URL. All veterinarians use one layout. If the logo is unavailable, the text header remains printable. Reprints use the current clinic profile, not a historical copy of its branding.
 
@@ -90,6 +94,33 @@ The credentials panel appears only when there are editable active veterinarians.
 Complete the consultation with home care instructions, medication directions or both, then select **Print prescription**. The template lists the patient, guardian, diagnosis, medication directions when present, home care instructions and the treating clinician's saved credentials. Photos in the diagnosis or home care instructions are printed. Chief complaint, clinical notes and amendments are excluded. There is no public link. The date uses the last prescription update at finalization in the clinic time zone, falling back to the visit start for legacy records. Verify the details before signing. The signature line is for handwriting; it is not an electronic signature or an archived PDF.
 
 Clinic settings and onboarding contain only clinic details, not a clinic-wide veterinarian identity. Professional titles and license numbers belong to individual clinic members. The obsolete clinic-wide veterinarian columns are removed; their values are not copied or retained as compatibility fields.
+
+### Clinic document templates and WhatsApp
+
+**Clinic profile** separates **General settings**, **Branding**, **Clinician credentials**, **Document templates**, and **WhatsApp Business**. Only administrators edit shared clauses and connection settings.
+
+Under **Document templates**, save clinic-approved clauses separately for hospitalization, surgery/anesthesia, grooming, euthanasia, boarding, and voluntary discharge. They start empty, not as legal advice. After a patient is selected in **Documents**, veterinarians and reception receive these clauses read-only in the corresponding form. Other patient-specific fields remain editable. Saving uses version checks to prevent overwrites. These are current-template print drafts, not archived issued documents or signed/versioned consent records.
+
+WhatsApp is optional. Complete [Meta setup](../DEPLOYMENT.MD#whatsapp-business-meta-cloud-api), then enable it per clinic. Under **Guardians**, select a contact and record their international WhatsApp number, permission, and evidence. Permissions are separate from contact phone numbers, start disabled, and can be revoked. Signed incoming phone-based STOP, BAJA, CANCELAR, or UNSUBSCRIBE messages revoke matching permissions in that clinic.
+
+On a finalized prescription, **Send by WhatsApp to all guardians** opens a recipient review. It includes every authorized linked guardian, not just the primary guardian, and explains exclusions. One message is queued per distinct authorized phone. The PDF uses the shared clinic branding, diagnosis, directions, instructions, and clinician credential snapshot, excluding private clinical notes and chief complaint. It includes the primary guardian's contact details just like the printed prescription. Review the recipients and privacy implications before confirming.
+
+The browser generates a Unicode PDF on demand and uploads it privately (5 MiB maximum); the PDF engine/fonts are lazy-loaded only for this action, not login or daily navigation. PDF generation currently adds large lazy chunks and may fail if an included image cannot be retrieved; failures are shown rather than silently dropping content. It is not a digital signature or server-attested clinical original. Repeating submission for the same consultation version/phone returns its existing persisted delivery instead of creating duplicates.
+
+When enabled, booking confirmations are queued on creation or patient/time/reactivation changes. Reminders are due exactly 30 minutes before the appointment instant and go to all authorized linked guardians. Appointments booked within 30 minutes get no separate reminder. Editing/cancelling invalidates old queued jobs; dispatch also rechecks the appointment version/state, clinic suspension/settings, current guardian linkage, and permission. Enabling reminders backfills eligible future appointments but does not send old booking confirmations.
+
+The persistent worker polls every 15 seconds and requires continuous API uptime. More than five minutes late, reminders are skipped. Processing records interrupted for more than five minutes become Unknown rather than being blindly resent. HTTP acceptance is not evidence of delivery:
+
+| State | Meaning |
+| --- | --- |
+| Queued / Processing | Persisted and awaiting or performing submission. |
+| Submitted | Accepted by Meta; receipt has not been confirmed. |
+| Delivered / Read | Confirmed by a signature-verified provider callback. Out-of-order callbacks cannot regress these states. |
+| Failed / Unknown | Known failure or uncertain result; review and reconcile before retrying. |
+| Cancelled / Skipped | Invalidated or no longer permitted/due. |
+| Simulated | Local testing only; nothing was sent externally. |
+
+Administrators review recent delivery history under **WhatsApp Business**. Refresh to see updated states. A retry of Failed/Unknown requires explicit nondelivery confirmation and may still duplicate a message if the prior result was uncertain. No exactly-once provider delivery is promised. Live delivery, Meta charges, and template approval are not established by the automated local tests.
 
 ## Clinic language
 
@@ -124,7 +155,7 @@ An upgrade regression seeds the pre-commerce schema and verifies existing produc
 ## Verification
 
 - `scripts/test-administration.ps1`: ownership, invitations, membership restrictions, tenant boundaries, and suspension regression.
-- `scripts/test-clinical-workflow.ps1`: combined intake, guardians, weights, clinician attribution, timezone conversion, interval conflicts, appointment linkage, clinical versions, finalization, amendments, and cancellation.
+- `scripts/test-clinical-workflow.ps1`: combined intake, guardians, weights, clinician attribution, timezone conversion, interval conflicts, appointment linkage, clinical versions, finalization, amendments, cancellation, locked clinic clauses, WhatsApp permissions, private PDF queuing, reminder timing, and signed opt-outs. Also runs .NET fake-transport/webhook-ordering checks without contacting Meta.
 - `scripts/test-commerce.ps1`: catalog, persisted charges, payment, fulfillment, inventory, and tenant/role invariants.
 - `WebClient`: TypeScript/Vite build, lint, and timezone/navigation utility tests.
 

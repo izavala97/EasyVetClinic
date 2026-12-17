@@ -1,0 +1,151 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using EasyVetClinic.Api.Data;
+using EasyVetClinic.Api.Services;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
+
+var checks = 0;
+void Check(bool valid, string message)
+{
+    if (!valid) throw new InvalidOperationException(message);
+    checks++;
+}
+
+await using var db = new ClinicDbContext(new DbContextOptionsBuilder<ClinicDbContext>().UseSqlite("Data Source=:memory:").Options);
+await db.Database.OpenConnectionAsync();
+await db.Database.EnsureCreatedAsync();
+var clinic = new Clinic { Id = "first", Name = "Test clinic" };
+db.Clinics.AddRange(clinic, new Clinic { Id = "second" });
+db.ClinicWhatsApps.AddRange(new ClinicWhatsApp { ClinicId = "first", PhoneNumberId = "10001" },
+    new ClinicWhatsApp { ClinicId = "second", PhoneNumberId = "10002" });
+var delivery = new WhatsAppDelivery { ClinicId = "first", Kind = "Prescription", Status = "Processing", DeduplicationKey = "first" };
+var other = new WhatsAppDelivery { ClinicId = "second", Status = "Processing", DeduplicationKey = "second" };
+db.WhatsAppDeliveries.AddRange(delivery, other);
+await db.SaveChangesAsync();
+var events = new WhatsAppEvents(db);
+Task Status(object? id, string state, string? callback, string number = "10001") =>
+    events.Process(JsonSerializer.SerializeToElement(new { entry = new[] { new { changes = new[] { new { value = new {
+        metadata = new { phone_number_id = number },
+        statuses = new[] { new { id, status = state, biz_opaque_callback_data = callback } }
+    } } } } } }), CancellationToken.None);
+async Task<string> State(string id) => await db.WhatsAppDeliveries.Where(item => item.Id == id).Select(item => item.Status).SingleAsync();
+await Status(null, "read", delivery.CallbackId);
+await Status(42, "read", delivery.CallbackId);
+Check(await State(delivery.Id) == "Processing", "Invalid provider IDs must not match null-ID deliveries.");
+await Status("wrong-clinic", "read", other.CallbackId);
+Check(await State(other.Id) == "Processing", "Callbacks must not cross clinic boundaries.");
+await Status("message-1", "failed", delivery.CallbackId);
+await Status("message-1", "sent", delivery.CallbackId);
+Check(await State(delivery.Id) == "Failed", "A late sent event must not overwrite failure.");
+await Status("message-1", "delivered", delivery.CallbackId);
+await Status("message-1", "failed", delivery.CallbackId);
+Check(await State(delivery.Id) == "Delivered", "A late failure must not overwrite confirmed delivery.");
+await Status("message-1", "read", delivery.CallbackId);
+await Status("message-1", "delivered", delivery.CallbackId);
+Check(await State(delivery.Id) == "Read", "Out-of-order callbacks must not regress Read.");
+var previousCallback = delivery.CallbackId;
+await db.Entry(delivery).ReloadAsync();
+delivery.CallbackId = Guid.NewGuid().ToString();
+delivery.ProviderMessageId = null;
+delivery.Status = "Processing";
+await db.SaveChangesAsync();
+await Status("message-1", "failed", previousCallback);
+Check(await State(delivery.Id) == "Processing", "Callbacks from an earlier attempt must not alter a retry.");
+await Status("message-2", "delivered", delivery.CallbackId);
+Check(await State(delivery.Id) == "Delivered", "A callback must reconcile a missing send response.");
+await events.Process(JsonSerializer.SerializeToElement(new { entry = new object[] { 5, new { changes = new object[] { false, new { value = 12 } } } } }), CancellationToken.None);
+
+var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+{
+    ["WhatsApp:GraphVersion"] = "v25.0",
+    ["WhatsApp:AppSecret"] = "test-only",
+    ["WhatsApp:VerifyToken"] = "test-only",
+    ["WhatsApp:Clinics:first:AccessToken"] = "clinic-token-test"
+}).Build();
+var settings = new ClinicWhatsApp { ClinicId = clinic.Id, PhoneNumberId = "10001", TemplateLanguage = "en_US",
+    PrescriptionTemplate = "clinic_prescription", ConfirmationTemplate = "clinic_confirmation", ReminderTemplate = "clinic_reminder" };
+var patient = new Patient { Name = "Luna" };
+delivery.Phone = "525555010000";
+var requests = 0;
+using var client = new HttpClient(new StubHandler(async (request, ct) =>
+{
+    Check(request.Headers.Authorization?.ToString() == "Bearer clinic-token-test", "Use only the selected clinic's server token.");
+    Check(request.RequestUri?.Host == "graph.facebook.com" && request.Method == HttpMethod.Post, "Send only to the Meta Graph host.");
+    var body = await request.Content!.ReadAsStringAsync(ct);
+    if (++requests == 1)
+    {
+        Check(request.RequestUri?.AbsolutePath == "/v25.0/10001/media" && body.Contains("%PDF-1.4") && body.Contains("application/pdf"),
+            "Upload the private PDF directly as multipart media.");
+        return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"id\":\"media-id\"}") };
+    }
+    using var json = JsonDocument.Parse(body);
+    var root = json.RootElement;
+    var template = root.GetProperty("template");
+    Check(root.GetProperty("to").GetString() == delivery.Phone &&
+        root.GetProperty("biz_opaque_callback_data").GetString() == delivery.CallbackId, "Send to the authorized phone with an attempt-specific callback.");
+    Check(template.GetProperty("name").GetString() == "clinic_prescription" &&
+        template.GetProperty("language").GetProperty("code").GetString() == "en_US", "Use the clinic's approved template and language.");
+    var components = template.GetProperty("components");
+    Check(components[0].GetProperty("parameters")[0].GetProperty("document").GetProperty("id").GetString() == "media-id",
+        "Reference uploaded media rather than exposing a public PDF URL.");
+    Check(components[1].GetProperty("parameters")[0].GetProperty("text").GetString() == "Luna" &&
+        components[1].GetProperty("parameters")[1].GetProperty("text").GetString() == clinic.Name, "Preserve approved body parameter order.");
+    return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"messages\":[{\"id\":\"message-id\"}]}") };
+}));
+var gateway = new WhatsAppGateway(client, config, new TestEnvironment());
+Check(!gateway.Configured("second"), "A token for one clinic must not configure another clinic.");
+Check(await gateway.Send(settings, delivery, clinic, patient, null, Encoding.ASCII.GetBytes("%PDF-1.4\n%%EOF"), CancellationToken.None) == "message-id" &&
+    requests == 2, "A prescription send must upload media before submitting its template.");
+
+clinic.TimeZoneId = "America/Mexico_City";
+var appointment = new Appointment { StartsAt = new DateTimeOffset(2030, 7, 1, 18, 30, 0, TimeSpan.Zero) };
+foreach (var kind in new[] { "AppointmentConfirmation", "AppointmentReminder" })
+{
+    delivery.Kind = kind;
+    using var appointmentClient = new HttpClient(new StubHandler(async (request, ct) =>
+    {
+        using var json = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct));
+        var template = json.RootElement.GetProperty("template");
+        var components = template.GetProperty("components");
+        Check(request.RequestUri?.AbsolutePath == "/v25.0/10001/messages" && components.GetArrayLength() == 1,
+            "Appointment templates must have a body and no document upload/header.");
+        Check(template.GetProperty("name").GetString() == (kind == "AppointmentConfirmation" ? "clinic_confirmation" : "clinic_reminder"),
+            "Select the correct approved appointment template.");
+        Check(components[0].GetProperty("parameters").GetArrayLength() == 3 &&
+            components[0].GetProperty("parameters")[2].GetProperty("text").GetString() == "2030-07-01 12:30 -06:00",
+            "The third appointment parameter must preserve the clinic-local instant and UTC offset.");
+        return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"messages\":[{\"id\":\"appointment-id\"}]}") };
+    }));
+    await new WhatsAppGateway(appointmentClient, config, new TestEnvironment()).Send(settings, delivery, clinic, patient, appointment, null, CancellationToken.None);
+}
+
+foreach (var failure in new[] { (HttpStatusCode.BadRequest, "{}", false), (HttpStatusCode.ServiceUnavailable, "{}", true),
+    (HttpStatusCode.OK, "{\"messages\":[]}", true), (HttpStatusCode.OK, "{\"messages\":[{\"id\":null}]}", true) })
+{
+    using var failedClient = new HttpClient(new StubHandler((_, _) => Task.FromResult(
+        new HttpResponseMessage(failure.Item1) { Content = new StringContent(failure.Item2) })));
+    try
+    {
+        await new WhatsAppGateway(failedClient, config, new TestEnvironment()).Send(settings, delivery, clinic, patient, null, null, CancellationToken.None);
+        throw new InvalidOperationException("Invalid provider responses must not report success.");
+    }
+    catch (WhatsAppSendException ex) { Check(ex.Uncertain == failure.Item3, "Distinguish known rejection from uncertain submission."); }
+}
+Console.WriteLine($"Communication verification passed: {checks} checks (in-memory database and fake Meta transport; no external messages).");
+
+sealed class StubHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send) : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => send(request, cancellationToken);
+}
+
+sealed class TestEnvironment : IHostEnvironment
+{
+    public string EnvironmentName { get; set; } = Environments.Production;
+    public string ApplicationName { get; set; } = "CommunicationCheck";
+    public string ContentRootPath { get; set; } = "";
+    public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
+}

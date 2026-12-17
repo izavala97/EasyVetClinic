@@ -9,6 +9,7 @@ import { certificateAge, certificateVaccines, documentHeader } from '../printing
 import { clinicDateTime } from '../schedule'
 import { canRecordCare } from '../roles'
 import { useTranslation } from '../useTranslation'
+import { primaryGuardianPhone } from '../contactDetails'
 
 const RichField = lazy(() => import('../components/RichField'))
 
@@ -95,7 +96,7 @@ function Certificate({ id }: { id: string }) {
         <Field label={t("Date of birth")} initial={patient.dateOfBirth ? formatDate(patient.dateOfBirth) : ''} />
         <Field label={t("Age")} initial={certificateAge(patient.dateOfBirth, clinicDateTime(issued, clinic.timeZoneId).date)} />
         <Field label={t("Guardian")} initial={patient.guardianName} />
-        <Field label={t("Phone")} initial={patient.guardianPhone} />
+        <Field label={t("Phone")} initial={primaryGuardianPhone(patient)} />
         <Field label={t("Travel origin")} />
         <Field label={t("Destination")} />
       </div>

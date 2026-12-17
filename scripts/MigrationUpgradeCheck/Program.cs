@@ -15,7 +15,7 @@ await db.Database.ExecuteSqlRawAsync("""
     INSERT INTO ClinicInvitations (Id,ClinicId,Email,Role,TokenHash,ExpiresAt,IsUsed,IsRevoked)
     VALUES ('upgrade-invitation','upgrade-clinic','member@example.test','Staff','existing-hash','2030-01-01 00:00:00+00:00',0,0);
     INSERT INTO Guardians (Id,ClinicId,Name,Phone,AlternatePhone,Address,IdentityType,IdentityNumber,IdentityDocumentUrl)
-    VALUES ('upgrade-guardian','upgrade-clinic','Existing guardian','555','','','','','');
+    VALUES ('upgrade-guardian','upgrade-clinic','Existing guardian','525555010000','','Old address','','','');
     INSERT INTO Patients (Id,ClinicId,GuardianId,Name,Species,Breed,Sex,Weight,Color,Allergies,DistinguishingFeatures,PhotoUrl,IsActive)
     VALUES ('upgrade-patient','upgrade-clinic','upgrade-guardian','Archived Luna','Dog','','Female','12','','','','',0);
     INSERT INTO Products (Id,ClinicId,Name,Category,UnitPrice,StockOnHand)
@@ -58,6 +58,12 @@ Require((await db.Clinics.SingleAsync(item => item.Id == "upgrade-clinic")).Time
     "Existing clinics require UTC.");
 Require((await db.Clinics.SingleAsync(item => item.Id == "upgrade-clinic")).Language == "en",
     "Existing clinics require English until an administrator selects another language.");
+var upgradedClinic = await db.Clinics.SingleAsync(item => item.Id == "upgrade-clinic");
+var upgradedGuardian = await db.Guardians.SingleAsync(item => item.Id == "upgrade-guardian");
+Require(upgradedClinic.DefaultCountry == "MX" && upgradedClinic.AddressCountry == "MX" &&
+    upgradedGuardian.PhoneCountry == "MX" && upgradedGuardian.AddressCountry == "MX" &&
+    !upgradedGuardian.PhoneCountryConfirmed && upgradedGuardian.Phone == "525555010000" && upgradedGuardian.Address == "Old address",
+    "Migration must assign Mexico but preserve legacy phone/address and require explicit phone-country verification.");
 var obsoleteClinicColumns = await db.Database.SqlQueryRaw<int>("""
     SELECT COUNT(*) AS Value FROM pragma_table_info('Clinics')
     WHERE name IN ('VeterinarianName', 'VeterinarianTitles', 'VeterinarianLicenseNumber')
@@ -69,7 +75,7 @@ Require(movements.Count == 1 && movements[0].QuantityChange == 17m && movements[
 await migrator.MigrateAsync();
 Require(await db.InventoryMovements.CountAsync(item => item.ProductId == product.Id) == 1,
     "Repeated migration must not duplicate opening inventory.");
-Console.WriteLine("Populated SQLite upgrade checks passed: 12");
+Console.WriteLine("Populated SQLite upgrade checks passed: 13");
 
 static void Require(bool condition, string message)
 {

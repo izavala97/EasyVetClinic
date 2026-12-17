@@ -54,6 +54,12 @@ export type Guardian = {
   phone: string
   alternatePhone: string
   address: string
+  phoneCountry: string
+  phoneCountryConfirmed: boolean
+  addressNeighborhood: string
+  addressPostalCode: string
+  addressState: string
+  addressCountry: string
   identityType: string
   identityNumber: string
   identityDocumentUrl: string
@@ -64,6 +70,11 @@ export type ClinicProfile = {
   name: string
   description: string | null
   address: string
+  defaultCountry: string
+  addressNeighborhood: string
+  addressPostalCode: string
+  addressState: string
+  addressCountry: string
   logoUrl: string
   timeZoneId: string
   language: 'en' | 'es'

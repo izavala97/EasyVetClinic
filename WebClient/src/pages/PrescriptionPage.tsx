@@ -7,6 +7,8 @@ import { canPrintPrescription, certificateAge, prescriptionHeader } from '../pri
 import { clinicDateTime } from '../schedule'
 import { useTranslation } from '../useTranslation'
 import { ClinicalNotes } from '../components/ClinicalNotes'
+import { PrescriptionWhatsApp } from '../components/PrescriptionWhatsApp'
+import { formattedAddress, phoneWithCountry } from '../contactDetails'
 
 export function PrescriptionPage() {
   const { consultationId } = useParams()
@@ -51,6 +53,7 @@ function Prescription({ id }: { id: string }) {
       <button className="primary-action" disabled={!!header.logo && logoState === 'loading'} onClick={() => window.print()}>
         <Printer size={18} />{t("Print prescription")}
       </button>
+      <PrescriptionWhatsApp visit={visit} clinic={clinic} patient={patient} />
       {clinic.logoUrl && (!header.logo || logoState === 'failed') &&
         <p role="status">{t("The clinic logo is unavailable. The prescription will print without it.")}</p>}
     </div>
@@ -72,8 +75,8 @@ function Prescription({ id }: { id: string }) {
       <div>
         <strong>{t("Guardian")}</strong>
         <b>{patient.guardianName}</b>
-        <span>{t("Phone")}: {patient.guardianPhone || missing}</span>
-        {guardian?.address && <span>{t("Address")}: {guardian.address}</span>}
+        <span>{t("Phone")}: {phoneWithCountry(patient.guardianPhone, guardian?.phoneCountry ?? '', guardian?.phoneCountryConfirmed ?? false) || missing}</span>
+        {guardian && formattedAddress(guardian) && <span>{t("Address")}: {formattedAddress(guardian)}</span>}
       </div>
     </section>
     <h2>{t("Diagnosis")}</h2>

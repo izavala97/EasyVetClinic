@@ -325,6 +325,26 @@ namespace EasyVetClinic.Api.Data.SqlServerMigrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
+                    b.Property<string>("AddressCountry")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("AddressNeighborhood")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("AddressPostalCode")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("AddressState")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("DefaultCountry")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("Description")
                         .HasMaxLength(250)
                         .HasColumnType("nvarchar(250)");
@@ -371,6 +391,37 @@ namespace EasyVetClinic.Api.Data.SqlServerMigrations
                     b.HasKey("Id");
 
                     b.ToTable("Clinics");
+                });
+
+            modelBuilder.Entity("EasyVetClinic.Api.Data.ClinicDocumentTemplate", b =>
+                {
+                    b.Property<string>("ClinicId")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("DocumentType")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<string>("Clauses")
+                        .IsRequired()
+                        .HasMaxLength(20000)
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.HasKey("ClinicId", "DocumentType");
+
+                    b.ToTable("ClinicDocumentTemplates");
                 });
 
             modelBuilder.Entity("EasyVetClinic.Api.Data.ClinicInvitation", b =>
@@ -473,6 +524,55 @@ namespace EasyVetClinic.Api.Data.SqlServerMigrations
                         .IsUnique();
 
                     b.ToTable("ClinicUsers");
+                });
+
+            modelBuilder.Entity("EasyVetClinic.Api.Data.ClinicWhatsApp", b =>
+                {
+                    b.Property<string>("ClinicId")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<bool>("AppointmentConfirmations")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("AppointmentReminders")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("ConfirmationTemplate")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("PhoneNumberId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("PrescriptionTemplate")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("ReminderTemplate")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("TemplateLanguage")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.HasKey("ClinicId");
+
+                    b.HasIndex("PhoneNumberId")
+                        .IsUnique()
+                        .HasFilter("[PhoneNumberId] <> ''");
+
+                    b.ToTable("ClinicWhatsApps");
                 });
 
             modelBuilder.Entity("EasyVetClinic.Api.Data.ClinicalAmendment", b =>
@@ -597,6 +697,22 @@ namespace EasyVetClinic.Api.Data.SqlServerMigrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
+                    b.Property<string>("AddressCountry")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("AddressNeighborhood")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("AddressPostalCode")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("AddressState")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("AlternatePhone")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -630,11 +746,59 @@ namespace EasyVetClinic.Api.Data.SqlServerMigrations
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
 
+                    b.Property<string>("PhoneCountry")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<bool>("PhoneCountryConfirmed")
+                        .HasColumnType("bit");
+
                     b.HasKey("Id");
 
                     b.HasIndex("ClinicId", "Phone");
 
                     b.ToTable("Guardians");
+                });
+
+            modelBuilder.Entity("EasyVetClinic.Api.Data.GuardianWhatsApp", b =>
+                {
+                    b.Property<string>("GuardianId")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<bool>("Allowed")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("ClinicId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Evidence")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("Phone")
+                        .IsRequired()
+                        .HasMaxLength(15)
+                        .HasColumnType("nvarchar(15)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.HasKey("GuardianId");
+
+                    b.HasIndex("ClinicId", "Phone");
+
+                    b.ToTable("GuardianWhatsApps");
                 });
 
             modelBuilder.Entity("EasyVetClinic.Api.Data.InventoryMovement", b =>
@@ -1122,6 +1286,87 @@ namespace EasyVetClinic.Api.Data.SqlServerMigrations
                     b.ToTable("WeightRecords");
                 });
 
+            modelBuilder.Entity("EasyVetClinic.Api.Data.WhatsAppDelivery", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("AppointmentId")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("CallbackId")
+                        .HasMaxLength(36)
+                        .HasColumnType("nvarchar(36)");
+
+                    b.Property<string>("ClinicId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("ConsultationId")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("DeduplicationKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<long>("DueAtTicks")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Error")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("FileId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("GuardianId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("PatientId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Phone")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("ProviderMessageId")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("SourceVersion")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<long>("UpdatedAtTicks")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DeduplicationKey")
+                        .IsUnique();
+
+                    b.HasIndex("ClinicId", "ConsultationId");
+
+                    b.HasIndex("Status", "DueAtTicks");
+
+                    b.ToTable("WhatsAppDeliveries");
+                });
+
             modelBuilder.Entity("EasyVetClinic.Api.Data.AccountPayment", b =>
                 {
                     b.HasOne("EasyVetClinic.Api.Data.BillingAccount", "BillingAccount")
@@ -1191,6 +1436,15 @@ namespace EasyVetClinic.Api.Data.SqlServerMigrations
                     b.Navigation("BillingAccount");
                 });
 
+            modelBuilder.Entity("EasyVetClinic.Api.Data.ClinicDocumentTemplate", b =>
+                {
+                    b.HasOne("EasyVetClinic.Api.Data.Clinic", null)
+                        .WithMany()
+                        .HasForeignKey("ClinicId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("EasyVetClinic.Api.Data.ClinicInvitation", b =>
                 {
                     b.HasOne("EasyVetClinic.Api.Data.Clinic", "Clinic")
@@ -1211,6 +1465,15 @@ namespace EasyVetClinic.Api.Data.SqlServerMigrations
                         .IsRequired();
 
                     b.Navigation("Clinic");
+                });
+
+            modelBuilder.Entity("EasyVetClinic.Api.Data.ClinicWhatsApp", b =>
+                {
+                    b.HasOne("EasyVetClinic.Api.Data.Clinic", null)
+                        .WithMany()
+                        .HasForeignKey("ClinicId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("EasyVetClinic.Api.Data.ClinicalAmendment", b =>
@@ -1244,6 +1507,15 @@ namespace EasyVetClinic.Api.Data.SqlServerMigrations
                         .IsRequired();
 
                     b.Navigation("Clinic");
+                });
+
+            modelBuilder.Entity("EasyVetClinic.Api.Data.GuardianWhatsApp", b =>
+                {
+                    b.HasOne("EasyVetClinic.Api.Data.Guardian", null)
+                        .WithMany()
+                        .HasForeignKey("GuardianId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("EasyVetClinic.Api.Data.InventoryMovement", b =>
@@ -1386,6 +1658,15 @@ namespace EasyVetClinic.Api.Data.SqlServerMigrations
                         .IsRequired();
 
                     b.Navigation("Patient");
+                });
+
+            modelBuilder.Entity("EasyVetClinic.Api.Data.WhatsAppDelivery", b =>
+                {
+                    b.HasOne("EasyVetClinic.Api.Data.Clinic", null)
+                        .WithMany()
+                        .HasForeignKey("ClinicId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("EasyVetClinic.Api.Data.BillingAccount", b =>

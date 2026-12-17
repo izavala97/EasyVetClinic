@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using EasyVetClinic.Api.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -43,6 +44,13 @@ else
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<CurrentClinic>();
 builder.Services.AddScoped<IPatientFiles, PatientFiles>();
+builder.Services.AddScoped<IClinicDocuments, ClinicDocuments>();
+builder.Services.AddScoped<IClinicMessaging, ClinicMessaging>();
+builder.Services.AddScoped<IWhatsAppEvents, WhatsAppEvents>();
+builder.Services.AddHttpClient<IWhatsAppGateway, WhatsAppGateway>(client => client.Timeout = TimeSpan.FromSeconds(30));
+builder.Services.AddHostedService<WhatsAppWorker>();
+if (!builder.Environment.IsDevelopment() && builder.Configuration["WhatsApp:Mode"] == "Simulated")
+    throw new InvalidOperationException("WhatsApp simulation is only allowed in Development.");
 builder.Services.AddSingleton(PatientFileStorage.Create(builder.Environment, builder.Configuration));
 builder.Services.AddSingleton<PlatformAccess>();
 if (builder.Environment.IsDevelopment())

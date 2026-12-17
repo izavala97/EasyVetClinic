@@ -3,6 +3,14 @@ import assert from 'node:assert/strict'
 import i18n from '../src/i18n.ts'
 import { formatMoney } from '../src/format.ts'
 import { themes } from '../src/themes.ts'
+import { formattedAddress, phoneWithCountry } from '../src/contactDetails.ts'
+
+test('country codes are applied only after confirming the national phone, and structured addresses print together', () => {
+  assert.equal(phoneWithCountry('525555010000', 'MX', false), '525555010000')
+  assert.equal(phoneWithCountry('555010000', 'MX', true), '+52 555010000')
+  assert.equal(phoneWithCountry('555010000', 'CA', true), '+1 555010000')
+  assert.equal(formattedAddress({ address: 'Main', addressNeighborhood: 'Centro', addressPostalCode: '83000', addressState: 'Sonora', addressCountry: 'MX' }), 'Main, Centro, 83000, Sonora, Mexico')
+})
 
 test('all themes distinguish actions from navigation with readable white text', () => {
   for (const { label, primary, accent } of Object.values(themes)) {

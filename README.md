@@ -22,6 +22,8 @@ The first workflow redesign connects clinical consultations to persisted billing
 
 Patient intake can create a guardian and patient together. Patient records expose structured weights and vaccination history, linked contacts, and primary-guardian selection. Scheduling supports clinician-specific overlapping-interval checks, visit duration, check-in/cancellation/no-show status, clinic-local time zones, and linked consultations. Finalized clinical records are retained; corrections use attributed amendments instead of overwriting or deleting history.
 
+Clinic profile settings are organized into General settings, Branding, Clinician credentials, Document templates, and WhatsApp Business. Administrators maintain shared consent clauses that are read-only in document drafts. The optional Meta Cloud API integration queues prescription PDFs and appointment messages for all authorized linked guardians, once per phone number. It is disabled by default and requires server credentials, approved Meta templates, a verified webhook, and recorded guardian permission. See [WhatsApp setup](DEPLOYMENT.MD#whatsapp-business-meta-cloud-api) and [daily workflows](docs/WORKFLOWS.md#clinic-document-templates-and-whatsapp).
+
 SQLite and SQL Server use additive EF Core migrations. This implementation does not reset existing databases or seed operational data. Read [Clinical and commercial workflows](docs/WORKFLOWS.md) for state transitions, permissions, and first-release boundaries.
 
 The Azure App Service API and Azure Static Web App deployment resources are configured through GitHub Actions. The API uses SQLite locally, with a separate SQL Server EF Core migration set for production. Entra External ID browser sign-in, owner-only clinic registration, clinic staff administration, and manual subscription suspension are implemented. New patient photos and PDFs use private local files in development and Azure Blob Storage in production. Signed PDF generation, attachment scanning, automatic billing integration, and complete operational modules remain before production go-live. See [DEPLOYMENT.MD](DEPLOYMENT.MD) for the Azure configuration checklist.
@@ -81,6 +83,6 @@ API integration checks (PowerShell 7, isolated temporary SQLite databases, no pr
 .\scripts\test-commerce.ps1
 ```
 
-The PowerShell scripts orchestrate real HTTP requests against isolated API processes and stop them during cleanup. The commerce script also runs a .NET populated-database upgrade check. Client tests use Node's built-in test runner. These are not a substitute for tests against Azure SQL and Blob Storage.
+The PowerShell scripts orchestrate real HTTP requests against isolated API processes and stop them during cleanup. The clinical script also runs .NET communication checks against an in-memory database and fake Meta HTTP transport; no external messages are sent. The commerce script also runs a .NET populated-database upgrade check. Client tests use Node's built-in test runner. These are not a substitute for tests against Azure SQL, Blob Storage, or a real Meta test number.
 
 Both release workflows require verification before publishing. Use a feature branch and review [the deployment checklist](DEPLOYMENT.MD) before merging to `main`. The production API requires `PatientStorage__ContainerUri`; missing configuration prevents startup.

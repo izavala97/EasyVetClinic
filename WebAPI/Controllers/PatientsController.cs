@@ -81,19 +81,31 @@ public sealed class PatientsController(ClinicDbContext dbContext, CurrentClinic 
             return ValidationProblem("The primary guardian must be among the linked guardians.");
         if (request.NewGuardian is not null)
         {
+            if (!ContactDetails.ValidCountry(request.NewGuardian.PhoneCountry) ||
+                !ContactDetails.ValidAddress(request.NewGuardian.AddressNeighborhood, request.NewGuardian.AddressPostalCode,
+                    request.NewGuardian.AddressState, request.NewGuardian.AddressCountry))
+                return ValidationProblem("Provide a valid country and address fields within their length limits.");
             if (string.IsNullOrWhiteSpace(request.NewGuardian.Name) || string.IsNullOrWhiteSpace(request.NewGuardian.Phone))
                 return ValidationProblem("The new guardian requires a name and phone.");
             var phone = new string(request.NewGuardian.Phone.Where(char.IsDigit).ToArray());
             var alternatePhone = new string((request.NewGuardian.AlternatePhone ?? "").Where(char.IsDigit).ToArray());
             if (phone.Length == 0 || (!string.IsNullOrWhiteSpace(request.NewGuardian.AlternatePhone) && alternatePhone.Length == 0))
                 return ValidationProblem("Guardian phone numbers must contain digits.");
-            if (await dbContext.Guardians.AnyAsync(guardian => guardian.ClinicId == ClinicId && guardian.Phone == phone))
+            var defaultCountry = await dbContext.Clinics.Where(item => item.Id == ClinicId).Select(item => item.DefaultCountry).SingleAsync();
+            var phoneCountry = request.NewGuardian.PhoneCountry ?? defaultCountry;
+            if (await dbContext.Guardians.AnyAsync(guardian => guardian.ClinicId == ClinicId && guardian.Phone == phone && guardian.PhoneCountry == phoneCountry))
                 return Conflict(new ProblemDetails { Title = "A guardian with this phone already exists. Select the existing contact." });
             var newGuardian = new Guardian
             {
                 Id = Guid.NewGuid().ToString(), ClinicId = ClinicId, Name = request.NewGuardian.Name.Trim(), Phone = phone,
                 AlternatePhone = alternatePhone,
                 Address = request.NewGuardian.Address?.Trim() ?? "",
+                PhoneCountry = phoneCountry,
+                PhoneCountryConfirmed = request.NewGuardian.PhoneCountry is not null,
+                AddressNeighborhood = request.NewGuardian.AddressNeighborhood?.Trim() ?? "",
+                AddressPostalCode = request.NewGuardian.AddressPostalCode?.Trim() ?? "",
+                AddressState = request.NewGuardian.AddressState?.Trim() ?? "",
+                AddressCountry = request.NewGuardian.AddressCountry ?? defaultCountry,
                 IdentityType = request.NewGuardian.IdentityType?.Trim() ?? "",
                 IdentityNumber = request.NewGuardian.IdentityNumber?.Trim() ?? "",
                 IdentityDocumentUrl = request.NewGuardian.IdentityDocumentUrl?.Trim() ?? ""
@@ -374,16 +386,6 @@ public sealed class PatientsController(ClinicDbContext dbContext, CurrentClinic 
         patient.PhotoUrl,
         patient.IsActive,
         patient.PatientGuardians.Count > 0
-            ? patient.PatientGuardians.Select(link => MapGuardian(link.Guardian)).OrderBy(guardian => guardian.Name).ToList()
-            : [MapGuardian(patient.Guardian)]);
-
-    private static GuardianSummary MapGuardian(Guardian guardian) => new(
-        guardian.Id,
-        guardian.Name,
-        guardian.Phone,
-        guardian.AlternatePhone,
-        guardian.Address,
-        guardian.IdentityType,
-        guardian.IdentityNumber,
-        guardian.IdentityDocumentUrl);
+            ? patient.PatientGuardians.Select(link => ContactDetails.Map(link.Guardian)).OrderBy(guardian => guardian.Name).ToList()
+            : [ContactDetails.Map(patient.Guardian)]);
 }
