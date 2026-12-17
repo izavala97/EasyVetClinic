@@ -12,6 +12,8 @@ await migrator.MigrateAsync("20261007200003_AddClinicAdministration");
 await db.Database.ExecuteSqlRawAsync("""
     INSERT INTO Clinics (Id,Name,Address,LogoUrl,VeterinarianName,VeterinarianTitles,VeterinarianLicenseNumber)
     VALUES ('upgrade-clinic','Existing clinic','','','Doctor','','');
+    INSERT INTO ClinicInvitations (Id,ClinicId,Email,Role,TokenHash,ExpiresAt,IsUsed,IsRevoked)
+    VALUES ('upgrade-invitation','upgrade-clinic','member@example.test','Staff','existing-hash','2030-01-01 00:00:00+00:00',0,0);
     INSERT INTO Guardians (Id,ClinicId,Name,Phone,AlternatePhone,Address,IdentityType,IdentityNumber,IdentityDocumentUrl)
     VALUES ('upgrade-guardian','upgrade-clinic','Existing guardian','555','','','','','');
     INSERT INTO Patients (Id,ClinicId,GuardianId,Name,Species,Breed,Sex,Weight,Color,Allergies,DistinguishingFeatures,PhotoUrl,IsActive)
@@ -30,6 +32,10 @@ await db.Database.ExecuteSqlRawAsync("""
     VALUES ('99CB4B5A-8827-47CF-96E9-B0A10E004580','upgrade-patient','report.pdf','application/pdf',X'255044462D','2026-10-01 12:00:00+00:00','Doctor');
     """);
 await migrator.MigrateAsync();
+var invitation = await db.ClinicInvitations.SingleAsync(item => item.Id == "upgrade-invitation");
+Require(invitation.TokenHash == "existing-hash" && !invitation.IsUsed && !invitation.IsRevoked &&
+    invitation.ApplicantObjectId is null && invitation.ApplicantName is null,
+    "Existing unused invitations must remain valid and unclaimed after upgrade.");
 var legacy = await db.PatientFiles.SingleAsync();
 Require(legacy.StoredSize is null && legacy.Content is not null && legacy.Content.AsSpan().SequenceEqual("%PDF-"u8),
     "Embedded attachments must remain readable after switching to external storage.");
@@ -63,7 +69,7 @@ Require(movements.Count == 1 && movements[0].QuantityChange == 17m && movements[
 await migrator.MigrateAsync();
 Require(await db.InventoryMovements.CountAsync(item => item.ProductId == product.Id) == 1,
     "Repeated migration must not duplicate opening inventory.");
-Console.WriteLine("Populated SQLite upgrade checks passed: 11");
+Console.WriteLine("Populated SQLite upgrade checks passed: 12");
 
 static void Require(bool condition, string message)
 {

@@ -47,6 +47,8 @@ public class ClinicDbContext(DbContextOptions options) : DbContext(options)
             entity.Property(invitation => invitation.Email).HasMaxLength(254).IsRequired();
             entity.Property(invitation => invitation.Role).HasMaxLength(50).IsRequired();
             entity.Property(invitation => invitation.TokenHash).HasMaxLength(64).IsRequired();
+            entity.Property(invitation => invitation.ApplicantObjectId).HasMaxLength(100);
+            entity.Property(invitation => invitation.ApplicantName).HasMaxLength(200);
             entity.HasIndex(invitation => invitation.TokenHash).IsUnique();
             entity.HasOne(invitation => invitation.Clinic).WithMany().HasForeignKey(invitation => invitation.ClinicId);
         });

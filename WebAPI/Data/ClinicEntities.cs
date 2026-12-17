@@ -251,5 +251,7 @@ public sealed class ClinicInvitation
     public DateTimeOffset ExpiresAt { get; set; }
     public bool IsUsed { get; set; }
     public bool IsRevoked { get; set; }
+    public string? ApplicantObjectId { get; set; }
+    public string? ApplicantName { get; set; }
     public Clinic Clinic { get; set; } = null!;
 }

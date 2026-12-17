@@ -51,7 +51,22 @@ async function invite(sender, recipient, id, role) {
   await button(sender, 'Create invitation link').click()
   const url = await field(sender, 'Invitation link').inputValue()
   await recipient.goto(url)
-  await button(recipient, 'Accept invitation').click()
+  await button(recipient, 'Request access').click()
+  await recipient.getByRole('status').waitFor()
+  assert.match(await recipient.locator('code').first().textContent(), new RegExp(id))
+  await button(sender, 'Refresh invitations').click()
+  const request = sender.locator('.admin-member').filter({ hasText: `${id}@example.test` })
+  await request.getByText('Applicant account ID:', { exact: false }).waitFor()
+  for (const page of [sender, recipient]) {
+    const viewport = page.viewportSize()
+    await page.setViewportSize({ width: 375, height: 812 })
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), 'Invitation screen must fit a phone')
+    if (viewport) await page.setViewportSize(viewport)
+  }
+  await request.getByLabel('I verified this account ID with the intended person through a trusted channel.').check()
+  await button(request, 'Approve access').click()
+  await request.getByText('Accepted', { exact: false }).waitFor()
+  await button(recipient, 'Check approval').click()
   await recipient.locator('.daily-desk').waitFor()
 }
 

@@ -103,10 +103,13 @@ try {
     $clinicB = Invoke-Api $owner 'onboarding/clinic' 'POST' $profile -Status 201
     $invitation = Invoke-Api $owner 'clinic/invitations' 'POST' @{ email = 'admin@example.test'; role = 'ClinicAdmin' } $clinicA.id 200
     $null = Invoke-Api $admin 'invitations/accept' 'POST' @{ token = $invitation.token } -Status 200
+    $null = Invoke-Api $owner "clinic/invitations/$($invitation.invitation.id)/approve" 'POST' @{ applicantObjectId = 'commerce-admin' } $clinicA.id 204
     $invitation = Invoke-Api $owner 'clinic/invitations' 'POST' @{ email = 'vet@example.test'; role = 'Veterinarian' } $clinicA.id 200
     $null = Invoke-Api $vet 'invitations/accept' 'POST' @{ token = $invitation.token } -Status 200
+    $null = Invoke-Api $owner "clinic/invitations/$($invitation.invitation.id)/approve" 'POST' @{ applicantObjectId = 'commerce-vet' } $clinicA.id 204
     $invitation = Invoke-Api $owner 'clinic/invitations' 'POST' @{ email = 'admin@example.test'; role = 'ClinicAdmin' } $clinicB.id 200
     $null = Invoke-Api $admin 'invitations/accept' 'POST' @{ token = $invitation.token } -Status 200
+    $null = Invoke-Api $owner "clinic/invitations/$($invitation.invitation.id)/approve" 'POST' @{ applicantObjectId = 'commerce-admin' } $clinicB.id 204
 
     $patient = Invoke-Api $vet 'patients' 'POST' @{
         guardianIds = @(); name = 'Luna'; species = 'Dog'; breed = 'Mixed'; sex = 'Female'

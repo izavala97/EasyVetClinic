@@ -378,6 +378,14 @@ namespace EasyVetClinic.Api.Data.SqlServerMigrations
                     b.Property<string>("Id")
                         .HasColumnType("nvarchar(450)");
 
+                    b.Property<string>("ApplicantName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("ApplicantObjectId")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
                     b.Property<string>("ClinicId")
                         .IsRequired()
                         .HasColumnType("nvarchar(450)");

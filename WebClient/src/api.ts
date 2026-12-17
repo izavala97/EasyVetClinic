@@ -83,7 +83,8 @@ export type CurrentUser = {
 export type ClinicMembership = { clinicId: string; clinicName: string; role: string; isSuspended: boolean }
 export type PlatformClinic = { id: string; name: string; isSuspended: boolean; suspensionReason: string; userCount: number }
 export type ClinicUser = { id: string; displayName: string; role: string; isActive: boolean }
-export type Invitation = { id: string; email: string; role: string; expiresAt: string; isUsed: boolean; isRevoked: boolean }
+export type Invitation = { id: string; email: string; role: string; expiresAt: string; isUsed: boolean; isRevoked: boolean;
+  applicantObjectId: string | null; applicantName: string | null }
 export type CreatedInvitation = { invitation: Invitation; token: string }
 
 export type ConsultationHistoryItem = {

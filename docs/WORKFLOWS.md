@@ -14,6 +14,10 @@ This release keeps the existing React / ASP.NET Core architecture and introduces
 
 Reception and clinic administrators can manage intake, scheduling and checkout, and read clinical records. Only veterinarians can record allergies, weights, vaccinations, consultations, amendments and patient files among clinic members. They can also add charges and collect payments. Clinic administrators manage access, settings, clinician credentials, catalog prices and stock adjustments. Memberships have one role per clinic. The platform owner retains authorized support access. Suspended clinic members cannot operate these workflows.
 
+## Team invitations
+
+An administrator privately shares an invitation link. The recipient signs in, requests access, and communicates the account ID shown on the invitation screen to the administrator through a separate trusted channel. The administrator compares that ID with the pending request in **Clinic administration**, confirms the verification, and approves access. The recipient returns to the invitation and selects **Check approval**. Neither the invitation email nor the displayed name proves identity. A request grants no access until approved; links expire after seven days and can be revoked.
+
 ## Patient workspace
 
 Open a patient to review allergies, contact the primary guardian, resume a visit or go to checkout. **History** searches visits by patient ID context rather than matching a pet name across the clinic. **Care** records dated weights and vaccinations. Editing demographics cannot overwrite the weight summary. **Guardians** manages contact links.

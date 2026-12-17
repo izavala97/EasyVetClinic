@@ -83,7 +83,7 @@ public sealed class AdministrationController(ClinicDbContext dbContext, CurrentC
         var clinicId = currentClinic.Id;
         return Ok(await dbContext.ClinicInvitations.AsNoTracking().Where(invitation => invitation.ClinicId == clinicId)
             .Select(invitation => new InvitationSummary(invitation.Id, invitation.Email, invitation.Role,
-                invitation.ExpiresAt, invitation.IsUsed, invitation.IsRevoked)).ToListAsync());
+                invitation.ExpiresAt, invitation.IsUsed, invitation.IsRevoked, invitation.ApplicantObjectId, invitation.ApplicantName)).ToListAsync());
     }
 
     [HttpPost("clinic/invitations")]
@@ -115,14 +115,16 @@ public sealed class AdministrationController(ClinicDbContext dbContext, CurrentC
         var invitation = await dbContext.ClinicInvitations.SingleOrDefaultAsync(invitation =>
             invitation.ClinicId == clinicId && invitation.Id == invitationId);
         if (invitation is null) return NotFound();
-        invitation.IsRevoked = true;
-        await dbContext.SaveChangesAsync();
+        var revoked = await dbContext.ClinicInvitations.Where(candidate => candidate.ClinicId == clinicId &&
+            candidate.Id == invitationId && !candidate.IsUsed && !candidate.IsRevoked)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(candidate => candidate.IsRevoked, true));
+        if (revoked != 1) return Conflict(new { error = "This invitation is no longer available." });
         logger.LogInformation("Administrator {ActorId} revoked invitation {InvitationId}", User.FindFirstValue("oid"), invitationId);
         return NoContent();
     }
 
     [HttpPost("invitations/accept")]
-    public async Task<ActionResult<ClinicMembershipSummary>> Accept(AcceptInvitationRequest request)
+    public async Task<ActionResult<InvitationRequestStatus>> Accept(AcceptInvitationRequest request)
     {
         var objectId = User.FindFirstValue("oid");
         if (string.IsNullOrWhiteSpace(objectId)) return Forbid();
@@ -131,28 +133,66 @@ public sealed class AdministrationController(ClinicDbContext dbContext, CurrentC
         await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable);
         var invitation = await dbContext.ClinicInvitations.Include(invitation => invitation.Clinic)
             .SingleOrDefaultAsync(invitation => invitation.TokenHash == hash);
-        if (invitation is null || invitation.IsUsed || invitation.IsRevoked || invitation.ExpiresAt <= DateTimeOffset.UtcNow)
+        if (invitation is null || invitation.IsRevoked)
             return BadRequest(new { error = "This invitation is invalid, expired, revoked, or already accepted." });
-        if (!PlatformAccess.HasEmail(User, invitation.Email))
-            return StatusCode(StatusCodes.Status403Forbidden, new { error = "Sign in with the invited email address. The API token must include your verified email." });
+        if (invitation.IsUsed && invitation.ApplicantObjectId == objectId)
+            return Ok(new InvitationRequestStatus("Approved", invitation.Clinic.Name));
+        if (invitation.IsUsed || invitation.ExpiresAt <= DateTimeOffset.UtcNow)
+            return BadRequest(new { error = "This invitation is invalid, expired, revoked, or already accepted." });
         if (invitation.Clinic.IsSuspended)
             return StatusCode(StatusCodes.Status403Forbidden, new { error = "This clinic is suspended. Contact the platform owner." });
         if (await dbContext.ClinicUsers.AnyAsync(user => user.ClinicId == invitation.ClinicId && user.EntraObjectId == objectId))
             return Conflict(new { error = "You already have a membership in this clinic. Ask its administrator to update your access." });
-        // Conditional consumption keeps a link single-use even with concurrent acceptance/revocation.
-        var consumed = await dbContext.ClinicInvitations.Where(candidate =>
-            candidate.Id == invitation.Id && !candidate.IsUsed && !candidate.IsRevoked)
+        if (invitation.ApplicantObjectId is not null && invitation.ApplicantObjectId != objectId)
+            return Conflict(new { error = "This invitation has already been requested. Contact the clinic administrator." });
+        var applicantName = User.Identity?.Name;
+        if (string.IsNullOrWhiteSpace(applicantName)) applicantName = "Unnamed account";
+        if (applicantName.Length > 200) applicantName = applicantName[..200];
+        var claimed = await dbContext.ClinicInvitations.Where(candidate =>
+            candidate.Id == invitation.Id && !candidate.IsUsed && !candidate.IsRevoked &&
+            (candidate.ApplicantObjectId == null || candidate.ApplicantObjectId == objectId))
+            .ExecuteUpdateAsync(setters => setters.SetProperty(candidate => candidate.ApplicantObjectId, objectId)
+                .SetProperty(candidate => candidate.ApplicantName, applicantName));
+        if (claimed != 1) return Conflict(new { error = "This invitation is no longer available." });
+        if (invitation.ExpiresAt <= DateTimeOffset.UtcNow)
+            return BadRequest(new { error = "This invitation is invalid, expired, revoked, or already accepted." });
+        await transaction.CommitAsync();
+        logger.LogInformation("User {ActorId} requested invitation {InvitationId} for clinic {ClinicId}", objectId, invitation.Id, invitation.ClinicId);
+        return Ok(new InvitationRequestStatus("Pending", invitation.Clinic.Name));
+    }
+
+    [HttpPost("clinic/invitations/{invitationId}/approve")]
+    [RequireClinicRole(ClinicRoles.ClinicAdmin)]
+    public async Task<IActionResult> Approve(string invitationId, ApproveInvitationRequest request)
+    {
+        var clinicId = currentClinic.Id;
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        var invitation = await dbContext.ClinicInvitations.Include(candidate => candidate.Clinic)
+            .SingleOrDefaultAsync(candidate => candidate.ClinicId == clinicId && candidate.Id == invitationId);
+        if (invitation is null) return NotFound();
+        if (invitation.Clinic.IsSuspended)
+            return Conflict(new { error = "This clinic is suspended. Contact the platform owner." });
+        if (invitation.IsUsed || invitation.IsRevoked || invitation.ExpiresAt <= DateTimeOffset.UtcNow ||
+            string.IsNullOrWhiteSpace(request.ApplicantObjectId) || invitation.ApplicantObjectId != request.ApplicantObjectId)
+            return Conflict(new { error = "This invitation is no longer available." });
+        if (await dbContext.ClinicUsers.AnyAsync(user => user.ClinicId == clinicId && user.EntraObjectId == request.ApplicantObjectId))
+            return Conflict(new { error = "This account already has a membership in this clinic." });
+        var approved = await dbContext.ClinicInvitations.Where(candidate => candidate.Id == invitationId &&
+            candidate.ClinicId == clinicId && !candidate.IsUsed && !candidate.IsRevoked &&
+            candidate.ApplicantObjectId == request.ApplicantObjectId)
             .ExecuteUpdateAsync(setters => setters.SetProperty(candidate => candidate.IsUsed, true));
-        if (consumed != 1) return Conflict(new { error = "This invitation is no longer available." });
-        dbContext.ClinicUsers.Add(new ClinicUser
-        {
-            Id = Guid.NewGuid().ToString(), ClinicId = invitation.ClinicId, EntraObjectId = objectId,
-            DisplayName = User.Identity?.Name ?? invitation.Email, Role = invitation.Role
+        if (approved != 1) return Conflict(new { error = "This invitation is no longer available." });
+        if (invitation.ExpiresAt <= DateTimeOffset.UtcNow)
+            return Conflict(new { error = "This invitation is no longer available." });
+        dbContext.ClinicUsers.Add(new ClinicUser {
+            Id = Guid.NewGuid().ToString(), ClinicId = clinicId, EntraObjectId = request.ApplicantObjectId,
+            DisplayName = invitation.ApplicantName ?? "Unnamed account", Role = invitation.Role
         });
         await dbContext.SaveChangesAsync();
         await transaction.CommitAsync();
-        logger.LogInformation("User {ActorId} accepted invitation {InvitationId} for clinic {ClinicId}", objectId, invitation.Id, invitation.ClinicId);
-        return Ok(new ClinicMembershipSummary(invitation.ClinicId, invitation.Clinic.Name, invitation.Role, false));
+        logger.LogInformation("Administrator {ActorId} approved invitation {InvitationId} for clinic {ClinicId} and user {UserId}",
+            User.FindFirstValue("oid"), invitationId, clinicId, request.ApplicantObjectId);
+        return NoContent();
     }
 
     private static string Hash(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));

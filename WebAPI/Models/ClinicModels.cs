@@ -247,8 +247,11 @@ public sealed record UpdateClinicAccessRequest(bool IsSuspended, string Reason);
 public sealed record UpdateClinicUserRequest(string Role, bool IsActive);
 public sealed record CreateInvitationRequest(string Email, string Role);
 public sealed record AcceptInvitationRequest(string Token);
-public sealed record InvitationSummary(string Id, string Email, string Role, DateTimeOffset ExpiresAt, bool IsUsed, bool IsRevoked);
+public sealed record InvitationSummary(string Id, string Email, string Role, DateTimeOffset ExpiresAt, bool IsUsed, bool IsRevoked,
+    string? ApplicantObjectId = null, string? ApplicantName = null);
 public sealed record CreatedInvitation(InvitationSummary Invitation, string Token);
+public sealed record InvitationRequestStatus(string Status, string ClinicName);
+public sealed record ApproveInvitationRequest(string ApplicantObjectId);
 
 public sealed record CreateInitialClinicRequest(
     string Name,

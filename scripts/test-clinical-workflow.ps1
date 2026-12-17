@@ -74,6 +74,8 @@ try {
     foreach ($member in @(@{ base = $vet; email = 'vet@example.test'; role = 'Veterinarian' }, @{ base = $staff; email = 'staff@example.test'; role = 'Staff' }, @{ base = $admin; email = 'admin@example.test'; role = 'ClinicAdmin' })) {
         $invite = Request $owner 'clinic/invitations' 'POST' @{ email = $member.email; role = $member.role } 200 $clinic.id
         $null = Request $member.base 'invitations/accept' 'POST' @{ token = $invite.token }
+        $identity = Request $member.base 'me'
+        $null = Request $owner "clinic/invitations/$($invite.invitation.id)/approve" 'POST' @{ applicantObjectId = $identity.objectId } 204 $clinic.id
     }
     $profile.timeZoneId = 'America/Mexico_City'
     $savedProfile = Request $owner 'clinic' 'PUT' $profile 200 $clinic.id

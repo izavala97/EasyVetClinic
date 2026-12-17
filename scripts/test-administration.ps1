@@ -124,10 +124,30 @@ try {
     Assert-Value ($invitation.token.Length -eq 64) 'Invitation tokens must contain 256 bits of randomness.'
     $expiry = [DateTimeOffset]$invitation.invitation.expiresAt
     Assert-Value ($expiry -gt [DateTimeOffset]::UtcNow.AddDays(6.99) -and $expiry -le [DateTimeOffset]::UtcNow.AddDays(7)) 'Invitations must expire in seven days.'
-    $null = Assert-Request $outsider 'invitations/accept' 403 'POST' @{ token = $invitation.token }
-    $null = Assert-Request $noEmail 'invitations/accept' 403 'POST' @{ token = $invitation.token }
+    $result = Assert-Request $admin 'invitations/accept' 200 'POST' @{ token = $invitation.token }
+    Assert-Value ($result.status -eq 'Pending') 'A request must not grant access.'
+    $null = Assert-Request $admin 'dashboard' 403
     $null = Assert-Request $admin 'invitations/accept' 200 'POST' @{ token = $invitation.token }
-    $null = Assert-Request $admin 'invitations/accept' 400 'POST' @{ token = $invitation.token }
+    $null = Assert-Request $outsider 'invitations/accept' 409 'POST' @{ token = $invitation.token }
+    $null = Assert-Request $noEmail 'invitations/accept' 409 'POST' @{ token = $invitation.token }
+    $null = Assert-Request $owner "clinic/invitations/$($invitation.invitation.id)/approve" 404 'POST' @{ applicantObjectId = 'clinic-admin' } $second.id
+    $null = Assert-Request $owner "clinic/invitations/$($invitation.invitation.id)/approve" 409 'POST' @{ applicantObjectId = 'outsider' } $first.id
+    $null = Assert-Request $owner "clinic/invitations/$($invitation.invitation.id)/approve" 204 'POST' @{ applicantObjectId = 'clinic-admin' } $first.id
+    $result = Assert-Request $admin 'invitations/accept' 200 'POST' @{ token = $invitation.token }
+    Assert-Value ($result.status -eq 'Approved') 'The applicant must be able to check approval.'
+    $null = Assert-Request $owner "clinic/invitations/$($invitation.invitation.id)/approve" 409 'POST' @{ applicantObjectId = 'clinic-admin' } $first.id
+    $race = Assert-Request $owner 'clinic/invitations' 200 'POST' @{ email = 'race@example.test'; role = 'Staff' } $first.id
+    $client = [Net.Http.HttpClient]::new()
+    try {
+        $body = ConvertTo-Json @{ token = $race.token } -Compress
+        $one = $client.PostAsync("$outsider/api/invitations/accept", [Net.Http.StringContent]::new($body, [Text.Encoding]::UTF8, 'application/json'))
+        $two = $client.PostAsync("$noEmail/api/invitations/accept", [Net.Http.StringContent]::new($body, [Text.Encoding]::UTF8, 'application/json'))
+        $statuses = @([int]$one.GetAwaiter().GetResult().StatusCode, [int]$two.GetAwaiter().GetResult().StatusCode) | Sort-Object
+        Assert-Value ($statuses[0] -eq 200 -and $statuses[1] -eq 409) 'Only one concurrent applicant may claim an invitation.'
+    } finally { $client.Dispose() }
+    $null = Assert-Request $outsider 'dashboard' 403 'GET' $null $first.id
+    $null = Assert-Request $noEmail 'dashboard' 403 'GET' $null $first.id
+    $null = Assert-Request $owner "clinic/invitations/$($race.invitation.id)" 204 'DELETE' $null $first.id
     $null = Assert-Request $admin 'invitations/accept' 400 'POST' @{ token = ('A' * 64) }
     $null = Assert-Request $admin 'invitations/accept' 400 'POST' @{ token = 'short' }
     $null = Assert-Request $admin 'platform/clinics' 403
@@ -143,13 +163,18 @@ try {
     $null = Assert-Request $owner "clinic/users/$adminId" 404 'PUT' @{ role = 'Staff'; isActive = $true } $second.id
 
     $revoked = Assert-Request $admin 'clinic/invitations' 200 'POST' @{ email = 'staff@example.test'; role = 'Staff' }
+    $null = Assert-Request $noEmail 'invitations/accept' 200 'POST' @{ token = $revoked.token }
     $null = Assert-Request $owner "clinic/invitations/$($revoked.invitation.id)" 404 'DELETE' $null $second.id
     $null = Assert-Request $admin "clinic/invitations/$($revoked.invitation.id)" 204 'DELETE'
+    $null = Assert-Request $admin "clinic/invitations/$($revoked.invitation.id)/approve" 409 'POST' @{ applicantObjectId = 'no-email' }
     $null = Assert-Request $staff 'invitations/accept' 400 'POST' @{ token = $revoked.token }
     $inviteVet = Assert-Request $admin 'clinic/invitations' 200 'POST' @{ email = 'vet@example.test'; role = 'Veterinarian' }
     $null = Assert-Request $vet 'invitations/accept' 200 'POST' @{ token = $inviteVet.token }
+    $null = Assert-Request $admin "clinic/invitations/$($inviteVet.invitation.id)/approve" 204 'POST' @{ applicantObjectId = 'veterinarian' }
     $inviteStaff = Assert-Request $admin 'clinic/invitations' 200 'POST' @{ email = 'staff@example.test'; role = 'Staff' }
     $null = Assert-Request $staff 'invitations/accept' 200 'POST' @{ token = $inviteStaff.token }
+    $null = Assert-Request $vet "clinic/invitations/$($inviteStaff.invitation.id)/approve" 403 'POST' @{ applicantObjectId = 'staff' }
+    $null = Assert-Request $admin "clinic/invitations/$($inviteStaff.invitation.id)/approve" 204 'POST' @{ applicantObjectId = 'staff' }
     $null = Assert-Request $vet 'clinic/users' 403
     $null = Assert-Request $staff 'clinic/invitations' 403 'POST' @{ email = 'outsider@example.test'; role = 'ClinicAdmin' }
     $null = Assert-Request $staff 'clinic' 403 'PUT' $profile
@@ -166,6 +191,7 @@ try {
     $null = Assert-Request $admin "platform/clinics/$($first.id)/access" 403 'PUT' @{ isSuspended = $true; reason = 'Unpaid' }
     $null = Assert-Request $owner "platform/clinics/$($first.id)/access" 400 'PUT' @{ isSuspended = $true; reason = '' }
     $pending = Assert-Request $admin 'clinic/invitations' 200 'POST' @{ email = 'maizorin@hotmail.es'; role = 'Staff' }
+    $null = Assert-Request $outsider 'invitations/accept' 200 'POST' @{ token = $pending.token }
     $null = Assert-Request $owner "platform/clinics/$($first.id)/access" 204 'PUT' @{ isSuspended = $true; reason = 'Subscription unpaid' }
     $me = Assert-Request $admin 'me'
     Assert-Value ($me.isSuspended) 'Members must receive an explicit suspension flag.'
@@ -174,6 +200,7 @@ try {
     $null = Assert-Request $staff 'clinic' 403
     $null = Assert-Request $admin 'clinic/users' 403
     $null = Assert-Request $outsider 'invitations/accept' 403 'POST' @{ token = $pending.token }
+    $null = Assert-Request $owner "clinic/invitations/$($pending.invitation.id)/approve" 409 'POST' @{ applicantObjectId = 'outsider' } $first.id
     $null = Assert-Request $owner 'dashboard' 200 'GET' $null $first.id
     $null = Assert-Request $owner 'clinic/users' 200 'GET' $null $first.id
     $null = Assert-Request $owner "platform/clinics/$($first.id)/access" 204 'PUT' @{ isSuspended = $false; reason = '' }
@@ -181,11 +208,34 @@ try {
 
     $multi = Assert-Request $owner 'clinic/invitations' 200 'POST' @{ email = 'admin@example.test'; role = 'ClinicAdmin' } $second.id
     $null = Assert-Request $admin 'invitations/accept' 200 'POST' @{ token = $multi.token }
+    $null = Assert-Request $owner "clinic/invitations/$($multi.invitation.id)/approve" 204 'POST' @{ applicantObjectId = 'clinic-admin' } $second.id
     $me = Assert-Request $admin 'me'
     Assert-Value ($me.clinics.Count -eq 2 -and !$me.clinicId) 'Multiple memberships require explicit clinic selection.'
     $null = Assert-Request $admin 'dashboard' 403
     $null = Assert-Request $admin 'dashboard' 200 'GET' $null $first.id
     $null = Assert-Request $admin 'dashboard' 200 'GET' $null $second.id
+
+    $duplicateA = Assert-Request $owner 'clinic/invitations' 200 'POST' @{ email = 'one@example.test'; role = 'Staff' } $second.id
+    $duplicateB = Assert-Request $owner 'clinic/invitations' 200 'POST' @{ email = 'two@example.test'; role = 'Staff' } $second.id
+    $null = Assert-Request $noEmail 'invitations/accept' 200 'POST' @{ token = $duplicateA.token }
+    $null = Assert-Request $noEmail 'invitations/accept' 200 'POST' @{ token = $duplicateB.token }
+    $null = Assert-Request $owner "clinic/invitations/$($duplicateA.invitation.id)/approve" 204 'POST' @{ applicantObjectId = 'no-email' } $second.id
+    $null = Assert-Request $owner "clinic/invitations/$($duplicateB.invitation.id)/approve" 409 'POST' @{ applicantObjectId = 'no-email' } $second.id
+
+    $contested = Assert-Request $owner 'clinic/invitations' 200 'POST' @{ email = 'contested@example.test'; role = 'Staff' } $second.id
+    $null = Assert-Request $outsider 'invitations/accept' 200 'POST' @{ token = $contested.token }
+    $client = [Net.Http.HttpClient]::new()
+    try {
+        $client.DefaultRequestHeaders.Add('X-EasyVet-Clinic-Id', $second.id)
+        $body = ConvertTo-Json @{ applicantObjectId = 'outsider' } -Compress
+        $approve = $client.PostAsync("$owner/api/clinic/invitations/$($contested.invitation.id)/approve", [Net.Http.StringContent]::new($body, [Text.Encoding]::UTF8, 'application/json'))
+        $revoke = $client.DeleteAsync("$owner/api/clinic/invitations/$($contested.invitation.id)")
+        $approveStatus = [int]$approve.GetAwaiter().GetResult().StatusCode
+        $revokeStatus = [int]$revoke.GetAwaiter().GetResult().StatusCode
+        Assert-Value (($approveStatus -eq 204 -and $revokeStatus -eq 409) -or ($approveStatus -eq 409 -and $revokeStatus -eq 204)) 'Approval and revocation cannot both succeed.'
+        $me = Assert-Request $outsider 'me'
+        Assert-Value (($me.clinics.Count -eq 1) -eq ($approveStatus -eq 204)) 'Only successful approval may create membership.'
+    } finally { $client.Dispose() }
     Write-Host "PASS: $script:checks administration checks."
 }
 finally {

@@ -66,7 +66,8 @@ dotnet ef migrations script --context SqlServerClinicDbContext --idempotent --ou
 | `PUT` | `/api/clinic/users/{userId}` | Update a clinic role or active status; protects the last active administrator. |
 | `GET`, `POST` | `/api/clinic/invitations` | List or create seven-day, single-use invitations; clinic administrator or owner. |
 | `DELETE` | `/api/clinic/invitations/{invitationId}` | Revoke an invitation in the selected clinic. |
-| `POST` | `/api/invitations/accept` | Accept a token with a matching verified email claim and create a clinic membership. |
+| `POST` | `/api/invitations/accept` | Request access or check approval for the authenticated applicant; never grants access by itself. |
+| `POST` | `/api/clinic/invitations/{invitationId}/approve` | Approve a pending applicant by account ID; clinic administrator or owner. |
 | `GET` | `/api/dashboard` | Active clinic dashboard summary. |
 | `GET` | `/api/operations/today` | Active care, pending accounts, low stock, and balances grouped by currency. |
 | `GET` | `/api/patients?query=` | Search patients by pet, guardian, or phone number. |
@@ -108,7 +109,7 @@ dotnet ef migrations script --context SqlServerClinicDbContext --idempotent --ou
 
 The API uses EF Core with SQLite for local development and a separate SQL Server migration history for production. Production validates Entra External ID bearer tokens. Clinic identity is resolved from the `oid` claim and active `ClinicUsers` memberships; suspended clinics deny member operational access. Only the configured `PlatformAdministration:OwnerObjectId` can register clinics and select arbitrary clinic workspaces for support. It is empty by default in production; local Development configures `local-developer` as owner. Owner support access and administrative mutations are logged.
 
-Invitations require matching authoritative `email`/`emails` claims on acceptance, retain only a hash of the token, and cannot grant platform ownership. They do not send email or create identity-provider accounts. See [the deployment checklist](../DEPLOYMENT.MD) for owner and verified-email configuration.
+Invitations retain only a hash of the token and cannot grant platform ownership. An authenticated applicant requests access; an administrator independently verifies the applicant's tenant-specific account ID before approving it. Email and display name are unverified labels, not authorization evidence. The application does not send email or create identity-provider accounts. See [the deployment checklist](../DEPLOYMENT.MD) for the approval procedure.
 
 Catalog and inventory administration are available through the application. Legacy sales remain historical records; new commercial workflows must use billing accounts rather than bypassing the inventory ledger.
 
