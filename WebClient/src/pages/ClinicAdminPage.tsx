@@ -111,7 +111,7 @@ export function ClinicAdminPage() {
   return <>
     <header className="page-header"><div><p className="eyebrow">{t("Clinic administrator")}</p><h1>{t("Staff and invitations")}</h1></div></header>
     <section className="panel role-guide">
-      <div><h3>{t("Clinic administrator")}</h3>{t("Manages members, settings, pricing and inventory. Read-only clinical access.")}</div>
+      <div><h3>{t("Clinic administrator")}</h3>{t("Manages members, settings, pricing and inventory. Can upload patient files but cannot edit care.")}</div>
       <div><h3>{t("Veterinarian")}</h3>{t("Records care, prescriptions and files. Adds charges and takes payments.")}</div>
       <div><h3>{t("Reception")}</h3>{t("Manages intake, appointments and checkout. Can view records and files, not edit care.")}</div>
     </section>

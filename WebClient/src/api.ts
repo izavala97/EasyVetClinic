@@ -164,22 +164,6 @@ export type Clinician = {
 export type WeightRecord = { id: string; value: number; unit: string; measuredOn: string; recordedBy: string }
 export type VaccinationRecord = { id: string; vaccineName: string; brand: string | null; administeredOn: string; nextDueOn: string | null; lotNumber: string; veterinarianName: string }
 
-export type Product = {
-  id: string
-  name: string
-  category: string
-  unitPrice: number
-  stockOnHand: number
-}
-
-export type SaleReceipt = {
-  id: string
-  completedAt: string
-  total: number
-  paymentMethod: string
-  lines: { productName: string; quantity: number; unitPrice: number }[]
-}
-
 type AccessTokenProvider = () => Promise<string | null>
 
 let accessTokenProvider: AccessTokenProvider | undefined

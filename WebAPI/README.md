@@ -2,6 +2,8 @@
 
 The EasyVetClinic REST API is built with ASP.NET Core on .NET 10. The project file is `WebAPI.csproj`; source-code namespaces use `EasyVetClinic.Api`.
 
+See [development and verification](../docs/development.md), [architecture and compatibility](../docs/architecture.md), and [Azure deployment](../docs/DEPLOYMENT.md).
+
 Clinic administrators can include `logoContent` (base64 JPEG or PNG, up to 2 MB decoded, without a data URL prefix) in `PUT /api/clinic`. The response contains a private `logoUrl` served by `GET /api/clinic/logo/{id}` for authorized clinic members. For subsequent edits, omit `logoContent` and send the current `logoUrl` to retain the logo, an empty string to remove it, or an HTTPS URL to use an externally hosted logo.
 
 ## Run
@@ -38,8 +40,8 @@ The provider-specific migration paths are intentional:
 
 - `Data/Migrations/` contains SQLite migrations for local development. `ClinicDbContextFactory` ensures `dotnet ef` commands targeting `ClinicDbContext` use SQLite.
 - `Data/SqlServerMigrations/` contains SQL Server migrations for Azure SQL production.
-- The API applies pending EF Core migrations at startup for both providers. Pending schema changes require DDL permissions. Review the [Azure SQL release steps](../DEPLOYMENT.MD#4-azure-sql-database) before deployment.
-- Outside Development, configure `PatientStorage__ContainerUri` and the App Service managed identity before startup. See [storage setup](../DEPLOYMENT.MD#5-storage-and-secrets). In Development, uploads default to a private directory under local application data.
+- The API applies pending EF Core migrations at startup for both providers. Pending schema changes require DDL permissions. Review the [Azure SQL release steps](../docs/DEPLOYMENT.md#azure-sql-database) before deployment.
+- Outside Development, configure `PatientStorage__ContainerUri` and the App Service managed identity before startup. See [storage setup](../docs/DEPLOYMENT.md#storage-and-secrets). In Development, uploads default to a private directory under local application data.
 
 Create a local SQLite migration after changing the EF model:
 
@@ -75,9 +77,9 @@ dotnet ef migrations script --context SqlServerClinicDbContext --idempotent --ou
 | `GET`, `POST` | `/api/patients/{patientId}/files` | List metadata or upload a multipart `file` (JPEG, PNG or PDF, 10 MiB maximum). Upload requires a veterinarian or clinic administrator. |
 | `POST` | `/api/patients/{patientId}/portrait` | Upload a JPEG or PNG profile photo (250 KiB maximum); available to clinic members, including reception. The browser crops and encodes new portraits as JPEG at up to 1024 x 1024 pixels before uploading. |
 | `GET` | `/api/patients/{patientId}/files/{id}` | Download an attachment from the selected clinic without caching. |
-| `PUT` | `/api/patients/{patientId}/files/{id}/portrait` | Select a patient image as the profile photo; requires clinical write access. |
-| `PUT` | `/api/patients/{patientId}/files/{id}/name` | Rename a photo with `{"name":"Left paw"}`. The extension is preserved. A blank name resets to the UTC upload date, also the default for the optional multipart `photoName`. Requires clinical write access. |
-| `DELETE` | `/api/patients/{patientId}/files/{id}` | Delete a photo and clear its matching portrait. Requires clinical write access. Existing note references remain in the clinical record. |
+| `PUT` | `/api/patients/{patientId}/files/{id}/portrait` | Select a patient image as the profile photo; veterinarian only among clinic members. |
+| `PUT` | `/api/patients/{patientId}/files/{id}/name` | Rename a photo with `{"name":"Left paw"}`. The extension is preserved. A blank name resets to the UTC upload date, also the default for the optional multipart `photoName`. Veterinarian only among clinic members. |
+| `DELETE` | `/api/patients/{patientId}/files/{id}` | Delete a photo and clear its matching portrait; veterinarian only among clinic members. Existing note references remain in the clinical record. |
 | `GET` | `/api/appointments?date=` | Retrieve appointments for a day; use `year` and `month` for a calendar month. |
 | `POST` | `/api/appointments` | Create a clinician-specific visit with duration and clinic-local time; overlapping intervals return `409 Conflict`. |
 | `PUT` | `/api/appointments/{appointmentId}` | Update appointment lifecycle and scheduling using its expected version. |
@@ -114,7 +116,7 @@ The separate clinic template endpoints support `hospitalization`, `surgical-cons
 
 ## Optional WhatsApp delivery
 
-Follow [Meta Cloud API setup](../DEPLOYMENT.MD#whatsapp-business-meta-cloud-api) before enabling a clinic. Tokens are server-only and scoped through `WhatsApp:Clinics:<clinic-id>:AccessToken`. The UI never reads or submits them. No Meta registration, phone migration, template approval, or live credential validation is performed automatically.
+Follow [Meta Cloud API setup](../docs/whatsapp.md#meta-setup) before enabling a clinic. Tokens are server-only and scoped through `WhatsApp:Clinics:<clinic-id>:AccessToken`. The UI never reads or submits them. No Meta registration, phone migration, template approval, or live credential validation is performed automatically.
 
 For local development only, set `WhatsApp__Mode=Simulated` before starting the API. Configure the clinic's number ID/template names in **Clinic profile > WhatsApp Business**, enable the required features, and record guardian permission. Simulated jobs exercise the private PDF store and queue, ending in `Simulated`, never `Delivered`. Startup rejects this mode outside Development.
 
@@ -130,7 +132,7 @@ Prescription uploads require a `.pdf` filename and PDF signature. The PDF is gen
 
 The API uses EF Core with SQLite for local development and a separate SQL Server migration history for production. Production validates Entra External ID bearer tokens. Clinic identity is resolved from the `oid` claim and active `ClinicUsers` memberships; suspended clinics deny member operational access. Only the configured `PlatformAdministration:OwnerObjectId` can register clinics and select arbitrary clinic workspaces for support. It is empty by default in production; local Development configures `local-developer` as owner. Owner support access and administrative mutations are logged.
 
-Invitations retain only a hash of the token and cannot grant platform ownership. An authenticated applicant requests access; an administrator independently verifies the applicant's tenant-specific account ID before approving it. Email and display name are unverified labels, not authorization evidence. The application does not send email or create identity-provider accounts. See [the deployment checklist](../DEPLOYMENT.MD) for the approval procedure.
+Invitations retain only a hash of the token and cannot grant platform ownership. An authenticated applicant requests access; an administrator independently verifies the applicant's tenant-specific account ID before approving it. Email and display name are unverified labels, not authorization evidence. The application does not send email or create identity-provider accounts. See [administration](../docs/administration.md) for the approval procedure.
 
 Catalog and inventory administration are available through the application. Legacy sales remain historical records; new commercial workflows must use billing accounts rather than bypassing the inventory ledger.
 

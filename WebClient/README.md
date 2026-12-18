@@ -2,6 +2,8 @@
 
 The EasyVetClinic administrative web application is built with React, TypeScript, Vite, and Lucide icons.
 
+See [development and verification](../docs/development.md), [architecture](../docs/architecture.md) and [clinical workflows](../docs/WORKFLOWS.md).
+
 ## Scripts
 
 ```powershell
@@ -64,6 +66,6 @@ The client uses MSAL and bearer tokens in production. Local development uses the
 - Platform-owner administration for registering clinics, opening support workspaces, and manually suspending/restoring subscription access.
 - Clinic-admin staff management, role changes, deactivation/reactivation, and manually shared invitation links.
 - Signed-in invitation acceptance, explicit access-required/suspended screens, and authorized clinic selection in the sidebar.
-- The access-required screen shows the signed-in Entra object ID for owner configuration; see [deployment setup](../DEPLOYMENT.MD).
+- The access-required screen shows the signed-in Entra object ID for owner configuration; see [deployment setup](../docs/DEPLOYMENT.md#initial-access-setup).
 
 See [Clinical and commercial workflows](../docs/WORKFLOWS.md) for lifecycle distinctions and deferred features. Completing care is independent of payment; prescribing and collecting payment do not reduce stock.

@@ -1,5 +1,7 @@
 # Clinical and commercial workflows
 
+This is the canonical guide to daily workflows, state transitions and deferred features. See [administration](administration.md) for access and invitations, [WhatsApp](whatsapp.md) for provider setup, and [development](development.md) for test commands.
+
 ## First release
 
 This release keeps the existing React / ASP.NET Core architecture and introduces one connected workflow:
@@ -22,7 +24,7 @@ An administrator privately shares an invitation link. The recipient signs in, re
 
 Open a patient to review allergies, contact the primary guardian, resume a visit or go to checkout. **History** searches visits by patient ID context rather than matching a pet name across the clinic. **Care** records dated weights and vaccinations. Editing demographics cannot overwrite the weight summary. **Guardians** manages contact links.
 
-Under **Files**, choose one JPEG, PNG or PDF at a time (up to 10 MiB), optionally name the photo, then select **Save file**. Select a saved attachment to preview or download it. **Use as profile photo** assigns a portrait. In a clinical editor, **Insert photo** opens the patient's photos without leaving the text. Select an existing photo or choose **Save and insert photo** for a new one. Uploads persist independently of the consultation draft. Save the visit to keep the reference. Deleting a photo clears its matching portrait and leaves an unavailable-image marker in saved notes. Every request requires clinic access. New files use private local storage or Azure Blob Storage, with metadata in SQLite or SQL Server. Existing embedded attachments remain readable. Extension and signature checks are not malware scanning.
+Under **Files**, choose one JPEG, PNG or PDF at a time (up to 10 MiB), optionally name the photo, then select **Save file**. Veterinarians and clinic administrators can upload general attachments; reception cannot. Select a saved attachment to preview or download it. Only veterinarians can use **Use as profile photo**, rename photos or delete them; all clinic members can upload profile portraits separately. In a clinical editor, **Insert photo** opens the patient's photos without leaving the text. Select an existing photo or choose **Save and insert photo** for a new one. Uploads persist independently of the consultation draft. Save the visit to keep the reference. Deleting a photo clears its matching portrait and leaves an unavailable-image marker in saved notes. Every request requires clinic access. New files use private local storage or Azure Blob Storage, with metadata in SQLite or SQL Server. Existing embedded attachments remain readable. Extension and signature checks are not malware scanning.
 
 Clinic administrators choose a default country under **Clinic profile > General settings**. New clinics default to Mexico. New guardians start with that country for their phone and address; each can be changed independently. One phone-country selection applies to both the primary and alternate phone: enter national numbers without the calling code. The calling code is displayed and used for call links only after confirmation. WhatsApp permission and its international number remain separate and must still be recorded explicitly.
 
@@ -101,7 +103,7 @@ Clinic settings and onboarding contain only clinic details, not a clinic-wide ve
 
 Under **Document templates**, save clinic-approved clauses separately for hospitalization, surgery/anesthesia, grooming, euthanasia, boarding, and voluntary discharge. Use bold text and numbered or bulleted lists to format the clauses. They start empty, not as legal advice. After a patient is selected in **Documents**, veterinarians and reception receive these clauses read-only in the corresponding form. Other patient-specific fields remain editable. Saving uses version checks to prevent overwrites. These are current-template print drafts, not archived issued documents or signed/versioned consent records.
 
-WhatsApp is optional. Complete [Meta setup](../DEPLOYMENT.MD#whatsapp-business-meta-cloud-api), then enable it per clinic. Under **Guardians**, select a contact and record their international WhatsApp number, permission, and evidence. Permissions are separate from contact phone numbers, start disabled, and can be revoked. Signed incoming phone-based STOP, BAJA, CANCELAR, or UNSUBSCRIBE messages revoke matching permissions in that clinic.
+WhatsApp is optional. Complete [Meta setup](whatsapp.md#meta-setup), then enable it per clinic. Under **Guardians**, select a contact and record their international WhatsApp number, permission, and evidence. Permissions are separate from contact phone numbers, start disabled, and can be revoked. Signed incoming phone-based STOP, BAJA, CANCELAR, or UNSUBSCRIBE messages revoke matching permissions in that clinic.
 
 On a finalized prescription, **Send by WhatsApp to all guardians** opens a recipient review. It includes every authorized linked guardian, not just the primary guardian, and explains exclusions. One message is queued per distinct authorized phone. The PDF uses the shared clinic branding, diagnosis, directions, instructions, and clinician credential snapshot, excluding private clinical notes and chief complaint. It includes the primary guardian's contact details just like the printed prescription. Review the recipients and privacy implications before confirming.
 
@@ -157,7 +159,7 @@ An upgrade regression seeds the pre-commerce schema and verifies existing produc
 - `scripts/test-administration.ps1`: ownership, invitations, membership restrictions, tenant boundaries, and suspension regression.
 - `scripts/test-clinical-workflow.ps1`: combined intake, guardians, weights, clinician attribution, timezone conversion, interval conflicts, appointment linkage, clinical versions, finalization, amendments, cancellation, locked clinic clauses, WhatsApp permissions, private PDF queuing, reminder timing, and signed opt-outs. Also runs .NET fake-transport/webhook-ordering checks without contacting Meta.
 - `scripts/test-commerce.ps1`: catalog, persisted charges, payment, fulfillment, inventory, and tenant/role invariants.
-- `WebClient`: TypeScript/Vite build, lint, and timezone/navigation utility tests.
+- `WebClient`: TypeScript/Vite build, lint, unit tests, and a four-role browser test. See [development and verification](development.md#verification).
 
 Both deployment workflows call **Verify clinic workflows** before publishing. Configure required checks separately in GitHub to prevent merging a failed pull request. Local verification does not deploy.
 

@@ -149,24 +149,6 @@ public sealed record ProductSummary(
     decimal UnitPrice,
     decimal StockOnHand);
 
-public sealed record CheckoutLineRequest(string ProductId, int Quantity);
-public sealed record ServiceSaleLineRequest(string Name, decimal UnitPrice);
-
-public sealed record CheckoutRequest(
-    string? PatientId,
-    string PaymentMethod,
-    IReadOnlyList<CheckoutLineRequest> Lines,
-    IReadOnlyList<ServiceSaleLineRequest> ServiceLines);
-
-public sealed record SaleReceipt(
-    string Id,
-    DateTimeOffset CompletedAt,
-    decimal Total,
-    string PaymentMethod,
-    IReadOnlyList<SaleReceiptLine> Lines);
-
-public sealed record SaleReceiptLine(string ProductName, int Quantity, decimal UnitPrice);
-
 public sealed record DashboardSummary(
     string ClinicName,
     int TodayAppointments,

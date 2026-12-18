@@ -5,6 +5,8 @@
 **/node_modules/
 /.copilot-azure/sessions/
 **/dist/
+/infra/main.json
+/infra/modules/*.json
 
 # Local configuration and secrets
 **/appsettings.Local.json

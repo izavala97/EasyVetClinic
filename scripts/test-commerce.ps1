@@ -180,6 +180,10 @@ try {
     } $clinicA.id 410
     $legacyStock = Invoke-Api $admin "catalog/products/$($product.id)" 'GET' $null $clinicA.id
     Assert-Value ($legacyStock.stockOnHand -eq 5) 'Disabled legacy checkout must never mutate inventory.'
+    $legacyProducts = @(Invoke-Api $admin 'products' 'GET' $null $clinicA.id)
+    Assert-Value ($legacyProducts.Count -eq 1 -and $legacyProducts[0].id -eq $product.id -and $legacyProducts[0].stockOnHand -eq 5) 'Legacy product listing must preserve its read-only compatibility contract.'
+    $otherLegacyProducts = @(Invoke-Api $admin 'products' 'GET' $null $clinicB.id)
+    Assert-Value ($otherLegacyProducts.Count -eq 0) 'Legacy product listing must remain clinic-scoped.'
     Assert-Value ($product.stockOnHand -eq 5 -and $product.isFavorite -and $product.version -eq 1) 'Product creation must preserve stock, favorite, and version.'
     $serviceBody = @{
         name = 'Consultation'; category = 'Clinical'; description = 'Standard appointment'; sku = $null
