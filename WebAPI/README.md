@@ -72,7 +72,7 @@ dotnet ef migrations script --context SqlServerClinicDbContext --idempotent --ou
 | `GET` | `/api/operations/today` | Active care, pending accounts, low stock, and balances grouped by currency. |
 | `GET` | `/api/patients?query=` | Search patients by pet, guardian, or phone number. |
 | `GET` | `/api/patients/{patientId}` | Retrieve a patient summary. |
-| `GET`, `POST` | `/api/patients/{patientId}/files` | List metadata or upload a multipart `file` (JPEG, PNG or PDF, 10 MiB maximum). Upload requires clinical write access. |
+| `GET`, `POST` | `/api/patients/{patientId}/files` | List metadata or upload a multipart `file` (JPEG, PNG or PDF, 10 MiB maximum). Upload requires a veterinarian or clinic administrator. |
 | `POST` | `/api/patients/{patientId}/portrait` | Upload a JPEG or PNG profile photo (250 KiB maximum); available to clinic members, including reception. The browser crops and encodes new portraits as JPEG at up to 1024 x 1024 pixels before uploading. |
 | `GET` | `/api/patients/{patientId}/files/{id}` | Download an attachment from the selected clinic without caching. |
 | `PUT` | `/api/patients/{patientId}/files/{id}/portrait` | Select a patient image as the profile photo; requires clinical write access. |

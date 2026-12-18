@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { getDocumentTemplates, saveCommunication, type DocumentTemplate } from '../communication'
 import { documentTypes } from '../forms'
 import { useTranslation } from '../useTranslation'
+
+const RichField = lazy(() => import('./RichField'))
 
 export function ClinicDocumentSettings() {
   const { t } = useTranslation()
@@ -34,9 +36,12 @@ export function ClinicDocumentSettings() {
       <label>{t("Document type")}<select value={selected} onChange={event => { setSelected(event.target.value); setNotice('') }}>
         {documentTypes.filter(item => item.fields.length).map(item => <option value={item.id} key={item.id}>{t(item.label)}</option>)}
       </select></label>
-      <label>{t("Approved clinic clauses")}<textarea rows={14} maxLength={20000} value={current?.clauses ?? ''}
-        onChange={event => setTemplates(items => items?.map(item => item.documentType === selected ? { ...item, clauses: event.target.value } : item))} /></label>
-      <button type="submit" className="primary-action">{t("Save approved clauses")}</button>
+      {current && <Suspense fallback={<p>{t("Loading...")}</p>}>
+        <RichField key={current.documentType} label={t("Approved clinic clauses")} value={current.clauses} disabled={busy}
+          onChange={value => setTemplates(items => items?.map(item => item.documentType === selected ? { ...item, clauses: value } : item))} />
+      </Suspense>}
+      {current && current.clauses.length > 20000 && <p className="notice error" role="alert">{t("Clauses must not exceed 20000 characters.")}</p>}
+      <button type="submit" className="primary-action" disabled={!current || current.clauses.length > 20000}>{t("Save approved clauses")}</button>
     </fieldset>
   </form>
 }

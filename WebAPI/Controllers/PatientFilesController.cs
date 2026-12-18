@@ -54,7 +54,7 @@ public sealed class PatientFilesController(IPatientFiles files) : ControllerBase
         await files.DeletePhoto(patientId, id, ct) ? NoContent() : NotFound();
 
     [HttpPost, EndpointSummary("Attach a JPEG, PNG or PDF to a patient")]
-    [RequireClinicRole(ClinicRoles.Veterinarian)]
+    [RequireClinicRole(ClinicRoles.Veterinarian, ClinicRoles.ClinicAdmin)]
     [RequestSizeLimit(MaxBytes + 65536)]
     public Task<ActionResult<PatientFileResponse>> Upload(string patientId, IFormFile file, [FromForm] string? photoName, CancellationToken ct) =>
         UploadFile(patientId, file, photoName, false, ct);

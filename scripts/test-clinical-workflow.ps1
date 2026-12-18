@@ -168,10 +168,8 @@ try {
     $bytes = [Convert]::FromBase64String('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=')
     [IO.File]::WriteAllBytes($photo, $bytes)
     $form = @{ file = Get-Item $photo }
-    foreach ($reader in @($staff, $admin)) {
-        $denied = Invoke-WebRequest "$reader/api/$path" -Method Post -Form $form -SkipHttpErrorCheck
-        Check ($denied.StatusCode -eq 403) 'Read-only members cannot attach files.'
-    }
+    $denied = Invoke-WebRequest "$staff/api/$path" -Method Post -Form $form -SkipHttpErrorCheck
+    Check ($denied.StatusCode -eq 403) 'Reception cannot attach files.'
     $upload = Invoke-WebRequest "$vet/api/$path" -Method Post -Form $form
     $file = ConvertFrom-Json $upload.Content
     Check ($upload.StatusCode -eq 201 -and $file.size -eq $bytes.Length) 'Upload must return file metadata.'
@@ -188,6 +186,8 @@ try {
     $other = Request $owner 'onboarding/clinic' 'POST' @{ name = 'Other clinic'; address = ''; logoUrl = '' } 201
     Check ((Request $owner 'clinic' 'GET' $null 200 $other.id).theme -eq 'forest') 'Themes must not leak across clinics.'
     $null = Request $owner "$path/$($file.id)" 'GET' $null 404 $other.id
+    $foreignUpload = Invoke-WebRequest "$owner/api/$path" -Headers @{ 'X-EasyVet-Clinic-Id' = $other.id } -Method Post -Form $form -SkipHttpErrorCheck
+    Check ($foreignUpload.StatusCode -eq 404) 'Attachment uploads cannot cross clinic boundaries.'
     $branding = $profile.Clone()
     $branding.timeZoneId = 'America/Hermosillo'
     $branding.logoContent = [Convert]::ToBase64String($bytes)
@@ -217,6 +217,11 @@ try {
     $null = Request $vet "$path/$($file.id)" 'DELETE' $null 204
     $null = Request $staff "$path/$($file.id)" 'GET' $null 404
     Check (!(Test-Path $stored.FullName) -and !(Request $staff "patients/$($patient.id)").photoUrl) 'Delete must clear storage and portrait.'
+    $adminUpload = Invoke-WebRequest "$admin/api/$path" -Method Post -Form $form
+    $adminFile = ConvertFrom-Json $adminUpload.Content
+    Check ($adminUpload.StatusCode -eq 201 -and $adminFile.size -eq $bytes.Length) 'Clinic administrators can upload patient attachments.'
+    $null = Request $admin "$path/$($adminFile.id)" 'DELETE' $null 403
+    $null = Request $vet "$path/$($adminFile.id)" 'DELETE' $null 204
     $portrait = Invoke-WebRequest "$staff/api/patients/$($patient.id)/portrait" -Method Post -Form $form
     $portraitFile = ConvertFrom-Json $portrait.Content
     Check ($portrait.StatusCode -eq 201 -and (Request $staff "patients/$($patient.id)").photoUrl -eq "/api/$path/$($portraitFile.id)") 'Reception can upload a profile photo during intake.'

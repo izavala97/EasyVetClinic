@@ -64,11 +64,11 @@ export function NotePhoto({ path, name }: { path: string; name: string }) {
   return url ? <img src={url} alt={name} onError={() => setFailed(true)} /> : <span>{t("Loading...")}</span>
 }
 
-export function ClinicalNotes({ text, patientId }: { text: string; patientId: string }) {
+export function ClinicalNotes({ text, patientId, attachments = true }: { text: string; patientId: string; attachments?: boolean }) {
   function inline(line: string) {
     return noteTokens(line).map(({ text, bold, photo, file }, index) => {
-      if (file) return <NoteFile key={`${index}:${patientId}:${file}`} patientId={patientId} id={file} name={text} />
-      if (photo) return <NotePhoto key={`${index}:${patientId}:${photo}`} path={`/api/patients/${patientId}/files/${photo}`} name={text} />
+      if (file && attachments) return <NoteFile key={`${index}:${patientId}:${file}`} patientId={patientId} id={file} name={text} />
+      if (photo && attachments) return <NotePhoto key={`${index}:${patientId}:${photo}`} path={`/api/patients/${patientId}/files/${photo}`} name={text} />
       return bold ? <strong key={index}>{text}</strong> : text
     })
   }

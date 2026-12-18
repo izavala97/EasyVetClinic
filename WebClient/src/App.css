@@ -147,6 +147,24 @@ nav { display: grid; gap: 5px; } nav a { color: var(--muted); text-decoration: n
   margin: 0; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
 }
 .directory-list:empty { display: none; }
+.guardian-directory { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--section-gap); align-items: start; }
+.guardian-directory.has-selection { grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); }
+.guardian-directory-list { display: grid; gap: 12px; }
+.guardian-directory-list .search-field { border: 1px solid var(--control-line); background: var(--surface); }
+.guardian-directory-list .search-field:focus-within { outline: 2px solid var(--clinic-primary); }
+.guardian-directory-list .search-field input { border: 0; padding: 0; }
+.guardian-directory-list :is(.empty-state, .loading-state, .notice) { margin: 0; }
+.guardian-results { display: grid; gap: 8px; }
+.guardian-results:empty { display: none; }
+.guardian-result { width: 100%; min-width: 0; min-height: 64px; display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); text-align: left; cursor: pointer; }
+.guardian-result:hover, .guardian-result[aria-pressed="true"] { border-color: var(--clinic-accent); background: var(--clinic-soft); }
+.guardian-result:focus-visible { outline: 2px solid var(--clinic-primary); outline-offset: 2px; }
+.guardian-result-icon { display: grid; place-items: center; flex: 0 0 40px; height: 40px; border-radius: 50%; background: var(--clinic-soft); color: var(--clinic-primary); }
+.guardian-result-details { display: grid; flex: 1; min-width: 0; gap: 4px; overflow-wrap: anywhere; }
+.guardian-result-details small { color: var(--muted); font-size: 13px; }
+.guardian-result-arrow { flex: 0 0 auto; color: var(--muted); }
+.guardian-editor { scroll-margin-top: 20px; }
+@media (max-width: 880px) { .guardian-directory.has-selection { grid-template-columns: minmax(0, 1fr); } }
 .header-actions, .form-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .header-actions a { text-decoration: none; }
 .registration-form, .consultation-form { display: grid; gap: 16px; max-width: 760px; }

@@ -177,6 +177,7 @@ export const spanish: Record<string, string> = {
   "Delete photo: {{name}}": "Eliminar foto: {{name}}",
   "Delete photo": "Eliminar foto",
   "Photo update failed.": "No se pudo actualizar la foto.",
+  "Clauses must not exceed 20000 characters.": "Las cláusulas no deben superar los 20000 caracteres.",
   "Choose a valid photo name up to 195 characters.": "Elige un nombre de foto válido de hasta 195 caracteres.",
   "Choose a JPEG or PNG photo.": "Elige una foto JPEG o PNG.",
   "New photo (JPEG or PNG, up to 10 MB)": "Nueva foto (JPEG o PNG, hasta 10 MB)",

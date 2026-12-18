@@ -11,6 +11,7 @@ import { useTranslation } from '../useTranslation'
 import { Field } from './HealthCertificatePage'
 import { getDocumentTemplates, type DocumentTemplate } from '../communication'
 import { formattedAddress, phoneWithCountry } from '../contactDetails'
+import { ClinicalNotes } from '../components/ClinicalNotes'
 
 export function DocumentDraftPage() {
   const { t } = useTranslation()
@@ -85,7 +86,7 @@ function Draft({ patientId, formId, consultationId }: { patientId?: string; form
     </> : <>
       <Field label={t("Additional information")} multiline />
       <section aria-label={t("Approved clinic clauses")}><h2>{t("Approved clinic clauses")}</h2>
-        <p className="approved-clauses">{data.template?.clauses || t("No approved clauses are configured for this document. Ask the clinic administrator to configure them before use.")}</p>
+        <div className="approved-clauses"><ClinicalNotes patientId={patient.id} attachments={false} text={data.template?.clauses || t("No approved clauses are configured for this document. Ask the clinic administrator to configure them before use.")} /></div>
       </section>
     </>}
     <footer>

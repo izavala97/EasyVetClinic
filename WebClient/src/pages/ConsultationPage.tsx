@@ -6,7 +6,7 @@ import { ClinicalNotes } from '../components/ClinicalNotes'
 import { ArrowLeft, FileOutput, Phone, Plus, Save, Stethoscope, Trash2 } from 'lucide-react'
 import { Link, useBlocker, useNavigate, useParams } from 'react-router-dom'
 import { useAuthentication } from '../auth'
-import { canRecordCare } from '../roles'
+import { canManagePatientFiles, canRecordCare } from '../roles'
 import { apiFetch, ensureSuccess, type Consultation, type PrescriptionItem, type Patient, getJson } from '../api'
 import { ConsultationCharges } from '../components/ConsultationCharges'
 import { PetPortrait } from '../components/PetPortrait'
@@ -182,7 +182,7 @@ function VisitWorkspace({ consultationId }: { consultationId?: string }) {
       }} />
     </div>}
     {patient && <div hidden={section !== 'Files' && !attachment}>
-      <PatientFiles key={attachment?.mode ?? 'files'} patientId={patient.id} portrait={patient.photoUrl} canUpload={clinicalAccess}
+      <PatientFiles key={attachment?.mode ?? 'files'} patientId={patient.id} portrait={patient.photoUrl} canUpload={canManagePatientFiles(currentUser?.role)} canDelete={clinicalAccess}
         picker={attachment ? {
           mode: attachment.mode,
           close: () => setAttachment(null),

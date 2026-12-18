@@ -33,11 +33,12 @@ function Thumbnail({ path, name }: { path: string; name: string }) {
   return <span className="photo-thumbnail" ref={frame}>{visible && <NotePhoto path={path} name={name} />}</span>
 }
 
-export function PatientFiles({ patientId, canUpload, onPortrait, portrait, picker }: {
+export function PatientFiles({ patientId, canUpload, canDelete, onPortrait, portrait, picker }: {
   patientId: string
   portrait: string
   picker?: { mode: AttachmentPicker['mode']; insert: (id: string, name: string, uploaded: boolean) => void; close: () => void }
   canUpload: boolean
+  canDelete: boolean
   onPortrait: (url: string) => void
 }) {
   const { t } = useTranslation()
@@ -245,14 +246,14 @@ export function PatientFiles({ patientId, canUpload, onPortrait, portrait, picke
     {opened && <div className="file-preview">
       {opened.file.contentType.startsWith('image/') && <img src={opened.url} alt={opened.file.fileName} />}
       <a className="secondary-action" href={opened.url} download={opened.file.fileName}><Download size={18} />{opened.file.fileName}</a>
-      {canUpload && opened.file.contentType.startsWith('image/') && <form key={opened.file.id} onSubmit={event => {
+      {canDelete && opened.file.contentType.startsWith('image/') && <form key={opened.file.id} onSubmit={event => {
         event.preventDefault()
         void changePhoto(opened.file, String(new FormData(event.currentTarget).get('name')))
       }}>
         <label>{t("Photo name (defaults to upload date)")}<input name="name" maxLength={195} defaultValue={opened.file.fileName.replace(/\.[^.]+$/, '')} /></label>
         <button className="secondary-action" disabled={busy}>{t("Save changes")}</button>
       </form>}
-      {canUpload && opened.file.contentType.startsWith('image/') &&
+      {canDelete && opened.file.contentType.startsWith('image/') &&
         <button className="primary-action" disabled={busy} onClick={() => void setPortrait(opened.file)}>{t("Use as profile photo")}</button>}
       <button className="secondary-action" onClick={() => setOpened(null)}>{t("Close")}</button>
     </div>}
@@ -261,10 +262,8 @@ export function PatientFiles({ patientId, canUpload, onPortrait, portrait, picke
       {file.contentType.startsWith('image/') ? <Image size={20} /> : <FileText size={20} />}
       <span><strong>{file.fileName}</strong><small>{new Date(file.uploadedAt).toLocaleDateString(i18n.language)} · {file.uploadedBy} · {Math.ceil(file.size / 1024)} KB</small></span>
     </button>
-      {canUpload && file.contentType.startsWith('image/') && <>
-        <button className="secondary-action" disabled={busy} aria-label={t("Delete photo: {{name}}", { name: file.fileName })}
-          onClick={() => void changePhoto(file)}><Trash2 size={18} />{t("Delete photo")}</button>
-      </>}
+      {canDelete && file.contentType.startsWith('image/') && <button className="secondary-action" disabled={busy} aria-label={t("Delete photo: {{name}}", { name: file.fileName })}
+        onClick={() => void changePhoto(file)}><Trash2 size={18} />{t("Delete photo")}</button>}
     </div>)}
   </section>
 }
