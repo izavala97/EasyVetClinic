@@ -2,16 +2,17 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { getDocumentTemplates, saveCommunication, type DocumentTemplate } from '../communication'
 import { documentTypes } from '../forms'
 import { useTranslation } from '../useTranslation'
+import { useSuccessBanner } from '../successBanner'
 
 const RichField = lazy(() => import('./RichField'))
 
 export function ClinicDocumentSettings() {
   const { t } = useTranslation()
+  const showSuccess = useSuccessBanner()
   const [templates, setTemplates] = useState<DocumentTemplate[]>()
   const [selected, setSelected] = useState('surgical-consent')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
   useEffect(() => {
     void getDocumentTemplates().then(setTemplates).catch((cause: unknown) =>
       setError(cause instanceof Error ? cause.message : 'Document templates could not be loaded.'))
@@ -20,20 +21,20 @@ export function ClinicDocumentSettings() {
   async function save(event: React.FormEvent) {
     event.preventDefault()
     if (!current || busy) return
-    setBusy(true); setError(''); setNotice('')
+    setBusy(true); setError('')
     try {
       await saveCommunication(`/api/clinic/document-templates/${current.documentType}`, { clauses: current.clauses, expectedVersion: current.version })
       setTemplates(await getDocumentTemplates())
-      setNotice('Approved clauses saved.')
+      showSuccess(t('Approved clauses saved.'))
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Document templates could not be saved.') }
     finally { setBusy(false) }
   }
   return <form className="panel clinic-profile-form" onSubmit={event => void save(event)}>
     <h2>{t("Document templates")}</h2>
     <p>{t("Set approved clauses for each document. Veterinarians and reception can read them but cannot change them in patient drafts. Have the wording reviewed before use.")}</p>
-    {error && <p className="notice error" role="alert">{t(error)}</p>}{notice && <p className="notice" role="status">{t(notice)}</p>}
+    {error && <p className="notice error" role="alert">{t(error)}</p>}
     <fieldset disabled={busy || !templates}>
-      <label>{t("Document type")}<select value={selected} onChange={event => { setSelected(event.target.value); setNotice('') }}>
+      <label>{t("Document type")}<select value={selected} onChange={event => setSelected(event.target.value)}>
         {documentTypes.filter(item => item.fields.length).map(item => <option value={item.id} key={item.id}>{t(item.label)}</option>)}
       </select></label>
       {current && <Suspense fallback={<p>{t("Loading...")}</p>}>

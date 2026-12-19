@@ -5,7 +5,7 @@ import { getJson, type Clinician, type ClinicProfile, type Patient, type Vaccina
 import { useAuthentication } from '../auth'
 import { formatDate } from '../format'
 import { ClinicHeading, ClinicLogo } from '../components/ClinicLogo'
-import { certificateAge, certificateVaccines, documentHeader } from '../printing'
+import { patientAge, certificateVaccines, documentHeader } from '../printing'
 import { clinicDateTime } from '../schedule'
 import { canRecordCare } from '../roles'
 import { useTranslation } from '../useTranslation'
@@ -94,7 +94,7 @@ function Certificate({ id }: { id: string }) {
         <Field label={t("Color")} initial={patient.color} />
         <Field label={t("Weight")} initial={patient.weight} />
         <Field label={t("Date of birth")} initial={patient.dateOfBirth ? formatDate(patient.dateOfBirth) : ''} />
-        <Field label={t("Age")} initial={certificateAge(patient.dateOfBirth, clinicDateTime(issued, clinic.timeZoneId).date)} />
+        <Field label={t("Age")} initial={patientAge(patient, clinicDateTime(issued, clinic.timeZoneId).date)} />
         <Field label={t("Guardian")} initial={patient.guardianName} />
         <Field label={t("Phone")} initial={primaryGuardianPhone(patient)} />
         <Field label={t("Travel origin")} />

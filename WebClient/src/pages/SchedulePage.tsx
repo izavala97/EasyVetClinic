@@ -3,9 +3,11 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { apiFetch, ensureSuccess, getJson, type Patient, type ScheduleAppointment, type Clinician, type ClinicProfile } from '../api'
 import { appointmentReasons, clinicDateTime, schedulePatients, type VisitSlot } from '../schedule'
+import { useSuccessBanner } from '../successBanner'
 
 export function SchedulePage() {
   const { t } = useTranslation()
+  const showSuccess = useSuccessBanner()
 
   const [zone, setZone] = useState<string | null>(null)
   const [month, setMonth] = useState('')
@@ -26,7 +28,6 @@ export function SchedulePage() {
   const [query, setQuery] = useState('')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
 
   useEffect(() => {
     if (!registeredId) return
@@ -69,7 +70,7 @@ export function SchedulePage() {
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (pending || !zone) return
-    setPending(true); setError(''); setNotice('')
+    setPending(true); setError('')
     try {
       await ensureSuccess(await apiFetch('/api/appointments', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -78,7 +79,7 @@ export function SchedulePage() {
       }))
       const [year, number] = date.slice(0, 7).split('-')
       const updated = await getJson<ScheduleAppointment[]>(`/api/appointments?year=${year}&month=${number}`)
-      setMonth(date.slice(0, 7)); setAppointments(updated); setNotice('Appointment scheduled.')
+      setMonth(date.slice(0, 7)); setAppointments(updated); showSuccess(t('Appointment scheduled.'))
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Appointment could not be scheduled.') }
     finally { setPending(false) }
   }
@@ -91,7 +92,6 @@ export function SchedulePage() {
   return <>
     <header className="page-header"><h1>{t("Schedule")}</h1><p>{t("Clinic time zone:")} {zone ?? t("Loading...")}</p></header>
     {error && <div className="notice error" role="alert">{t(error)}</div>}
-    {notice && <div className="notice" role="status">{t(notice)}</div>}
     <section className="schedule-layout"><section className="panel">
       <label>{t("Month")}<input type="month" value={month} onChange={event => { setMonth(event.target.value); setDate(`${event.target.value}-01`) }} /></label>
       <div className="month-calendar" role="grid" aria-label={t("Appointment calendar")}>

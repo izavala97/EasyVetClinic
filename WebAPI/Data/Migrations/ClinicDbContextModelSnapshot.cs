@@ -644,6 +644,46 @@ namespace EasyVetClinic.Api.Data.Migrations
                     b.ToTable("Consultations");
                 });
 
+            modelBuilder.Entity("EasyVetClinic.Api.Data.ConsultationDraft", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("AuthorObjectId")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("BaseVersion")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ClinicId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ConsultationId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ConsultationId", "AuthorObjectId")
+                        .IsUnique();
+
+                    b.ToTable("ConsultationDrafts");
+                });
+
             modelBuilder.Entity("EasyVetClinic.Api.Data.Guardian", b =>
                 {
                     b.Property<string>("Id")
@@ -857,6 +897,12 @@ namespace EasyVetClinic.Api.Data.Migrations
 
                     b.Property<string>("DistinguishingFeatures")
                         .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("EstimatedAgeMonths")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateOnly?>("EstimatedAgeRecordedOn")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("GuardianId")
@@ -1442,6 +1488,17 @@ namespace EasyVetClinic.Api.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Patient");
+                });
+
+            modelBuilder.Entity("EasyVetClinic.Api.Data.ConsultationDraft", b =>
+                {
+                    b.HasOne("EasyVetClinic.Api.Data.Consultation", "Consultation")
+                        .WithMany()
+                        .HasForeignKey("ConsultationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Consultation");
                 });
 
             modelBuilder.Entity("EasyVetClinic.Api.Data.Guardian", b =>

@@ -9,13 +9,14 @@ import { internationalZones, mexicoZones } from '../schedule'
 import { ClinicDocumentSettings } from '../components/ClinicDocumentSettings'
 import { ClinicWhatsAppSettings } from '../components/ClinicWhatsAppSettings'
 import { CountrySelect } from '../components/CountrySelect'
+import { useSuccessBanner } from '../successBanner'
 
 export function ClinicProfilePage() {
   const { t } = useTranslation()
+  const showSuccess = useSuccessBanner()
 
   const [profile, setProfile] = useState<ClinicProfile | null>(null)
   const [clinicians, setClinicians] = useState<Clinician[]>([])
-  const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
   const [logoUrl, setLogoUrl] = useState('')
@@ -28,7 +29,7 @@ export function ClinicProfilePage() {
   }, [])
 
   async function chooseLogo(file: File) {
-    setNotice(''); setError('')
+    setError('')
     if (!['image/jpeg', 'image/png'].includes(file.type) || !file.size || file.size > 2 * 1024 * 1024) {
       setError('Choose a JPEG or PNG logo up to 2 MB.')
       return
@@ -63,7 +64,7 @@ export function ClinicProfilePage() {
         language: form.get('language'), theme: form.get('theme'), defaultCountry: form.get('defaultCountry'),
         addressNeighborhood: form.get('addressNeighborhood'), addressPostalCode: form.get('addressPostalCode'),
         addressState: form.get('addressState'), addressCountry: form.get('addressCountry') }
-    setPending(true); setError(''); setNotice('')
+    setPending(true); setError('')
     try {
       const response = await apiFetch(objectId ? `/api/clinicians/${objectId}/credentials` : '/api/clinic', {
         method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
@@ -80,7 +81,7 @@ export function ClinicProfilePage() {
         applyTheme(saved.theme)
         await i18n.changeLanguage(saved.language)
       }
-      setNotice('Settings saved. Existing clinical records keep their credential snapshots.')
+      showSuccess(i18n.t('Settings saved. Existing clinical records keep their credential snapshots.'))
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Settings could not be saved.') }
     finally { setPending(false) }
   }
@@ -93,9 +94,9 @@ export function ClinicProfilePage() {
       {([['general', 'General settings'], ['appearance', 'Branding'], ['professionals', 'Clinician credentials'],
         ['documents', 'Document templates'], ['whatsapp', 'WhatsApp Business']] as const).map(([id, label]) =>
         <button key={id} type="button" className="secondary-action" aria-current={section === id ? 'page' : undefined}
-          onClick={() => { setSection(id); setNotice(''); setError('') }}>{t(label)}</button>)}
+          onClick={() => { setSection(id); setError('') }}>{t(label)}</button>)}
     </nav>
-    {notice && <div className="notice" role="status">{t(notice)}</div>}{error && <div className="notice error" role="alert">{t(error)}</div>}
+    {error && <div className="notice error" role="alert">{t(error)}</div>}
     <form className="panel clinic-profile-form settings-section" hidden={section !== 'general' && section !== 'appearance'} onSubmit={event => void save(event)}>
       <fieldset disabled={pending}><h2>{t("Clinic details")}</h2>
         <div className="settings-section" hidden={section !== 'general'}>
@@ -127,7 +128,7 @@ export function ClinicProfilePage() {
               {preview || logoUrl ? t("Replace logo") : t("Upload logo")}
             </button>
             {(preview || logoUrl) && <button type="button" className="secondary-action" onClick={() => {
-              setPreview(''); setLogoUrl(''); setNotice(''); setError('')
+              setPreview(''); setLogoUrl(''); setError('')
             }}>{t("Remove logo")}</button>}
           </div>
           {!preview && !logoUrl.startsWith('/api/clinic/logo/') && <details open={!!logoUrl}>

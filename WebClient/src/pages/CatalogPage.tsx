@@ -5,6 +5,7 @@ import { Archive, Heart, PackagePlus, Pencil, Plus, Search, Wrench } from 'lucid
 import { canManageCommerce } from '../roles'
 import { useAuthentication } from '../auth'
 import { commerceApi, type CatalogItem, type CatalogItemInput, type CommerceKind } from '../commerce'
+import { useSuccessBanner } from '../successBanner'
 import '../commerce.css'
 
 const currency = { format: formatMoney }
@@ -12,6 +13,7 @@ const emptyForm = { name: '', description: '', category: '', sku: '', unit: 'eac
 
 export function CatalogPage() {
   const { t } = useTranslation()
+  const showSuccess = useSuccessBanner()
 
   const { currentUser } = useAuthentication()
   const canManageCatalog = canManageCommerce(currentUser)
@@ -103,7 +105,7 @@ export function CatalogPage() {
     setNotice('')
     try {
       await commerceApi.saveCatalogItem(kind, input, editing?.id, editing?.version)
-      setNotice(t("{{value0}} saved.", { value0: t(kind) }))
+      showSuccess(t("{{value0}} saved.", { value0: t(kind) }))
       setForm(emptyForm)
       setEditing(null)
       await load()

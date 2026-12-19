@@ -59,7 +59,8 @@ Require(product.StockOnHand == 17m && product.UnitPrice == 19.95m &&
 var zero = await db.Products.SingleAsync(item => item.Id == "upgrade-zero");
 Require(zero.StockOnHand == 0 && zero.UnitPrice == 0.25m, "Zero stock and fractional price must survive upgrade.");
 var patient = await db.Patients.SingleAsync(item => item.Id == "upgrade-patient");
-Require(!patient.IsActive && patient.Name == "Archived Luna", "Inactive clinical rows must remain inactive and preserved.");
+Require(!patient.IsActive && patient.Name == "Archived Luna" && patient.EstimatedAgeMonths is null && patient.EstimatedAgeRecordedOn is null,
+    "Inactive clinical rows must remain intact and missing ages must remain unknown.");
 var consultation = await db.Consultations.SingleAsync(item => item.Id == "upgrade-consultation");
 Require(consultation.Status == "Completed" && consultation.ClinicalNotes == "Preserved notes" &&
     consultation.Diagnosis == "Preserved diagnosis" && consultation.Version == 1,

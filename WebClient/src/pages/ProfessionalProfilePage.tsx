@@ -3,13 +3,14 @@ import { apiFetch, ensureSuccess, getJson, type Clinician } from '../api'
 import { useAuthentication } from '../auth'
 import { ClinicianCredentialsFields } from '../components/ClinicianCredentialsFields'
 import { useTranslation } from '../useTranslation'
+import { useSuccessBanner } from '../successBanner'
 
 export function ProfessionalProfilePage() {
   const { t } = useTranslation()
+  const showSuccess = useSuccessBanner()
   const { currentUser } = useAuthentication()
   const [clinician, setClinician] = useState<Clinician | null>(null)
   const [error, setError] = useState('')
-  const [saved, setSaved] = useState(false)
   const [pending, setPending] = useState(false)
 
   useEffect(() => {
@@ -29,7 +30,7 @@ export function ProfessionalProfilePage() {
     event.preventDefault()
     if (!clinician || pending) return
     const form = new FormData(event.currentTarget)
-    setPending(true); setError(''); setSaved(false)
+    setPending(true); setError('')
     try {
       await ensureSuccess(await apiFetch(`/api/clinicians/${encodeURIComponent(clinician.objectId)}/credentials`, {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
@@ -38,7 +39,7 @@ export function ProfessionalProfilePage() {
           professionalTitles: form.get('professionalTitles'), licenseNumber: form.get('licenseNumber'),
         }),
       }))
-      setSaved(true)
+      showSuccess(t('Settings saved. Existing clinical records keep their credential snapshots.'))
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Professional profile could not be saved.')
     } finally { setPending(false) }
@@ -46,7 +47,6 @@ export function ProfessionalProfilePage() {
 
   return <>
     <header className="page-header"><h1>{t("My professional profile")}</h1></header>
-    {saved && <div className="notice" role="status">{t("Settings saved. Existing clinical records keep their credential snapshots.")}</div>}
     {error && <div className="notice error" role="alert">{t(error)}</div>}
     {clinician ? <section className="panel clinician-credentials">
       <h2>{t("Clinician credentials")}</h2>

@@ -5,9 +5,11 @@ import { useAuthentication } from '../auth'
 import { canRecordCare } from '../roles'
 import { apiFetch, ensureSuccess, getJson, type ScheduleAppointment, type Clinician, type ClinicProfile } from '../api'
 import { appointmentReasons, clinicDateTime } from '../schedule'
+import { useSuccessBanner } from '../successBanner'
 
 export function AppointmentsPage() {
   const { t } = useTranslation()
+  const showSuccess = useSuccessBanner()
 
   const [params] = useSearchParams()
   const navigate = useNavigate()
@@ -20,7 +22,6 @@ export function AppointmentsPage() {
   const [date, setDate] = useState('')
   const [time, setTime] = useState('')
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
   const [pending, setPending] = useState(false)
   const requestedId = params.get('appointmentId')
   const canStart = canRecordCare(currentUser?.role)
@@ -47,7 +48,7 @@ export function AppointmentsPage() {
 
   function select(item: ScheduleAppointment) {
     if (!zone) return
-    setSelected(item); setError(''); setNotice('')
+    setSelected(item); setError('')
     const local = clinicDateTime(item.startsAt, zone)
     setDate(local.date); setTime(local.time)
   }
@@ -65,7 +66,7 @@ export function AppointmentsPage() {
       await ensureSuccess(response)
       const updated = await response.json() as ScheduleAppointment
       setSelected(updated); setAppointments(items => items.map(item => item.id === updated.id ? updated : item))
-      setNotice('Appointment updated.')
+      showSuccess(t('Appointment updated.'))
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Appointment could not be saved.') }
     finally { setPending(false) }
   }
@@ -90,7 +91,6 @@ export function AppointmentsPage() {
     <header className="page-header"><h1>{t("Appointments")}</h1><Link to="/schedule">{t("Schedule a visit")}</Link></header>
     <p>{t("Clinic time zone:")} {zone ?? t("Loading...")}</p>
     {error && <div className="notice error" role="alert">{t(error)}</div>}
-    {notice && <div className="notice" role="status">{t(notice)}</div>}
     <section className="schedule-layout">
       <section className="panel"><label>{t("Month")}<input type="month" value={month} onChange={event => { setMonth(event.target.value); setSelected(null) }} /></label>
         {appointments.map(item => <button className="appointment-management-row" type="button" key={item.id} onClick={() => select(item)}>

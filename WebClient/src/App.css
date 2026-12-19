@@ -56,6 +56,15 @@
 .clinical-workspace > * { min-width: 0; }
 .clinical-workspace .consultation-form { max-width: none; }
 .clinical-workspace .prescription-item { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.clinical-workspace .consultation-form .prescription-item {
+  grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end;
+  padding: 12px; border: 1px solid var(--line); border-radius: 8px; gap: 8px;
+}
+.prescription-item :is(.medication-input-name, .medication-input-directions, .notice) { grid-column: 1 / -1; }
+.prescription-item .icon-button { justify-self: start; }
+@media (max-width: 350px) {
+  .clinical-workspace .consultation-form .prescription-item { grid-template-columns: minmax(0, 1fr); }
+}
 .clinical-workspace .panel-heading { flex-wrap: wrap; gap: 12px; }
 .clinical-workspace a { display: inline-block; margin: 8px 12px 0 0; }
 .clinical-workspace .consultation-form fieldset { align-content: start; }
@@ -272,6 +281,8 @@ nav { display: grid; gap: 5px; } nav a { color: var(--muted); text-decoration: n
 .record-edit-form .toggle-field { display: flex; align-items: center; gap: 8px; }
 .record-edit-form .toggle-field input { width: auto; }
 .record-edit-form .secondary-action { justify-self: start; align-self: end; }
+.patient-age-estimate:not([hidden]) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.record-edit-form .patient-age-estimate, .patient-age-estimate small { grid-column: 1 / -1; }
 .patient-consultation-history { margin-top: 20px; }
 .patient-consultation-history .panel-heading { align-items: center; }
 .history-list a { display: grid; grid-template-columns: 100px 1fr auto; gap: 12px; color: var(--ink); text-decoration: none; padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
@@ -582,3 +593,18 @@ nav { display: grid; gap: 5px; } nav a { color: var(--muted); text-decoration: n
 .appointment-list:empty { display: none; }
 .panel > :is(.record-details, .empty-state) + .secondary-action { margin-top: 16px; }
 .workspace > :is(.content-grid, .panel, .metrics) + :is(.panel, .content-grid, .metrics) { margin-top: var(--section-gap); }
+.success-banner {
+  position: fixed;
+  z-index: 1000;
+  top: max(1rem, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 2rem);
+  padding: .8rem 1.15rem;
+  border-radius: .6rem;
+  background: #17653c;
+  color: #fff;
+  box-shadow: 0 4px 18px #0003;
+  pointer-events: none;
+}

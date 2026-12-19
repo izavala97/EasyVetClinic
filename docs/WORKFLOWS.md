@@ -30,7 +30,9 @@ Clinic administrators choose a default country under **Clinic profile > General 
 
 Clinic and guardian addresses retain the original free-text address and additionally store neighborhood, postal code, state/province, and country. Existing address text and phone digits are not rewritten. Existing clinics and guardians are assigned Mexico by the migration, but their phone country is **unconfirmed** because an old number may already include a country code. Open each guardian, verify the country and national numbers, then save before relying on international dialing. Changing the clinic default affects new guardians, not existing contacts.
 
-From **Today**, search by patient, guardian or phone, or resume a visit from the active queue. In a consultation, switch between **Clinical notes**, **History**, **Care**, **Files** and **Charges** without leaving the draft. Expand a previous visit to review its notes and prescription. The asterisk marks unsaved work. Save progress before closing the tab; switching sections is not an autosave.
+From **Today**, search by patient, guardian or phone, or resume a visit from the active queue. In a consultation, switch between **Clinical notes**, **History**, **Care**, **Files** and **Charges** without leaving the draft. Expand a previous visit to review its notes and prescription. Clinical changes are saved after two seconds without editing. Check the save status before leaving; changes still being saved, failed saves and conflicts require attention. Navigation and closing the tab warn about unsaved changes.
+
+Incomplete medications are retained in a private server-side draft for that user and consultation; they do not replace the official prescription until every medication has a name, presentation and dosage directions. Reopening the consultation restores that user's draft. A failed save can be retried. When the official record changes elsewhere, review the conflict before explicitly applying your draft over the latest record. If the same user's draft changed in another tab, do not overwrite it; preserve any unsaved text and reload to review the saved version. Completing care and printing remain explicit actions.
 
 Opening **Checkout** from a patient filters pending and past accounts to that patient. Review existing accounts before creating another. **Exact cash** fills the amount and cash received; **Full balance** fills the amount for other methods. Neither action submits payment. Confirm the amount and method before selecting **Record payment**.
 
@@ -77,11 +79,13 @@ Products supplied externally can appear in a prescription without appearing in t
 
 ## Clinical records
 
-Clinical saves include an expected version. Conflicting edits must be reloaded rather than overwriting another user's work. The consultation screen shows unsaved/saved state and guards navigation, reload, and clinic switching.
+Clinical saves include expected versions for the official record and the user's draft. Concurrent changes never silently overwrite a different version. The consultation screen shows unsaved/saved state and guards navigation, reload, and clinic switching.
 
 Veterinarians, clinic administrators and platform support can select **Edit clinical record** on a completed visit, then save corrections directly. The visit remains completed, and previous field values are not retained as a correction history. **Last saved** shows the time of the most recent clinical save; older records without a stored timestamp show **Not recorded**. It does not record who made the change. The migration permanently deletes existing amendments; back up the database before applying it, as rolling back cannot restore those notes. Cancelled visits cannot be edited. Cancellation retains the visit and its reason. Financial accounts are not silently cancelled when clinical care is cancelled. Previously printed or sent prescriptions are not replaced when a record is corrected.
 
 Prescription item identifiers survive edits. Before starting care, set the veterinarian's full name, titles, professional license and professional phone under **Clinic profile → Clinician credentials**. Each consultation retains these details, falling back to the account display name when no professional name is configured. Later changes do not alter existing visits. Missing credentials are marked as not recorded. Prescriptions show current patient details, age at the visit, latest recorded weight and the primary guardian's name, phone and available address.
+
+Medication, presentation and concentration fields accept custom text. Medication names and concentrations are suggested from the selected clinic's prescription history; concentration suggestions match the entered medication. Presentation suggestions include common forms and do not restrict custom entries.
 
 ### Shared prescription template
 
@@ -135,6 +139,8 @@ The SQLite and SQL Server `AddClinicLanguage` migrations add the preference with
 ## Patient intake and scheduling
 
 Only patient name, species, and a guardian relationship are required for initial intake. Unknown demographics and unassessed allergies can remain unspecified. Select the primary guardian explicitly when linking existing contacts.
+
+When the birth date is unknown, record an estimated age in years and months instead, including zero when known. The estimate is stored separately with the clinic-local date when it was recorded. Prescriptions and generated PDFs show an approximate age at the visit, calculated forward from that date. Age is unavailable for a visit before the estimate was recorded. A known birth date takes priority; changing unrelated patient details does not reset the estimate's reference date.
 
 From **Schedule**, select **Register patient and guardian** to keep the visit slot and return with the new patient selected. Registering a guardian separately preselects that contact on the new patient form.
 

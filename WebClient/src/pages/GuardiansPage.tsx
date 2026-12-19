@@ -1,4 +1,5 @@
 import { useTranslation } from '../useTranslation'
+import { useSuccessBanner } from '../successBanner'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ChevronRight, Search, UserRound, UserRoundPlus } from 'lucide-react'
 import { Link } from 'react-router-dom'
@@ -9,13 +10,13 @@ import { phoneWithCountry } from '../contactDetails'
 
 export function GuardiansPage() {
   const { t } = useTranslation()
+  const showSuccess = useSuccessBanner()
 
   const [contacts, setContacts] = useState<Guardian[]>([])
   const [selected, setSelected] = useState<Guardian | null>(null)
   const [query, setQuery] = useState('')
   const [error, setError] = useState('')
   const [loadError, setLoadError] = useState('')
-  const [notice, setNotice] = useState('')
   const [pending, setPending] = useState(false)
   const [loading, setLoading] = useState(true)
   const editor = useRef<HTMLFormElement>(null)
@@ -40,14 +41,14 @@ export function GuardiansPage() {
   async function save(event: FormEvent) {
     event.preventDefault()
     if (!selected || pending) return
-    setPending(true); setError(''); setNotice('')
+    setPending(true); setError('')
     try {
       const response = await apiFetch(`/api/guardians/${selected.id}`, {
         method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(selected),
       })
       await ensureSuccess(response)
       const updated = await response.json() as Guardian
-      setSelected(updated); setContacts(items => items.map(item => item.id === updated.id ? updated : item)); setNotice('Guardian updated.')
+      setSelected(updated); setContacts(items => items.map(item => item.id === updated.id ? updated : item)); showSuccess(t('Guardian updated.'))
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Contact could not be saved.') }
     finally { setPending(false) }
   }
@@ -55,14 +56,14 @@ export function GuardiansPage() {
   return <>
     <header className="page-header"><div><p className="eyebrow">{t("Clinical records")}</p><h1>{t("Guardians")}</h1></div>
       <Link className="primary-action" to="/guardians/new"><UserRoundPlus size={18} />{t("Register guardian")}</Link></header>
-    {error && <div className="notice error" role="alert">{t(error)}</div>}{notice && <div className="notice" role="status">{t(notice)}</div>}
+    {error && <div className="notice error" role="alert">{t(error)}</div>}
     <section className={`guardian-directory${selected ? ' has-selection' : ''}`}><section className="panel guardian-directory-list">
       <label htmlFor="guardian-search">{t("Search contacts")}</label>
       <div className="search-field"><Search size={18} aria-hidden="true" /><input id="guardian-search" type="search" value={query} onChange={event => { setLoading(true); setQuery(event.target.value) }} placeholder={t("Name or phone")} /></div>
       {loading ? <p className="loading-state" role="status">{t("Loading...")}</p> : loadError ? <p className="notice error" role="alert">{t(loadError)}</p> : <>
         <div className="guardian-results">
           {contacts.map(contact => <button className="guardian-result" key={contact.id} type="button" aria-pressed={selected?.id === contact.id}
-            onClick={() => { setSelected(contact); setNotice('') }}>
+            onClick={() => { setSelected(contact) }}>
             <span className="guardian-result-icon"><UserRound size={20} aria-hidden="true" /></span>
             <span className="guardian-result-details"><strong>{contact.name}</strong><small>{phoneWithCountry(contact.phone, contact.phoneCountry, contact.phoneCountryConfirmed)}</small></span>
             <ChevronRight className="guardian-result-arrow" size={18} aria-hidden="true" />

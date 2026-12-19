@@ -43,6 +43,8 @@ export type Patient = {
   lastVisit: string
   distinguishingFeatures: string
   dateOfBirth: string | null
+  estimatedAgeMonths: number | null
+  estimatedAgeRecordedOn: string | null
   photoUrl: string
   isActive: boolean
   guardians: Guardian[]
@@ -135,6 +137,7 @@ export type Consultation = {
 
 export type PrescriptionItem = {
   id?: string
+  clientKey?: string
   medicationName: string
   presentation: string
   concentration: string

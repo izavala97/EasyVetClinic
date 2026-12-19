@@ -4,7 +4,7 @@ import boldFont from 'pdfmake/fonts/Roboto/Roboto-Medium.ttf?url'
 import type { ClinicProfile, Consultation, Patient } from './api'
 import { apiFetch, ensureSuccess } from './api'
 import { noteBlocks, noteTokens } from './notes'
-import { canPrintPrescription, certificateAge, prescriptionHeader } from './printing'
+import { canPrintPrescription, patientAge, prescriptionHeader } from './printing'
 import { clinicDateTime } from './schedule'
 import { themes } from './themes'
 import i18n from './i18n'
@@ -56,7 +56,7 @@ export async function prescriptionPdf(visit: Consultation, clinic: ClinicProfile
   if (header.address) content.push({ text: header.address })
   content.push(field(t('Date'), header.date), title(t('Veterinary prescription')), field(t('Patient'), patient.name),
     field(t('Species'), t(patient.species)), field(t('Breed'), patient.breed), field(t('Sex'), t(patient.sex || 'Unknown')),
-    field(t('Age'), certificateAge(patient.dateOfBirth, clinicDateTime(visit.startedAt, clinic.timeZoneId).date)),
+    field(t('Age'), patientAge(patient, clinicDateTime(visit.startedAt, clinic.timeZoneId).date)),
     field(t('Latest weight:'), patient.weight), field(t('Color'), patient.color), field(t('Guardian'), patient.guardianName),
     field(t('Phone'), phoneWithCountry(patient.guardianPhone, guardian?.phoneCountry ?? '', guardian?.phoneCountryConfirmed ?? false)))
   if (guardian && formattedAddress(guardian)) content.push(field(t('Address'), formattedAddress(guardian)))

@@ -4,11 +4,13 @@ import { useTranslation } from '../useTranslation'
 import { useEffect, useState } from 'react'
 import { apiFetch, ensureSuccess, getJson, type ClinicUser, type CreatedInvitation, type Invitation } from '../api'
 import { useAuthentication } from '../auth'
+import { useSuccessBanner } from '../successBanner'
 
 const roles = ['ClinicAdmin', 'Veterinarian', 'Staff']
 
 export function ClinicAdminPage() {
   const { t } = useTranslation()
+  const showSuccess = useSuccessBanner()
 
   const { refreshCurrentUser } = useAuthentication()
   const [users, setUsers] = useState<ClinicUser[]>([])
@@ -49,6 +51,7 @@ export function ClinicAdminPage() {
       setCreated(invitation)
       form.reset()
       await load()
+      showSuccess(t('Invitation created.'))
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Invitation could not be created.')
     } finally { setBusy(false) }
@@ -66,6 +69,7 @@ export function ClinicAdminPage() {
       }))
       await refreshCurrentUser()
       await load()
+      showSuccess(t('Staff access updated.'))
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Staff access could not be updated.')
     } finally { setBusy(false) }
@@ -95,6 +99,7 @@ export function ClinicAdminPage() {
       }))
       if (created?.invitation.id === invitation.id) setCreated(null)
       await load()
+      showSuccess(t('Invitation approved.'))
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Invitation could not be approved.')
     } finally { setBusy(false) }

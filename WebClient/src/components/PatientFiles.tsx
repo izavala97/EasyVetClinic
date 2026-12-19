@@ -6,6 +6,7 @@ import i18n from '../i18n'
 import { NotePhoto } from './ClinicalNotes'
 import type { AttachmentPicker } from './RichField'
 import { ProfilePhotoEditor } from './ProfilePhotoEditor'
+import { useSuccessBanner } from '../successBanner'
 
 type Attachment = {
   id: string
@@ -42,6 +43,7 @@ export function PatientFiles({ patientId, canUpload, canDelete, onPortrait, port
   onPortrait: (url: string) => void
 }) {
   const { t } = useTranslation()
+  const showSuccess = useSuccessBanner()
   const endpoint = `/api/patients/${patientId}/files`
   const [files, setFiles] = useState<Attachment[] | null>(null)
   const [error, setError] = useState('')
@@ -109,6 +111,7 @@ export function PatientFiles({ patientId, canUpload, canDelete, onPortrait, port
       resetUpload()
       if (picker) picker.insert(saved.id, saved.fileName, true)
       else setSavedName(saved.fileName)
+      showSuccess(t('File saved.'))
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Upload failed.')
     } finally { setBusy(false) }
@@ -133,6 +136,7 @@ export function PatientFiles({ patientId, canUpload, canDelete, onPortrait, port
         await ensureSuccess(response)
         const { fileName }: { fileName: string } = await response.json()
         setFiles(current => current?.map(item => item.id === file.id ? { ...item, fileName } : item) ?? null)
+        showSuccess(t('Photo renamed.'))
       }
       if (opened?.file.id === file.id) setOpened(null)
     } catch (cause) {
@@ -175,6 +179,7 @@ export function PatientFiles({ patientId, canUpload, canDelete, onPortrait, port
     onPortrait(`${endpoint}/${saved.id}`)
     setPortraitSource(undefined)
     setOpened(null)
+    showSuccess(t('Profile photo saved.'))
   }
 
   function source(label: string, icon: React.ReactNode, mode: 'camera' | 'gallery' | 'file') {

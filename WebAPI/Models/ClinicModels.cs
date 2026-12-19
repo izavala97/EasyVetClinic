@@ -17,7 +17,9 @@ public sealed record PatientSummary(
     DateOnly? DateOfBirth,
     string PhotoUrl,
     bool IsActive,
-    IReadOnlyList<GuardianSummary> Guardians);
+    IReadOnlyList<GuardianSummary> Guardians,
+    int? EstimatedAgeMonths,
+    DateOnly? EstimatedAgeRecordedOn);
 
 public sealed record GuardianSummary(
     string Id,
@@ -73,7 +75,9 @@ public sealed record CreatePatientRequest(
     string? Color = null,
     string? Allergies = null,
     string? PrimaryGuardianId = null,
-    CreateGuardianRequest? NewGuardian = null);
+    CreateGuardianRequest? NewGuardian = null,
+    DateOnly? DateOfBirth = null,
+    int? EstimatedAgeMonths = null);
 
 public sealed record UpdatePatientRequest(
     string Name,
@@ -85,7 +89,9 @@ public sealed record UpdatePatientRequest(
     string? Allergies,
     string DistinguishingFeatures,
     DateOnly? DateOfBirth,
-    bool IsActive);
+    bool IsActive,
+    int? EstimatedAgeMonths = null,
+    bool UpdateEstimatedAge = false);
 
 public sealed record WeightRecordSummary(string Id, decimal Value, string Unit, DateOnly MeasuredOn, string RecordedBy);
 
@@ -230,9 +236,16 @@ public sealed record UpdateConsultationRequest(
     string Instructions,
     string Status,
     IReadOnlyList<PrescriptionItemRequest> PrescriptionItems,
-    int? ExpectedVersion = null);
+    int? ExpectedVersion = null,
+    int? ExpectedDraftVersion = null);
 
-public sealed record PrescriptionItemRequest(string MedicationName, string Presentation, string Concentration, string DosageDirections, int SortOrder, string? Id = null);
+public sealed record PrescriptionItemRequest(string MedicationName, string Presentation, string Concentration, string DosageDirections, int SortOrder, string? Id = null, string? ClientKey = null);
+
+public sealed record ClinicalDraftContent(string ChiefComplaint, string ClinicalNotes, string Diagnosis,
+    string Instructions, IReadOnlyList<PrescriptionItemRequest> PrescriptionItems);
+public sealed record SaveClinicalDraftRequest(ClinicalDraftContent Content, int BaseVersion, int ExpectedDraftVersion, bool Rebase = false);
+public sealed record ClinicalDraftSummary(ClinicalDraftContent Content, int BaseVersion, int Version, DateTimeOffset UpdatedAt);
+public sealed record PrescriptionSuggestions(IReadOnlyList<string> Medications, IReadOnlyList<string> Concentrations);
 
 public sealed record DocumentDraft(
     string Type,

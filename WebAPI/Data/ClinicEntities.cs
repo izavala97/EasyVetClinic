@@ -62,6 +62,8 @@ public sealed class Patient
     public string Allergies { get; set; } = string.Empty;
     public string DistinguishingFeatures { get; set; } = string.Empty;
     public DateOnly? DateOfBirth { get; set; }
+    public int? EstimatedAgeMonths { get; set; }
+    public DateOnly? EstimatedAgeRecordedOn { get; set; }
     public string PhotoUrl { get; set; } = string.Empty;
     public bool IsActive { get; set; } = true;
     public DateOnly? LastVisit { get; set; }
@@ -119,6 +121,19 @@ public sealed class Consultation
     public int Version { get; set; } = 1;
     public Patient Patient { get; set; } = null!;
     public Prescription? Prescription { get; set; }
+}
+
+public sealed class ConsultationDraft
+{
+    public string Id { get; set; } = string.Empty;
+    public string ClinicId { get; set; } = string.Empty;
+    public string ConsultationId { get; set; } = string.Empty;
+    public string AuthorObjectId { get; set; } = string.Empty;
+    public string Content { get; set; } = string.Empty;
+    public int BaseVersion { get; set; }
+    public int Version { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+    public Consultation Consultation { get; set; } = null!;
 }
 
 public sealed class WeightRecord

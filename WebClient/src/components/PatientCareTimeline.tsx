@@ -5,9 +5,11 @@ import { useAuthentication } from '../auth'
 import { canRecordCare } from '../roles'
 import { formatDate } from '../format'
 import { addCalendarMonths } from '../schedule'
+import { useSuccessBanner } from '../successBanner'
 
 export function PatientCareTimeline({ patientId, onWeightSaved }: { patientId: string; onWeightSaved: () => void }) {
   const { t } = useTranslation()
+  const showSuccess = useSuccessBanner()
 
   const { currentUser } = useAuthentication()
   const canRecord = canRecordCare(currentUser?.role)
@@ -52,6 +54,7 @@ export function PatientCareTimeline({ patientId, onWeightSaved }: { patientId: s
         setManualDue('')
       }
       form.reset()
+      showSuccess(t(kind === 'weights' ? 'Weight recorded.' : 'Vaccination recorded.'))
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'The care record could not be saved.') }
     finally { setPending(false) }
   }

@@ -4,7 +4,7 @@ import { Printer } from 'lucide-react'
 import { getJson, type ClinicProfile, type Consultation, type Patient } from '../api'
 import { documentTypes } from '../forms'
 import { ClinicHeading, ClinicLogo } from '../components/ClinicLogo'
-import { certificateAge, documentHeader } from '../printing'
+import { patientAge, documentHeader } from '../printing'
 import { clinicDateTime } from '../schedule'
 import { formatDateTime } from '../format'
 import { useTranslation } from '../useTranslation'
@@ -67,7 +67,7 @@ function Draft({ patientId, formId, consultationId }: { patientId?: string; form
       <Field label={t("Patient")} initial={patient.name} /><Field label={t("Species")} initial={t(patient.species)} />
       <Field label={t("Breed")} initial={patient.breed} /><Field label={t("Sex")} initial={t(patient.sex)} />
       <Field label={t("Color")} initial={patient.color} /><Field label={t("Weight")} initial={patient.weight} />
-      <Field label={t("Age")} initial={certificateAge(patient.dateOfBirth, clinicDateTime(issued, clinic.timeZoneId).date)} />
+      <Field label={t("Age")} initial={patientAge(patient, clinicDateTime(issued, clinic.timeZoneId).date)} />
       <Field label={t("Guardian")} initial={patient.guardianName} /><Field label={t("Phone")} initial={phoneWithCountry(patient.guardianPhone, guardian?.phoneCountry ?? '', guardian?.phoneCountryConfirmed ?? false)} />
       <Field label={t("Address")} initial={guardian ? formattedAddress(guardian) : ''} />
       {form?.fields.map(key => <Field key={key} label={t(key)} initial={key === 'Identity number' ? guardian?.identityNumber : ''} />)}

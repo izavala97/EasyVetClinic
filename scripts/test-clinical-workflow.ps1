@@ -146,6 +146,31 @@ try {
         newGuardian = @{ name = 'Guardian'; phone = '5550100' }
     } 201
     Check ($patient.guardianName -eq 'Guardian') 'Combined intake should create and link the guardian.'
+    $agePatient = Request $staff 'patients' 'POST' @{
+        name = 'Estimated age'; species = 'Canine'; newGuardian = @{ name = 'Age guardian'; phone = '5550199' }; estimatedAgeMonths = 15
+    } 201
+    Check ($agePatient.estimatedAgeMonths -eq 15 -and $agePatient.estimatedAgeRecordedOn) 'Estimated ages must retain their reference date.'
+    $ageUpdate = @{
+        name = 'Estimated age'; species = 'Canine'; breed = ''; sex = 'Unknown'; color = ''
+        distinguishingFeatures = ''; dateOfBirth = $null; isActive = $true
+    }
+    $unchangedAge = Request $staff "patients/$($agePatient.id)" 'PUT' $ageUpdate
+    Check ($unchangedAge.estimatedAgeMonths -eq 15 -and $unchangedAge.estimatedAgeRecordedOn -eq $agePatient.estimatedAgeRecordedOn) 'Unrelated updates must not reset an estimated age reference.'
+    $ageUpdate.updateEstimatedAge = $true; $ageUpdate.estimatedAgeMonths = 0
+    $zeroAge = Request $staff "patients/$($agePatient.id)" 'PUT' $ageUpdate
+    Check ($zeroAge.estimatedAgeMonths -eq 0 -and $zeroAge.estimatedAgeRecordedOn) 'A zero-month estimate must not become unknown.'
+    $ageUpdate.estimatedAgeMonths = -1
+    $null = Request $staff "patients/$($agePatient.id)" 'PUT' $ageUpdate 400
+    $ageUpdate.estimatedAgeMonths = 2401
+    $null = Request $staff "patients/$($agePatient.id)" 'PUT' $ageUpdate 400
+    $ageUpdate.estimatedAgeMonths = 12; $ageUpdate.dateOfBirth = '2025-01-01'
+    $null = Request $staff "patients/$($agePatient.id)" 'PUT' $ageUpdate 400
+    $ageUpdate.estimatedAgeMonths = $null
+    $knownAge = Request $staff "patients/$($agePatient.id)" 'PUT' $ageUpdate
+    Check ($knownAge.dateOfBirth -eq '2025-01-01' -and $null -eq $knownAge.estimatedAgeMonths -and $null -eq $knownAge.estimatedAgeRecordedOn) 'A known birth date replaces the estimate.'
+    $ageUpdate.dateOfBirth = $null; $ageUpdate.estimatedAgeMonths = $null
+    $unknownAge = Request $staff "patients/$($agePatient.id)" 'PUT' $ageUpdate
+    Check ($null -eq $unknownAge.dateOfBirth -and $null -eq $unknownAge.estimatedAgeMonths -and $null -eq $unknownAge.estimatedAgeRecordedOn) 'An explicitly cleared estimate must remain unknown.'
     $legacyContact = Request $staff "guardians/$($patient.guardianId)"
     Check ($legacyContact.phoneCountry -eq 'CA' -and $legacyContact.addressCountry -eq 'CA' -and !$legacyContact.phoneCountryConfirmed) 'Omitted country fields use the clinic default without assuming that a legacy client supplied a national number.'
     $updatedContact = Request $staff "guardians/$($patient.guardianId)" 'PUT' @{
@@ -305,14 +330,35 @@ try {
     $null = Request $vet 'clinicians/vet/credentials' 'PUT' @{ professionalTitles = 'DVM'; licenseNumber = 'TEST-456'; professionalName = 'Updated Name'; professionalPhone = '5550102' } 204
     $original = Request $vet "consultations/$($visit.id)"
     Check ($original.clinicianName -eq 'Alex Sample' -and $original.clinicianPhone -eq '5550101' -and $original.clinicianLicenseNumber -eq 'TEST-123') 'Reprints must preserve the original professional contact details.'
-    $save = @{ chiefComplaint = 'Routine'; clinicalNotes = 'Healthy'; diagnosis = 'Wellness'; instructions = 'Follow up'; status = 'InProgress'; prescriptionItems = @(@{ medicationName = 'External medication'; presentation = 'Tablet'; concentration = ''; dosageDirections = 'As directed'; sortOrder = 0 }); expectedVersion = $visit.version }
+    $save = @{ chiefComplaint = 'Routine'; clinicalNotes = 'Healthy'; diagnosis = 'Wellness'; instructions = 'Follow up'; status = 'InProgress'
+        prescriptionItems = @(
+            @{ medicationName = 'External medication'; presentation = 'Tablet'; concentration = '3 mg/ml'; dosageDirections = 'As directed'; sortOrder = 0 }
+            @{ medicationName = 'Other medication'; presentation = 'Capsule'; concentration = '9 mg'; dosageDirections = 'As directed'; sortOrder = 1 }
+        ); expectedVersion = $visit.version }
     $null = Request $staff "consultations/$($visit.id)" 'PUT' $save 403
     $null = Request $admin "consultations/$($visit.id)" 'PUT' $save 403
+    $draftInput = @{ content = @{ chiefComplaint = 'Draft'; clinicalNotes = ''; diagnosis = ''; instructions = ''
+        prescriptionItems = @(@{ medicationName = ''; presentation = ''; concentration = ''; dosageDirections = ''; sortOrder = 0 }) }
+        baseVersion = $visit.version; expectedDraftVersion = 0 }
+    $draft = Request $vet "consultations/$($visit.id)/draft" 'PUT' $draftInput
+    Check ($draft.version -eq 1 -and $draft.content.prescriptionItems[0].medicationName -eq '') 'Incomplete medications must persist in a separate draft.'
+    $null = Request $staff "consultations/$($visit.id)/draft" 'GET' $null 403
+    $null = Request $admin "consultations/$($visit.id)/draft" 'GET' $null 403
+    $null = Request $owner "consultations/$($visit.id)/draft" 'GET' $null 404 $other.id
+    $null = Request $vet "consultations/$($visit.id)/draft" 'PUT' $draftInput 409
+    $reloadedDraft = Request $vet "consultations/$($visit.id)/draft"
+    Check ($reloadedDraft.content.chiefComplaint -eq 'Draft' -and $reloadedDraft.version -eq 1) 'A saved draft must be recoverable.'
+    $draftInput.content = $save; $draftInput.expectedDraftVersion = $draft.version
+    $draft = Request $vet "consultations/$($visit.id)/draft" 'PUT' $draftInput
+    $save.expectedDraftVersion = $draft.version
     $saved = Request $vet "consultations/$($visit.id)" 'PUT' $save
+    $null = Request $vet "consultations/$($visit.id)/draft" 'GET' $null 204
+    $save.Remove('expectedDraftVersion')
     Check ($null -ne $saved.prescriptionLastUpdatedAt) 'The first clinical save must record its timestamp.'
     $null = Request $vet "consultations/$($visit.id)" 'PUT' $save 409
     $save.expectedVersion = $saved.version
     $save.prescriptionItems[0].id = $saved.prescriptionItems[0].id
+    $save.prescriptionItems[1].id = $saved.prescriptionItems[1].id
     $save.status = 'Completed'
     $completed = Request $vet "consultations/$($visit.id)" 'PUT' $save
     Check ($completed.prescriptionItems[0].id -eq $saved.prescriptionItems[0].id) 'Prescription identifiers should remain stable.'
@@ -340,6 +386,12 @@ try {
     $resaved = Request $vet "consultations/$($visit.id)" 'PUT' $save
     Check ([DateTimeOffset]$resaved.prescriptionLastUpdatedAt -gt [DateTimeOffset]$corrected.prescriptionLastUpdatedAt) 'Every successful save must update the timestamp, even without content changes.'
     $corrected = $resaved
+    $suggestions = Request $vet 'prescription-suggestions?query=eXtErNaL&medication=eXtErNaL%20medication'
+    Check ($suggestions.medications -contains 'External medication' -and @($suggestions.concentrations).Count -eq 1 -and
+        $suggestions.concentrations[0] -eq '3 mg/ml') 'Suggestions must be case insensitive and limit concentrations to the selected medication.'
+    $null = Request $staff 'prescription-suggestions' 'GET' $null 403
+    $otherSuggestions = Request $owner 'prescription-suggestions?query=External' 'GET' $null 200 $other.id
+    Check ($otherSuggestions.medications.Count -eq 0) 'Prescription suggestions must not leak across clinics.'
     $persisted = Request $staff "consultations/$($visit.id)"
     Check ($persisted.diagnosis -eq 'Veterinarian correction' -and $persisted.instructions -eq 'Updated follow-up') 'Corrections must remain available after reloading.'
     Check ([DateTimeOffset]$persisted.prescriptionLastUpdatedAt -eq [DateTimeOffset]$corrected.prescriptionLastUpdatedAt) 'The last-saved timestamp must survive reloading.'

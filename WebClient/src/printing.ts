@@ -3,8 +3,8 @@ import { stylePrintWindow } from './themes.ts'
 import type { AccountReceipt } from './commerce'
 import i18n from './i18n.ts'
 import { formatDate, formatDateTime, formatMoney } from './format.ts'
-import type { ClinicProfile, Consultation, VaccinationRecord } from './api'
-import { clinicDateTime } from './schedule.ts'
+import type { ClinicProfile, Consultation, Patient, VaccinationRecord } from './api'
+import { addCalendarMonths, clinicDateTime } from './schedule.ts'
 import { formattedAddress } from './contactDetails.ts'
 
 export function hasPrescriptionContent(visit: Pick<Consultation, 'instructions' | 'prescriptionItems'>) {
@@ -51,9 +51,24 @@ export function certificateAge(birth: string | null, today: string) {
   const [year, month, day] = today.split('-').map(Number)
   const [y, m, d] = birth.split('-').map(Number)
   const months = (year - y) * 12 + month - m - Number(day < d)
+  return formatAge(months)
+}
+
+function formatAge(months: number) {
   const unit = (value: number, unit: 'year' | 'month') =>
     new Intl.NumberFormat(i18n.language, { style: 'unit', unit, unitDisplay: 'long' }).format(value)
   return months < 12 ? unit(months, 'month') : [unit(Math.floor(months / 12), 'year'), months % 12 ? unit(months % 12, 'month') : ''].join(' ').trim()
+}
+
+export function patientAge(patient: Pick<Patient, 'dateOfBirth' | 'estimatedAgeMonths' | 'estimatedAgeRecordedOn'>, date: string) {
+  if (patient.dateOfBirth) return certificateAge(patient.dateOfBirth, date)
+  const reference = patient.estimatedAgeRecordedOn
+  if (patient.estimatedAgeMonths == null || !reference || date < reference) return ''
+  const [year, month] = date.split('-').map(Number)
+  const [referenceYear, referenceMonth] = reference.split('-').map(Number)
+  let elapsed = (year - referenceYear) * 12 + month - referenceMonth
+  if (addCalendarMonths(reference, elapsed) > date) elapsed--
+  return i18n.t('Approximately {{age}}', { age: formatAge(patient.estimatedAgeMonths + elapsed) })
 }
 
 export type PrintableDocument = { title: string; fields: Record<string, string>; preparedBy: string }

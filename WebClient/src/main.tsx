@@ -5,6 +5,7 @@ import { AuthenticationProvider } from './AuthenticationProvider'
 import { initializeAuthentication } from './auth'
 import { applyTheme } from './themes'
 import { ClinicLanguage } from './ClinicLanguage'
+import { SuccessBannerProvider } from './components/SuccessBannerProvider'
 import i18n from './i18n'
 import './index.css'
 import App from './App.tsx'
@@ -64,7 +65,7 @@ const router = createBrowserRouter(createRoutesFromElements(
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <AuthenticationProvider>
-      <ClinicLanguage><RouterProvider router={router} /></ClinicLanguage>
+      <ClinicLanguage><SuccessBannerProvider><RouterProvider router={router} /></SuccessBannerProvider></ClinicLanguage>
     </AuthenticationProvider>
   </StrictMode>,
 )

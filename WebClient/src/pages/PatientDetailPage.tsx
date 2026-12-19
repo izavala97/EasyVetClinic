@@ -14,9 +14,14 @@ import { noteSummary } from '../notes'
 import { formatAllergies } from '../format'
 import { usePatientRecord } from '../usePatientRecord'
 import { phoneWithCountry, primaryGuardianPhone } from '../contactDetails'
+import { PatientAgeFields } from '../components/PatientAgeFields'
+import { estimatedAgeFromForm } from '../patientAge'
+import { patientAge } from '../printing'
+import { useSuccessBanner } from '../successBanner'
 
 export function PatientDetailPage() {
   const { t } = useTranslation()
+  const showSuccess = useSuccessBanner()
 
   const { patientId } = useParams()
   const navigate = useNavigate()
@@ -99,6 +104,7 @@ export function PatientDetailPage() {
     event.preventDefault()
     if (!patient) return
     const form = new FormData(event.currentTarget)
+    const estimatedAgeMonths = estimatedAgeFromForm(form)
     try {
       const response = await apiFetch(`/api/patients/${patient.id}`, {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
@@ -107,12 +113,14 @@ export function PatientDetailPage() {
           color: form.get('color'), distinguishingFeatures: form.get('distinguishingFeatures'),
           allergies: clinicalAccess && form.get('allergies') !== patient.allergies.join('; ') ? form.get('allergies') : undefined,
           dateOfBirth: form.get('dateOfBirth') || null, isActive: form.get('isActive') === 'on',
+          estimatedAgeMonths, updateEstimatedAge: estimatedAgeMonths !== patient.estimatedAgeMonths,
         }),
       })
       await ensureSuccess(response)
       setPatient(await response.json() as Patient)
       setEditingPatient(false)
       setError('')
+      showSuccess(t('Patient updated.'))
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Patient information could not be updated.') }
   }
 
@@ -177,12 +185,15 @@ export function PatientDetailPage() {
             <label>{t("Color")}<input name="color" defaultValue={patient.color} /></label>
             {clinicalAccess && <label>{t("Allergies")}<input name="allergies" defaultValue={patient.allergies.join('; ')} /></label>}
             <label>{t("Distinguishing features")}<input name="distinguishingFeatures" defaultValue={patient.distinguishingFeatures} /></label>
-            <label>{t("Date of birth")}<input name="dateOfBirth" type="date" defaultValue={patient.dateOfBirth ?? ''} /></label>
+            <PatientAgeFields patient={patient} />
             <label className="toggle-field"><input name="isActive" type="checkbox" defaultChecked={patient.isActive} />{t("Active patient")}</label>
             <button className="secondary-action" type="submit"><Save size={16} />{t("Save patient")}</button>
           </form> : <dl className="record-details">
             <div><dt>{t("Species")}</dt><dd>{t(patient.species)}</dd></div>
             <div><dt>{t("Date of birth")}</dt><dd>{patient.dateOfBirth || t("Unknown")}</dd></div>
+            {!patient.dateOfBirth && patient.estimatedAgeRecordedOn && <div><dt>{t("Estimated age")}</dt><dd>
+              {patientAge(patient, patient.estimatedAgeRecordedOn)} · {t('Recorded on {{date}}', { date: patient.estimatedAgeRecordedOn })}
+            </dd></div>}
             <div><dt>{t("Breed")}</dt><dd>{patient.breed || t("Unknown")}</dd></div>
             <div><dt>{t("Sex")}</dt><dd>{t(patient.sex || 'Unknown')}</dd></div>
             <div><dt>{t("Weight")}</dt><dd>{patient.weight || t("Not recorded")}</dd></div>

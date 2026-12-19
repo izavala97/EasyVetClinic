@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
 using System.Data;
+using System.Text.Json;
 
 namespace EasyVetClinic.Api.Controllers;
 
@@ -132,6 +133,102 @@ public sealed class ConsultationsController(ClinicDbContext dbContext, CurrentCl
         return consultation is null ? NotFound() : Ok(MapConsultation(consultation));
     }
 
+    [HttpGet("consultations/{consultationId}/draft")]
+    [RequireClinicRole(ClinicRoles.Veterinarian, ClinicRoles.ClinicAdmin)]
+    public async Task<ActionResult<ClinicalDraftSummary>> GetDraft(string consultationId)
+    {
+        var consultation = await dbContext.Consultations.AsNoTracking()
+            .SingleOrDefaultAsync(item => item.ClinicId == ClinicId && item.Id == consultationId);
+        if (consultation is null) return NotFound();
+        if (currentClinic.Role == ClinicRoles.ClinicAdmin && consultation.Status != "Completed") return Forbid();
+        if (consultation.Status is not ("InProgress" or "Completed")) return Conflict();
+        var draft = await dbContext.ConsultationDrafts.AsNoTracking().SingleOrDefaultAsync(item =>
+            item.ClinicId == ClinicId && item.ConsultationId == consultationId && item.AuthorObjectId == User.FindFirstValue("oid"));
+        return draft is null ? NoContent() : Ok(MapDraft(draft));
+    }
+
+    [HttpPut("consultations/{consultationId}/draft")]
+    [RequireClinicRole(ClinicRoles.Veterinarian, ClinicRoles.ClinicAdmin)]
+    [RequestSizeLimit(262144)]
+    public async Task<ActionResult<ClinicalDraftSummary>> SaveDraft(string consultationId, SaveClinicalDraftRequest request)
+    {
+        var consultation = await dbContext.Consultations.AsNoTracking()
+            .SingleOrDefaultAsync(item => item.ClinicId == ClinicId && item.Id == consultationId);
+        if (consultation is null) return NotFound();
+        if (currentClinic.Role == ClinicRoles.ClinicAdmin && consultation.Status != "Completed") return Forbid();
+        if (consultation.Status is not ("InProgress" or "Completed")) return Conflict();
+        var actorId = User.FindFirstValue("oid")!;
+        if (actorId.Length > 200) return ValidationProblem("The user identifier is too long to save a draft.");
+        var draft = await dbContext.ConsultationDrafts.SingleOrDefaultAsync(item =>
+            item.ClinicId == ClinicId && item.ConsultationId == consultationId && item.AuthorObjectId == actorId);
+        if (draft is null)
+        {
+            if (request.ExpectedDraftVersion != 0 || request.BaseVersion < 1 || request.BaseVersion > consultation.Version)
+                return Conflict(new ProblemDetails { Title = "The consultation or draft changed. Reload before editing." });
+            draft = new ConsultationDraft
+            {
+                Id = Guid.NewGuid().ToString(), ClinicId = ClinicId, ConsultationId = consultationId,
+                AuthorObjectId = actorId, BaseVersion = request.BaseVersion
+            };
+            dbContext.ConsultationDrafts.Add(draft);
+        }
+        else
+        {
+            if (request.ExpectedDraftVersion != draft.Version ||
+                (request.Rebase ? request.BaseVersion != consultation.Version : request.BaseVersion != draft.BaseVersion))
+                return Conflict(new ProblemDetails { Title = "The consultation or draft changed. Reload before editing." });
+            if (request.Rebase) draft.BaseVersion = request.BaseVersion;
+        }
+        draft.Content = JsonSerializer.Serialize(request.Content);
+        draft.Version++;
+        draft.UpdatedAt = DateTimeOffset.UtcNow;
+        try { await dbContext.SaveChangesAsync(); }
+        catch (DbUpdateConcurrencyException) { return Conflict(new ProblemDetails { Title = "The draft changed in another session." }); }
+        catch (DbUpdateException)
+        {
+            if (await dbContext.ConsultationDrafts.AsNoTracking().AnyAsync(item =>
+                item.ConsultationId == consultationId && item.AuthorObjectId == actorId && item.Id != draft.Id))
+                return Conflict(new ProblemDetails { Title = "The draft changed in another session." });
+            throw;
+        }
+        return Ok(MapDraft(draft));
+    }
+
+    [HttpDelete("consultations/{consultationId}/draft")]
+    [RequireClinicRole(ClinicRoles.Veterinarian, ClinicRoles.ClinicAdmin)]
+    public async Task<IActionResult> DeleteDraft(string consultationId, [FromQuery] int expectedVersion)
+    {
+        var consultation = await dbContext.Consultations.AsNoTracking()
+            .SingleOrDefaultAsync(item => item.ClinicId == ClinicId && item.Id == consultationId);
+        if (consultation is null) return NotFound();
+        if (currentClinic.Role == ClinicRoles.ClinicAdmin && consultation.Status != "Completed") return Forbid();
+        var draft = await dbContext.ConsultationDrafts.SingleOrDefaultAsync(item =>
+            item.ClinicId == ClinicId && item.ConsultationId == consultationId && item.AuthorObjectId == User.FindFirstValue("oid"));
+        if (draft is null || draft.Version != expectedVersion)
+            return Conflict(new ProblemDetails { Title = "The draft changed in another session." });
+        dbContext.ConsultationDrafts.Remove(draft);
+        try { await dbContext.SaveChangesAsync(); }
+        catch (DbUpdateConcurrencyException) { return Conflict(new ProblemDetails { Title = "The draft changed in another session." }); }
+        return NoContent();
+    }
+
+    [HttpGet("prescription-suggestions")]
+    [RequireClinicRole(ClinicRoles.Veterinarian, ClinicRoles.ClinicAdmin)]
+    public async Task<ActionResult<PrescriptionSuggestions>> GetPrescriptionSuggestions([FromQuery] string? query, [FromQuery] string? medication)
+    {
+        if (query?.Length > 200 || medication?.Length > 200) return ValidationProblem("Search terms must not exceed 200 characters.");
+        var term = query?.Trim().ToLowerInvariant();
+        var selectedMedication = medication?.Trim().ToLowerInvariant();
+        var items = dbContext.PrescriptionItems.AsNoTracking().Where(item => item.Prescription.ClinicId == ClinicId);
+        var medications = await items.Where(item => item.MedicationName != "" &&
+                (string.IsNullOrEmpty(term) || item.MedicationName.ToLower().Contains(term)))
+            .Select(item => item.MedicationName).Distinct().OrderBy(name => name).Take(20).ToListAsync();
+        var concentrations = string.IsNullOrEmpty(selectedMedication) ? [] : await items
+            .Where(item => item.MedicationName.ToLower() == selectedMedication && item.Concentration != "")
+            .Select(item => item.Concentration).Distinct().OrderBy(name => name).Take(20).ToListAsync();
+        return Ok(new PrescriptionSuggestions(medications, concentrations));
+    }
+
     [HttpPut("consultations/{consultationId}")]
     [RequireClinicRole(ClinicRoles.Veterinarian, ClinicRoles.ClinicAdmin)]
     public async Task<ActionResult<ConsultationDetail>> UpdateConsultation(string consultationId, UpdateConsultationRequest request)
@@ -161,6 +258,15 @@ public sealed class ConsultationsController(ClinicDbContext dbContext, CurrentCl
             return Conflict(new ProblemDetails { Title = "Cancelled records cannot be edited and completed records cannot be reopened." });
         if (request.ExpectedVersion != consultation.Version)
             return Conflict(new ProblemDetails { Title = "The consultation changed. Reload it before saving." });
+
+        if (request.ExpectedDraftVersion is not null)
+        {
+            var draft = await dbContext.ConsultationDrafts.SingleOrDefaultAsync(item =>
+                item.ClinicId == ClinicId && item.ConsultationId == consultationId && item.AuthorObjectId == User.FindFirstValue("oid"));
+            if (draft is null || draft.Version != request.ExpectedDraftVersion || draft.BaseVersion != consultation.Version)
+                return Conflict(new ProblemDetails { Title = "The consultation or draft changed. Reload it before saving." });
+            dbContext.ConsultationDrafts.Remove(draft);
+        }
 
         var isCompleting = consultation.Status == "InProgress" && request.Status == "Completed";
         consultation.ChiefComplaint = request.ChiefComplaint.Trim();
@@ -283,4 +389,9 @@ public sealed class ConsultationsController(ClinicDbContext dbContext, CurrentCl
         consultation.ClinicianLicenseNumber,
         consultation.ClinicianPhone,
         consultation.CancellationReason);
+
+    private static ClinicalDraftSummary MapDraft(ConsultationDraft draft) => new(
+        JsonSerializer.Deserialize<ClinicalDraftContent>(draft.Content)
+            ?? throw new InvalidOperationException("The saved clinical draft has invalid content."),
+        draft.BaseVersion, draft.Version, draft.UpdatedAt);
 }

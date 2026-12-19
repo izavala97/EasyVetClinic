@@ -12,6 +12,7 @@ import { canFulfillAccount, confirmedPayment, consultationAccount, createSingleF
 import '../commerce.css'
 import i18n from '../i18n'
 import { printReceipt } from '../printing'
+import { useSuccessBanner } from '../successBanner'
 
 const currency = { format: formatMoney }
 const timeFormat = { format: formatDateTime }
@@ -211,6 +212,7 @@ function AccountWorkspace({ account, setAccount, disabled = false, showPayments 
   showPayments: boolean
 }) {
   const { t } = useTranslation()
+  const showSuccess = useSuccessBanner()
   const { currentUser } = useAuthentication()
   const canOverridePrice = canManageCommerce(currentUser)
   const canVoidAccount = canManageCommerce(currentUser) || currentUser?.role === 'Veterinarian'
@@ -287,7 +289,7 @@ function AccountWorkspace({ account, setAccount, disabled = false, showPayments 
       setError(t("Only {{value0}} {{value1}} available. No stock has been reserved yet.", { value0: item.stockOnHand, value1: item.name }))
       return
     }
-    await mutate(() => commerceApi.addAccountLine(account, item, count))
+    if (await mutate(() => commerceApi.addAccountLine(account, item, count))) showSuccess(t('Charge added.'))
   }
 
   async function updateLine(lineId: string, count: number) {
@@ -346,6 +348,7 @@ function AccountWorkspace({ account, setAccount, disabled = false, showPayments 
       setPaymentAmount('')
       setCashReceived('')
       setReference('')
+      showSuccess(t('Payment recorded.'))
     } catch (failure) {
       const uncertain = replay || !(failure instanceof CommerceError) || failure.status >= 500 || failure.status === 408
       if (!uncertain) {
@@ -378,7 +381,7 @@ function AccountWorkspace({ account, setAccount, disabled = false, showPayments 
       return
     }
     if (!window.confirm(t("Discard this account? Its history and payments will be retained. No refund or stock return will be recorded."))) return
-    await mutate(() => commerceApi.voidAccount(account, voidReason.trim()))
+    if (await mutate(() => commerceApi.voidAccount(account, voidReason.trim()))) showSuccess(t('Account discarded.'))
   }
 
   async function overrideLinePrice(event: React.FormEvent<HTMLFormElement>) {
@@ -394,6 +397,7 @@ function AccountWorkspace({ account, setAccount, disabled = false, showPayments 
       setOverrideLineId('')
       setOverridePrice('')
       setOverrideReason('')
+      showSuccess(t('Price updated.'))
     }
   }
 

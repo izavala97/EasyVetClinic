@@ -6,12 +6,14 @@ import { canManageCommerce } from '../roles'
 import { useAuthentication } from '../auth'
 import { CommerceError, commerceApi, type CatalogItem, type InventoryAdjustment, type InventoryTransaction } from '../commerce'
 import { parsePendingAdjustment, restorePending } from '../commerceOperations'
+import { useSuccessBanner } from '../successBanner'
 import '../commerce.css'
 
 const timestamp = { format: formatDateTime }
 
 export function InventoryPage() {
   const { t } = useTranslation()
+  const showSuccess = useSuccessBanner()
 
   const { currentUser } = useAuthentication()
   const canAdjust = canManageCommerce(currentUser)
@@ -65,7 +67,7 @@ export function InventoryPage() {
       sessionStorage.removeItem(pendingStorageKey)
       setPendingAdjustment(null)
       setReviewRequired(false)
-      setNotice('Stock movement recorded.')
+      showSuccess(t('Stock movement recorded.'))
       setQuantity('')
       setReason('')
       await load()

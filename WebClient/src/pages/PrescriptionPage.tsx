@@ -3,7 +3,7 @@ import { ArrowLeft, Printer } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import { type ClinicProfile, type Consultation, type Patient, getJson } from '../api'
 import { ClinicHeading, ClinicLogo } from '../components/ClinicLogo'
-import { canPrintPrescription, certificateAge, prescriptionHeader } from '../printing'
+import { canPrintPrescription, patientAge, prescriptionHeader } from '../printing'
 import { clinicDateTime } from '../schedule'
 import { useTranslation } from '../useTranslation'
 import { ClinicalNotes } from '../components/ClinicalNotes'
@@ -44,7 +44,7 @@ function Prescription({ id }: { id: string }) {
   </p></>
 
   const header = prescriptionHeader(clinic, visit)
-  const age = certificateAge(patient.dateOfBirth, clinicDateTime(visit.startedAt, clinic.timeZoneId).date)
+  const age = patientAge(patient, clinicDateTime(visit.startedAt, clinic.timeZoneId).date)
   const guardian = patient.guardians.find(item => item.id === patient.guardianId)
   const missing = t("Not recorded")
   return <article className="prescription-print">

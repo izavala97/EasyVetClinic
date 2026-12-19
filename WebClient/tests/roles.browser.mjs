@@ -112,6 +112,7 @@ test('clinic lifecycle across four workspaces', { timeout: 180000 }, async t => 
   const processes = []
   const pages = []
   const failures = []
+  const apiUrls = new Map()
   let browser, server
   t.after(async () => {
     await browser?.close()
@@ -204,6 +205,7 @@ test('clinic lifecycle across four workspaces', { timeout: 180000 }, async t => 
   } finally { await signIn.close() }
   for (const [id, width] of [['owner', 1280], ['admin', 820], ['vet', 950], ['staff', 390]]) {
     const api = await startApi(id, directory, processes)
+    apiUrls.set(id, api)
     const page = await browser.newPage({ baseURL, viewport: { width, height: 900 } })
     pages.push(page)
     page.setDefaultTimeout(6500)
@@ -377,6 +379,8 @@ test('clinic lifecycle across four workspaces', { timeout: 180000 }, async t => 
     await field(staff, 'Clinic-local time').fill('11:30')
     await link(staff, 'Register patient and guardian').click()
     await field(staff, 'Patient name').fill('Comet')
+    await field(staff, 'Estimated age (years)').fill('2')
+    await field(staff, 'Estimated age (months)').fill('3')
     await staff.getByRole('checkbox').check()
     await field(staff, 'Phone country code').waitFor()
     await staff.waitForFunction(() => document.querySelector('.intake-contact-form select')?.value === 'CA')
@@ -405,11 +409,22 @@ test('clinic lifecycle across four workspaces', { timeout: 180000 }, async t => 
     const patient = staff.locator('.appointment-form select').first()
     await patient.locator('option:checked').filter({ hasText: 'Comet' }).waitFor({ state: 'attached' })
     const patientId = await patient.inputValue()
+    const successBanner = staff.locator('.success-banner')
+    await successBanner.getByText('Patient registered.').waitFor()
+    for (const width of [390, 950]) {
+      await staff.setViewportSize({ width, height: 900 })
+      const bounds = await successBanner.boundingBox()
+      assert.ok(bounds && bounds.y <= 20 && bounds.x >= 0 && bounds.x + bounds.width <= width, 'Confirmation must appear at the top and fit the viewport')
+    }
+    await staff.setViewportSize({ width: 390, height: 900 })
+    await successBanner.waitFor({ state: 'hidden', timeout: 6000 })
     const registered = await staff.evaluate(async id => {
       const patients = await (await fetch('/api/patients?query=Comet')).json()
       return { matches: patients.length, patient: await (await fetch(`/api/patients/${id}`)).json() }
     }, patientId)
     assert.equal(registered.matches, 1, 'Photo retry must not create another patient')
+    assert.equal(registered.patient.estimatedAgeMonths, 27)
+    assert.ok(registered.patient.estimatedAgeRecordedOn)
     assert.equal(registered.patient.guardians[0].phoneCountry, 'MX')
     assert.equal(registered.patient.guardians[0].phoneCountryConfirmed, true)
     assert.equal(registered.patient.guardians[0].addressNeighborhood, 'Centro')
@@ -508,6 +523,89 @@ test('clinic lifecycle across four workspaces', { timeout: 180000 }, async t => 
     ])
     assert.equal(editorDownload.suggestedFilename(), 'study.pdf')
     await vet.getByRole('textbox', { name: 'Home care and follow-up' }).fill('Follow up next week')
+    await button(vet, 'Medication').click()
+    await field(vet, 'Medication').fill('Test medication')
+    await field(vet, 'Concentration').fill('3 mg/ml')
+    await vet.getByText('Draft saved; complete medication fields to update the record.').waitFor()
+    await vet.reload()
+    await field(vet, 'Medication').waitFor()
+    assert.equal(await field(vet, 'Medication').inputValue(), 'Test medication')
+    assert.equal(await field(vet, 'Concentration').inputValue(), '3 mg/ml')
+    let releaseDraft, notifyDraft
+    const draftBlocked = new Promise(resolve => { releaseDraft = resolve })
+    const draftStarted = new Promise(resolve => { notifyDraft = resolve })
+    const delayDraft = async route => {
+      if (route.request().method() !== 'PUT') return route.fallback()
+      notifyDraft()
+      await draftBlocked
+      await route.fallback()
+    }
+    await vet.route('**/api/consultations/*/draft', delayDraft, { times: 1 })
+    await field(vet, 'Presentation').fill('Custom presentation')
+    await field(vet, 'Dosage directions').fill('As directed')
+    await draftStarted
+    await field(vet, 'Dosage directions').fill('Updated while saving')
+    releaseDraft()
+    await vet.getByText('Clinical record saved', { exact: true }).waitFor()
+    const savedMedication = await vet.evaluate(async () => (await (await fetch(`/api${location.pathname}`)).json()).prescriptionItems[0])
+    assert.equal(savedMedication.presentation, 'Custom presentation')
+    assert.equal(savedMedication.dosageDirections, 'Updated while saving')
+    assert.ok(savedMedication.id)
+    let notifyLostResponse
+    const lostResponse = new Promise(resolve => { notifyLostResponse = resolve })
+    await vet.route('**/api/consultations/*', async route => {
+      if (route.request().method() !== 'PUT') return route.fallback()
+      const url = new URL(route.request().url())
+      const response = await route.fetch({ url: `${apiUrls.get('vet')}${url.pathname}${url.search}` })
+      assert.equal(response.status(), 200)
+      await route.abort()
+      notifyLostResponse()
+    }, { times: 1 })
+    await vet.getByRole('textbox', { name: 'Home care and follow-up' }).fill('Follow up next week, return if needed')
+    await lostResponse
+    await vet.getByText('Clinical record saved', { exact: true }).waitFor()
+    const recovered = await vet.evaluate(async () => (await (await fetch(`/api${location.pathname}`)).json()))
+    assert.match(recovered.instructions, /return if needed/)
+    assert.equal(recovered.prescriptionItems.length, 1)
+    assert.equal(recovered.prescriptionItems[0].id, savedMedication.id)
+    await button(vet, 'Medication').click()
+    await field(vet, 'Medication').last().fill('Original draft item')
+    await vet.getByText('Draft saved; complete medication fields to update the record.').waitFor()
+    const interceptDraft = async route => {
+      const url = new URL(route.request().url())
+      const response = await route.fetch({ url: `${apiUrls.get('vet')}${url.pathname}${url.search}` })
+      await route.fulfill({ response })
+    }
+    await vet.route('**/api/consultations/*/draft', interceptDraft)
+    const otherTabStatus = await vet.evaluate(async () => {
+      const path = `/api${location.pathname}/draft`
+      const draft = await (await fetch(path)).json()
+      draft.content.prescriptionItems[1].medicationName = 'Other tab item'
+      const response = await fetch(path, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content: draft.content, baseVersion: draft.baseVersion, expectedDraftVersion: draft.version }) })
+      return response.status
+    })
+    assert.equal(otherTabStatus, 200)
+    await field(vet, 'Medication').last().fill('Local tab item')
+    await vet.getByText('The consultation or draft changed elsewhere. Your current changes may not be saved; review them before overwriting the latest record.').waitFor()
+    vet.once('dialog', dialog => dialog.accept())
+    await button(vet, 'Apply my draft to the latest record').click()
+    await vet.getByText('The saved draft changed in another tab. Reload the consultation before applying it.').waitFor()
+    assert.equal(await field(vet, 'Medication').last().inputValue(), 'Local tab item')
+    const otherTabDraft = await vet.evaluate(async () => (await (await fetch(`/api${location.pathname}/draft`)).json()))
+    assert.equal(otherTabDraft.content.prescriptionItems[1].medicationName, 'Other tab item')
+    vet.once('dialog', dialog => dialog.accept())
+    await vet.reload()
+    await field(vet, 'Medication').last().waitFor()
+    assert.equal(await field(vet, 'Medication').last().inputValue(), 'Other tab item')
+    await vet.unroute('**/api/consultations/*/draft', interceptDraft)
+    await button(vet, 'Remove medication').last().click()
+    await vet.getByText('Clinical record saved', { exact: true }).waitFor()
+    await field(vet, 'Medication').focus()
+    await vet.locator('datalist option[value="Test medication"]').waitFor({ state: 'attached' })
+    await field(vet, 'Concentration').focus()
+    await vet.locator('datalist option[value="3 mg/ml"]').waitFor({ state: 'attached' })
+    await button(vet, 'Remove medication').click()
     await button(vet, 'Save progress').click()
     await vet.getByText('All clinical changes saved.').waitFor()
     await button(vet, 'Charges').click()
@@ -557,6 +655,7 @@ test('clinic lifecycle across four workspaces', { timeout: 180000 }, async t => 
     assert.match(text, /Phone: \+52 5550100/)
     assert.match(text, /Comet/)
     assert.match(text, /Latest weight: 8.5 kg/)
+    assert.match(text, /Age: Approximately 2 years 3 months/)
     assert.doesNotMatch(text, /Internal observation|Medication directions|study\.pdf/)
     await link(vet, 'Back to consultation').click()
     await vet.getByText('Last saved:', { exact: false }).waitFor()
@@ -574,7 +673,7 @@ test('clinic lifecycle across four workspaces', { timeout: 180000 }, async t => 
     await admin.getByRole('textbox', { name: 'Home care and follow-up' }).fill('')
     await button(admin, 'Save changes').click()
     await admin.getByText('This consultation has no medication or home care instructions.').waitFor()
-    await button(admin, 'Edit clinical record').click()
+    await admin.locator('[aria-label="Home care and follow-up"][contenteditable="true"]').waitFor()
     await admin.getByRole('textbox', { name: 'Home care and follow-up' }).fill('Instructions restored by administrator')
     await button(admin, 'Save changes').click()
     await link(admin, 'Print prescription').first().click()
@@ -656,6 +755,7 @@ test('clinic lifecycle across four workspaces', { timeout: 180000 }, async t => 
     await vet.locator('.patient-summary strong').filter({ hasText: 'Pollen, Milk' }).waitFor()
     await button(vet, 'Medication').click()
     await field(vet, 'Medication').fill('Demo item')
+    await field(vet, 'Presentation').fill('Tablet')
     await field(vet, 'Dosage directions').fill('Example directions')
     vet.once('dialog', dialog => dialog.accept())
     await button(vet, 'Complete care and print prescription').click()

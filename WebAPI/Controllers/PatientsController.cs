@@ -60,6 +60,8 @@ public sealed class PatientsController(ClinicDbContext dbContext, CurrentClinic 
         {
             return ValidationProblem("Name and species are required.");
         }
+        if (request.EstimatedAgeMonths is < 0 or > 2400 || (request.DateOfBirth is not null && request.EstimatedAgeMonths is not null))
+            return ValidationProblem("Provide either a date of birth or an estimated age between 0 and 2400 months.");
 
         if (!CanRecordCare && (!string.IsNullOrWhiteSpace(request.Weight) || !string.IsNullOrWhiteSpace(request.Allergies)))
             return Forbid();
@@ -129,6 +131,9 @@ public sealed class PatientsController(ClinicDbContext dbContext, CurrentClinic 
             Color = request.Color?.Trim() ?? "",
             Allergies = request.Allergies?.Trim() ?? ""
         };
+        patient.DateOfBirth = request.DateOfBirth;
+        patient.EstimatedAgeMonths = request.EstimatedAgeMonths;
+        if (request.EstimatedAgeMonths is not null) patient.EstimatedAgeRecordedOn = await ClinicToday();
         patient.Guardian = primaryGuardian;
         dbContext.Patients.Add(patient);
         dbContext.PatientGuardians.AddRange(guardians.Select(guardian => new PatientGuardian
@@ -200,6 +205,9 @@ public sealed class PatientsController(ClinicDbContext dbContext, CurrentClinic 
         {
             return ValidationProblem("Name and species are required.");
         }
+        if (request.UpdateEstimatedAge && (request.EstimatedAgeMonths is < 0 or > 2400 ||
+            (request.DateOfBirth is not null && request.EstimatedAgeMonths is not null)))
+            return ValidationProblem("Provide either a date of birth or an estimated age between 0 and 2400 months.");
 
         var patient = await dbContext.Patients.Include(candidate => candidate.Guardian)
             .Include(candidate => candidate.PatientGuardians).ThenInclude(link => link.Guardian)
@@ -222,6 +230,16 @@ public sealed class PatientsController(ClinicDbContext dbContext, CurrentClinic 
         if (request.Allergies is not null) patient.Allergies = request.Allergies.Trim();
         patient.DistinguishingFeatures = request.DistinguishingFeatures.Trim();
         patient.DateOfBirth = request.DateOfBirth;
+        if (request.DateOfBirth is not null)
+        {
+            patient.EstimatedAgeMonths = null;
+            patient.EstimatedAgeRecordedOn = null;
+        }
+        else if (request.UpdateEstimatedAge)
+        {
+            patient.EstimatedAgeMonths = request.EstimatedAgeMonths;
+            patient.EstimatedAgeRecordedOn = request.EstimatedAgeMonths is null ? null : await ClinicToday();
+        }
         patient.IsActive = request.IsActive;
         await dbContext.SaveChangesAsync();
         return Ok(MapPatient(patient));
@@ -387,5 +405,13 @@ public sealed class PatientsController(ClinicDbContext dbContext, CurrentClinic 
         patient.IsActive,
         patient.PatientGuardians.Count > 0
             ? patient.PatientGuardians.Select(link => ContactDetails.Map(link.Guardian)).OrderBy(guardian => guardian.Name).ToList()
-            : [ContactDetails.Map(patient.Guardian)]);
+            : [ContactDetails.Map(patient.Guardian)],
+        patient.EstimatedAgeMonths,
+        patient.EstimatedAgeRecordedOn);
+
+    private async Task<DateOnly> ClinicToday()
+    {
+        var zoneId = await dbContext.Clinics.Where(clinic => clinic.Id == ClinicId).Select(clinic => clinic.TimeZoneId).SingleAsync();
+        return DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById(zoneId)).DateTime);
+    }
 }

@@ -32,7 +32,8 @@ During development, Vite proxies `/api` and `/health` to `http://localhost:5120`
 - Patient search by patient name, guardian name, or phone number, plus multiple linked guardians per patient.
 - Monthly and daily scheduling with clinician-specific interval conflict prevention, visit duration, clinic time zones, and appointment-to-consultation linkage.
 - Combined patient/guardian intake, primary-contact selection, weight and vaccination histories.
-- Version-checked clinical records, unsaved-change guards, completion, cancellation, and direct corrections to completed records with a last-saved timestamp.
+- Version-checked consultation autosave, user-specific incomplete drafts, unsaved-change guards, completion, cancellation, and direct corrections to completed records with a last-saved timestamp.
+- Optional estimated patient ages with a reference date, editable medication suggestions, and temporary save confirmations.
 - Shared clinic prescription layout with HTTPS branding, clinic-local date, clinician credentials and a handwritten signature line.
 - Patient-specific history search, authenticated photo previews, profile photos, PDF downloads and role-based clinical controls.
 

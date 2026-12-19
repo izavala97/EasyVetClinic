@@ -4,9 +4,11 @@ import { Building2, Save } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { apiFetch, ensureSuccess } from '../api'
 import { useAuthentication } from '../auth'
+import { useSuccessBanner } from '../successBanner'
 
 export function OnboardingPage() {
   const { t } = useTranslation()
+  const showSuccess = useSuccessBanner()
 
   const navigate = useNavigate()
   const { refreshCurrentUser } = useAuthentication()
@@ -30,6 +32,7 @@ export function OnboardingPage() {
       })
       await ensureSuccess(response)
       await refreshCurrentUser()
+      showSuccess(t('Clinic registered.'))
       navigate('/platform', { replace: true })
     } catch (error) {
       setError(error instanceof Error ? error.message : 'The clinic could not be created.')

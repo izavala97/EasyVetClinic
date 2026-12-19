@@ -7,9 +7,13 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { apiFetch, ensureSuccess, getJson, type ClinicProfile, type Guardian, type Patient } from '../api'
 import { ProfilePhotoEditor } from '../components/ProfilePhotoEditor'
 import { CountrySelect } from '../components/CountrySelect'
+import { PatientAgeFields } from '../components/PatientAgeFields'
+import { estimatedAgeFromForm } from '../patientAge'
+import { useSuccessBanner } from '../successBanner'
 
 export function RegistrationPage({ mode }: { mode: 'guardian' | 'patient' }) {
   const { t } = useTranslation()
+  const showSuccess = useSuccessBanner()
   const { currentUser } = useAuthentication()
 
   const navigate = useNavigate()
@@ -62,6 +66,7 @@ export function RegistrationPage({ mode }: { mode: 'guardian' | 'patient' }) {
   }
 
   function finishPatient(created: Patient) {
+    showSuccess(t('Patient registered.'))
     if (returnTo === '/schedule') navigate(`/schedule?patientId=${encodeURIComponent(created.id)}`, { state: location.state, replace: true })
     else navigate(returnTo ?? `/patients/${created.id}`)
   }
@@ -78,16 +83,18 @@ export function RegistrationPage({ mode }: { mode: 'guardian' | 'patient' }) {
     [item.name, item.phone, item.alternatePhone].some(value => value.toLowerCase().includes(search))) : []
   const duplicate = guardians.some(item => item.phoneCountry === contact.phoneCountry && item.phone.replace(/\D/g, '') === contact.phone.replace(/\D/g, '') && contact.phone !== '')
 
-  async function submit(event: FormEvent) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (pending) return
+    const form = new FormData(event.currentTarget)
     setPending(true); setError('')
     try {
       const isGuardian = mode === 'guardian'
       const response = await apiFetch(isGuardian ? '/api/guardians' : '/api/patients', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(isGuardian ? contact : { ...patient, guardianIds,
-          primaryGuardianId: primaryId || null, newGuardian: newContact ? contact : null }),
+          primaryGuardianId: primaryId || null, newGuardian: newContact ? contact : null,
+          dateOfBirth: form.get('dateOfBirth') || null, estimatedAgeMonths: estimatedAgeFromForm(form) }),
       })
       await ensureSuccess(response)
       if (isGuardian) {
@@ -96,6 +103,7 @@ export function RegistrationPage({ mode }: { mode: 'guardian' | 'patient' }) {
         if (patientId) {
           await ensureSuccess(await apiFetch(`/api/patients/${patientId}/guardians/${guardian.id}`, { method: 'POST' }))
         }
+        showSuccess(t('Guardian registered.'))
         navigate(returnTo ?? `/patients/new?guardianId=${encodeURIComponent(guardian.id)}`)
       } else {
         const created = await response.json() as Patient
@@ -164,6 +172,7 @@ export function RegistrationPage({ mode }: { mode: 'guardian' | 'patient' }) {
             {['Canine', 'Feline', 'Avian', 'Other'].map(value => <option value={value} key={value}>{t(value)}</option>)}</select></label>
           <label>{t("Sex")}<select value={patient.sex} onChange={event => setPatient({ ...patient, sex: event.target.value })}>
             {['Unknown', 'Female', 'Male'].map(value => <option value={value} key={value}>{t(value)}</option>)}</select></label>
+          <PatientAgeFields />
           <h2>{t("Guardians")}</h2>
           {!!selectedGuardians.length && <div className="selected-guardians" role="group" aria-label={t("Selected guardians")}>
             {selectedGuardians.map(item => <div className="selected-guardian" key={item.id}>

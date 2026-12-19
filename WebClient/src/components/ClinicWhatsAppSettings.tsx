@@ -3,14 +3,15 @@ import { apiFetch, ensureSuccess, getJson } from '../api'
 import { saveCommunication, type WhatsAppSettings, type WhatsAppDelivery } from '../communication'
 import { useTranslation } from '../useTranslation'
 import { formatDateTime } from '../format'
+import { useSuccessBanner } from '../successBanner'
 
 export function ClinicWhatsAppSettings() {
   const { t } = useTranslation()
+  const showSuccess = useSuccessBanner()
   const [settings, setSettings] = useState<WhatsAppSettings>()
   const [deliveries, setDeliveries] = useState<WhatsAppDelivery[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
   async function load() {
     const [configuration, history] = await Promise.all([getJson<WhatsAppSettings>('/api/clinic/whatsapp'),
       getJson<WhatsAppDelivery[]>('/api/clinic/whatsapp/deliveries')])
@@ -25,15 +26,15 @@ export function ClinicWhatsAppSettings() {
   }, [])
   async function run(operation: () => Promise<void>, success: string) {
     if (busy) return
-    setBusy(true); setError(''); setNotice('')
-    try { await operation(); setNotice(success) }
+    setBusy(true); setError('')
+    try { await operation(); showSuccess(t(success)) }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'WhatsApp settings could not be saved.') }
     finally { setBusy(false) }
   }
   return <section className="panel">
     <h2>{t("WhatsApp Business")}</h2>
     <p>{t("Connect Meta Cloud API for this clinic. Tokens are configured securely on the server, never in the browser. Enable sending only after Meta approves the templates.")}</p>
-    {error && <p className="notice error" role="alert">{t(error)}</p>}{notice && <p className="notice" role="status">{t(notice)}</p>}
+    {error && <p className="notice error" role="alert">{t(error)}</p>}
     {settings && <form className="clinic-profile-form" onSubmit={event => {
       event.preventDefault()
       void run(async () => {

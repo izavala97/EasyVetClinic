@@ -74,6 +74,7 @@ dotnet ef migrations script --context SqlServerClinicDbContext --idempotent --ou
 | `GET` | `/api/operations/today` | Active care, pending accounts, low stock, and balances grouped by currency. |
 | `GET` | `/api/patients?query=` | Search patients by pet, guardian, or phone number. |
 | `GET` | `/api/patients/{patientId}` | Retrieve a patient summary. |
+| `POST`, `PUT` | `/api/patients`, `/api/patients/{patientId}` | Register or update a patient. A known `dateOfBirth` and an `estimatedAgeMonths` value are mutually exclusive. On update, set `updateEstimatedAge` to `true` to replace or clear the estimate; omitting it preserves the estimate. The server records the clinic-local reference date. |
 | `GET`, `POST` | `/api/patients/{patientId}/files` | List metadata or upload a multipart `file` (JPEG, PNG or PDF, 10 MiB maximum). Upload requires a veterinarian or clinic administrator. |
 | `POST` | `/api/patients/{patientId}/portrait` | Upload a JPEG or PNG profile photo (250 KiB maximum); available to clinic members, including reception. The browser crops and encodes new portraits as JPEG at up to 1024 x 1024 pixels before uploading. |
 | `GET` | `/api/patients/{patientId}/files/{id}` | Download an attachment from the selected clinic without caching. |
@@ -95,6 +96,8 @@ dotnet ef migrations script --context SqlServerClinicDbContext --idempotent --ou
 | `POST` | `/api/inventory/adjustments` | Attributed stock adjustment with a reason. |
 | `POST` | `/api/patients/{patientId}/consultations` | Create an in-progress consultation. |
 | `PUT` | `/api/consultations/{id}` | Save, complete or correct clinical care using an expected version. Clinic administrators can correct completed records. |
+| `GET`, `PUT`, `DELETE` | `/api/consultations/{id}/draft` | Retrieve, version-check, save, rebase or delete the current user's private consultation draft. Incomplete medication fields are allowed in drafts. Publishing with `expectedDraftVersion` atomically removes the matching draft. |
+| `GET` | `/api/prescription-suggestions` | Suggest medication names and matching concentrations from the selected clinic's prescription history. |
 | `POST` | `/api/consultations/{id}/cancel` | Cancel an in-progress consultation while retaining its clinical record. |
 | `GET`, `POST` | `/api/patients/{id}/weights`, `/api/patients/{id}/vaccinations` | Vaccinations store `vaccineName`, optional `brand` (up to 200 characters each), `lotNumber`, `administeredOn`, optional `nextDueOn` and `veterinarianName`. Recording is not billing or dispensing. |
 | `GET` | `/api/clinicians` | Active clinicians available for care and scheduling. |

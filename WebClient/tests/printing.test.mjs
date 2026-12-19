@@ -23,7 +23,18 @@ test('all themes distinguish actions from navigation with readable white text', 
     }
   }
 })
-import { canPrintPrescription, certificateAge, certificateVaccines, prescriptionHeader, printDocument, printReceipt } from '../src/printing.ts'
+import { canPrintPrescription, certificateAge, certificateVaccines, patientAge, prescriptionHeader, printDocument, printReceipt } from '../src/printing.ts'
+
+test('estimated age uses its reference date and never projects backwards', () => {
+  const patient = { dateOfBirth: null, estimatedAgeMonths: 14, estimatedAgeRecordedOn: '2026-01-31' }
+  assert.equal(patientAge(patient, '2026-01-30'), '')
+  assert.equal(patientAge(patient, '2026-01-31'), 'Approximately 1 year 2 months')
+  assert.equal(patientAge(patient, '2026-02-27'), 'Approximately 1 year 2 months')
+  assert.equal(patientAge(patient, '2026-02-28'), 'Approximately 1 year 3 months')
+  assert.equal(patientAge({ ...patient, estimatedAgeMonths: 0 }, '2026-01-31'), 'Approximately 0 months')
+  assert.equal(patientAge({ ...patient, estimatedAgeMonths: null }, '2026-01-31'), '')
+  assert.equal(patientAge({ ...patient, dateOfBirth: '2025-01-31' }, '2026-01-31'), '1 year')
+})
 
 test('certificates use completed months and do not invent missing ages or expiration dates', () => {
   assert.equal(certificateAge(null, '2026-03-02'), '')
