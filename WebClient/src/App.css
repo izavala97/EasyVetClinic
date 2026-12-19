@@ -238,6 +238,7 @@ nav { display: grid; gap: 5px; } nav a { color: var(--muted); text-decoration: n
 .manual-service { display: grid; grid-template-columns: minmax(0, 1fr) 110px auto; gap: 8px; align-items: end; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 14px 0; }
 .manual-service input { width: 100%; background: var(--surface); color: var(--clinic-primary); border: 1px solid var(--control-line); border-radius: 5px; padding: 10px; }
 .prescription-editor { display: grid; gap: 10px; border-top: 1px solid var(--line); padding-top: 18px; }
+.prescription-add { justify-self: start; }
 .prescription-item { display: grid; grid-template-columns: 1.15fr .8fr .8fr 1.4fr 34px; gap: 8px; align-items: center; }
 .prescription-print { max-width: 900px; margin: 0 auto; background: var(--surface); border: 1px solid var(--line); padding: clamp(24px, 5vw, 60px); }
 .prescription-print header { border-bottom: 2px solid var(--clinic-primary); margin-bottom: 26px; }
@@ -456,7 +457,7 @@ nav { display: grid; gap: 5px; } nav a { color: var(--muted); text-decoration: n
   .visit-editor .form-actions { position: sticky; bottom: 0; background: var(--surface); padding: 8px 0 calc(8px + env(safe-area-inset-bottom)); }
   .visit-editor .form-actions button { flex: 1; font-size: 13px; padding: 8px; }
 }
-.patient-summary, .record-tabs, .file-preview { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.patient-summary, .record-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 .patient-summary { background: var(--surface); border: 1px solid var(--line); border-inline-start: 5px solid var(--clinic-primary); padding: 10px 16px; border-radius: 12px; color: var(--ink); }
 .patient-summary a { font-weight: 700; display: inline-flex; align-items: center; min-height: 44px; gap: 7px; min-width: 0; }
 .patient-summary svg { flex-shrink: 0; }
@@ -486,7 +487,7 @@ nav { display: grid; gap: 5px; } nav a { color: var(--muted); text-decoration: n
 .patient-files .file-source input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .file-source:focus-within { outline: 2px solid var(--clinic-primary); outline-offset: 2px; }
 .photo-actions .attachment-row { min-width: 0; flex: 1 1 220px; overflow-wrap: anywhere; }
-.photo-actions .attachment-row span, .file-preview form { min-width: 0; }
+.photo-actions .attachment-row span { min-width: 0; }
 .note-preview { white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0; }
 .note-preview > div { min-height: 1.4em; }
 .note-preview img { display: block; max-width: 100%; max-height: 320px; object-fit: contain; margin: 8px 0; }
@@ -509,8 +510,22 @@ nav { display: grid; gap: 5px; } nav a { color: var(--muted); text-decoration: n
   .certificate-field { font-size: 10pt; }
   .certificate h1 { border: 1px solid var(--clinic-accent); }
 }
-.file-preview img { width: 100%; max-height: 55vh; object-fit: contain; border-radius: 10px; }
-.file-preview a, .patient-files input { max-width: 100%; }
+.file-dialog { width: min(94vw, 820px); max-width: none; max-height: 92dvh; color: var(--ink); }
+.file-viewer, .file-viewer-form { display: grid; gap: 12px; }
+.file-viewer-header, .file-viewer-navigation { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.file-viewer-header h2 { overflow-wrap: anywhere; }
+.file-viewer-image { display: grid; place-items: center; min-height: 180px; background: var(--clinic-paper); border-radius: 10px; }
+.file-viewer-image img { display: block; max-width: 100%; max-height: 42dvh; object-fit: contain; }
+.file-viewer-navigation span { text-align: center; font-size: 13px; }
+.file-viewer-form textarea { min-height: 72px; }
+.file-viewer-form button { justify-self: start; }
+.file-viewer-description { white-space: pre-wrap; overflow-wrap: anywhere; }
+.file-viewer-document { width: 100%; height: 55dvh; border: 1px solid var(--line); border-radius: 8px; }
+.patient-files input { max-width: 100%; }
+@media (max-width: 500px) {
+  .file-dialog { width: 96vw; padding: 14px; }
+  .file-viewer-navigation button { font-size: 12px; padding: 8px; }
+}
 .patient-files > *, .checkout-layout > *, .checkout-account-list, .patient-row > *, .patient-title > * { min-width: 0; }
 .workspace, .sidebar { overflow-wrap: anywhere; }
 .workspace .panel-heading, .workspace .form-actions { flex-wrap: wrap; gap: 10px; }

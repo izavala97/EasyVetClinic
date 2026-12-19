@@ -5,7 +5,7 @@ using System.Text;
 namespace EasyVetClinic.Api.Data;
 
 /// <summary>Patient attachment metadata without the file contents.</summary>
-public sealed record PatientFileResponse(Guid Id, string FileName, string ContentType, int Size, DateTimeOffset UploadedAt, string UploadedBy);
+public sealed record PatientFileResponse(Guid Id, string FileName, string ContentType, int Size, DateTimeOffset UploadedAt, string UploadedBy, string Description);
 
 public interface IPatientFiles
 {
@@ -13,8 +13,8 @@ public interface IPatientFiles
     Task<List<PatientFileResponse>> List(string patientId, CancellationToken ct);
     Task<PatientDownload?> Find(string patientId, Guid id, CancellationToken ct);
     Task<bool> SetPortrait(string patientId, Guid id, CancellationToken ct);
-    Task<string?> RenamePhoto(string patientId, Guid id, string? name, CancellationToken ct);
-    Task<bool> DeletePhoto(string patientId, Guid id, CancellationToken ct);
+    Task<PatientFileResponse?> UpdatePhoto(string patientId, Guid id, string? name, string? description, CancellationToken ct);
+    Task<bool> DeleteFile(string patientId, Guid id, CancellationToken ct);
     Task<PatientFileResponse> Add(PatientFile file, byte[] content, CancellationToken ct);
 }
 
@@ -34,7 +34,7 @@ public sealed class PatientFiles(ClinicDbContext db, CurrentClinic clinic, IPati
     public async Task<List<PatientFileResponse>> List(string patientId, CancellationToken ct)
     {
         var files = await ForPatient(patientId)
-            .Select(f => new PatientFileResponse(f.Id, f.FileName, f.ContentType, f.StoredSize ?? f.Content!.Length, f.UploadedAt, f.UploadedBy))
+            .Select(f => new PatientFileResponse(f.Id, f.FileName, f.ContentType, f.StoredSize ?? f.Content!.Length, f.UploadedAt, f.UploadedBy, f.Description))
             .ToListAsync(ct);
         return files.OrderByDescending(f => f.UploadedAt).ToList();
     }
@@ -57,25 +57,30 @@ public sealed class PatientFiles(ClinicDbContext db, CurrentClinic clinic, IPati
             .ExecuteUpdateAsync(set => set.SetProperty(p => p.PhotoUrl, url), ct) == 1;
     }
 
-    public async Task<string?> RenamePhoto(string patientId, Guid id, string? name, CancellationToken ct)
+    public async Task<PatientFileResponse?> UpdatePhoto(string patientId, Guid id, string? name, string? description, CancellationToken ct)
     {
         var photo = ForPatient(patientId).Where(f => f.Id == id && f.ContentType.StartsWith("image/"));
         var info = await photo.Select(f => new { f.FileName, f.UploadedAt }).SingleOrDefaultAsync(ct);
         if (info is null) return null;
         var fileName = PhotoName(name, info.UploadedAt, info.FileName);
-        return await photo.ExecuteUpdateAsync(set => set.SetProperty(f => f.FileName, fileName), ct) == 1 ? fileName : null;
+        var updated = description is null
+            ? await photo.ExecuteUpdateAsync(set => set.SetProperty(f => f.FileName, fileName), ct)
+            : await photo.ExecuteUpdateAsync(set => set.SetProperty(f => f.FileName, fileName)
+                .SetProperty(f => f.Description, description.Trim()), ct);
+        if (updated != 1) return null;
+        return (await List(patientId, ct)).SingleOrDefault(f => f.Id == id);
     }
 
     public static string PhotoName(string? name, DateTimeOffset uploaded, string original) =>
         (string.IsNullOrWhiteSpace(name) ? $"Photo {uploaded.UtcDateTime:yyyy-MM-dd HH-mm-ss} UTC" : name.Trim())
         + Path.GetExtension(original);
 
-    public async Task<bool> DeletePhoto(string patientId, Guid id, CancellationToken ct)
+    public async Task<bool> DeleteFile(string patientId, Guid id, CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        var photo = ForPatient(patientId).Where(f => f.Id == id && f.ContentType.StartsWith("image/"));
-        var external = await photo.AnyAsync(f => f.Content == null, ct);
-        if (await photo.ExecuteDeleteAsync(ct) == 0) return false;
+        var file = ForPatient(patientId).Where(f => f.Id == id);
+        var external = await file.AnyAsync(f => f.Content == null, ct);
+        if (await file.ExecuteDeleteAsync(ct) == 0) return false;
         var url = $"/api/patients/{patientId}/files/{id}";
         await db.Patients.Where(p => p.Id == patientId && p.ClinicId == clinic.Id && p.PhotoUrl == url)
             .ExecuteUpdateAsync(set => set.SetProperty(p => p.PhotoUrl, string.Empty), ct);
@@ -101,6 +106,6 @@ public sealed class PatientFiles(ClinicDbContext db, CurrentClinic clinic, IPati
             logger.LogError(ex, "Verify attachment metadata before cleaning up storage object {Key}", key);
             throw;
         }
-        return new(file.Id, file.FileName, file.ContentType, content.Length, file.UploadedAt, file.UploadedBy);
+        return new(file.Id, file.FileName, file.ContentType, content.Length, file.UploadedAt, file.UploadedBy, file.Description);
     }
 }

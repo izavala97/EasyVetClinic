@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Camera, Download, FileText, Image, Trash2 } from 'lucide-react'
+import { Camera, ChevronLeft, ChevronRight, Download, FileText, Image, Trash2, X } from 'lucide-react'
 import { apiFetch, ensureSuccess, getJson } from '../api'
 import { useTranslation } from '../useTranslation'
 import i18n from '../i18n'
@@ -7,6 +7,7 @@ import { NotePhoto } from './ClinicalNotes'
 import type { AttachmentPicker } from './RichField'
 import { ProfilePhotoEditor } from './ProfilePhotoEditor'
 import { useSuccessBanner } from '../successBanner'
+import { photoDetails, photoDetailsChanged, photoViewer } from '../patientFiles'
 
 type Attachment = {
   id: string
@@ -15,6 +16,21 @@ type Attachment = {
   size: number
   uploadedAt: string
   uploadedBy: string
+  description: string
+}
+
+function FileDialog({ children, onClose }: { children: React.ReactNode; onClose: () => void }) {
+  const { t } = useTranslation()
+  const dialog = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const element = dialog.current
+    element?.showModal()
+    return () => element?.close()
+  }, [])
+  return <dialog ref={dialog} className="photo-picker file-dialog" aria-label={t("File viewer")}
+    onCancel={event => { event.preventDefault(); onClose() }}>
+    {children}
+  </dialog>
 }
 
 function Thumbnail({ path, name }: { path: string; name: string }) {
@@ -54,6 +70,7 @@ export function PatientFiles({ patientId, canUpload, canDelete, onPortrait, port
   const [savedName, setSavedName] = useState('')
   const dialog = useRef<HTMLDialogElement>(null)
   const [opened, setOpened] = useState<{ file: Attachment; url: string } | null>(null)
+  const [photoEdits, setPhotoEdits] = useState({ name: '', description: '' })
   const [portraitSource, setPortraitSource] = useState<Blob>()
 
   useEffect(() => {
@@ -63,7 +80,8 @@ export function PatientFiles({ patientId, canUpload, canDelete, onPortrait, port
     return () => { active = false }
   }, [endpoint])
 
-  useEffect(() => () => { if (opened) URL.revokeObjectURL(opened.url) }, [opened])
+  const openedUrl = opened?.url
+  useEffect(() => () => { if (openedUrl) URL.revokeObjectURL(openedUrl) }, [openedUrl])
 
   useEffect(() => {
     const element = dialog.current
@@ -117,28 +135,30 @@ export function PatientFiles({ patientId, canUpload, canDelete, onPortrait, port
     } finally { setBusy(false) }
   }
 
-  async function changePhoto(file: Attachment, name?: string) {
+  async function changePhoto(file: Attachment, details?: { name: string; description: string }) {
     const url = `${endpoint}/${file.id}`
-    if (name === undefined && !window.confirm(t("Delete {{name}}? Notes will show an unavailable image.", { name: file.fileName }))) return
+    if (!details && !window.confirm(t("Delete {{name}}? Links in clinical notes will no longer work.", { name: file.fileName }))) return
     setBusy(true)
     setSavedName('')
     setError('')
     try {
-      if (name === undefined) {
+      if (!details) {
         await ensureSuccess(await apiFetch(url, { method: 'DELETE' }))
         window.dispatchEvent(new CustomEvent('photo-deleted', { detail: url }))
         setFiles(current => current?.filter(item => item.id !== file.id) ?? null)
         if (portrait === url) onPortrait('')
       } else {
         const response = await apiFetch(`${url}/name`, {
-          method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }),
+          method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(details),
         })
         await ensureSuccess(response)
-        const { fileName }: { fileName: string } = await response.json()
-        setFiles(current => current?.map(item => item.id === file.id ? { ...item, fileName } : item) ?? null)
-        showSuccess(t('Photo renamed.'))
+        const updated: Attachment = await response.json()
+        setFiles(current => current?.map(item => item.id === file.id ? updated : item) ?? null)
+        setOpened(current => current?.file.id === file.id ? { ...current, file: updated } : current)
+        setPhotoEdits(photoDetails(updated))
+        showSuccess(t('Photo details saved.'))
       }
-      if (opened?.file.id === file.id) setOpened(null)
+      if (!details && opened?.file.id === file.id) setOpened(null)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Photo update failed.')
     } finally { setBusy(false) }
@@ -151,6 +171,7 @@ export function PatientFiles({ patientId, canUpload, canDelete, onPortrait, port
       const response = await apiFetch(`${endpoint}/${file.id}`)
       await ensureSuccess(response)
       setOpened({ file, url: URL.createObjectURL(await response.blob()) })
+      setPhotoEdits(photoDetails(file))
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'File could not be opened.')
     } finally { setBusy(false) }
@@ -243,32 +264,51 @@ export function PatientFiles({ patientId, canUpload, canDelete, onPortrait, port
     </dialog>
   }
 
+  const { photos, index: photoIndex } = photoViewer(files, opened?.file ?? null)
+  const photoChanged = photoIndex >= 0 && !!opened && photoDetailsChanged(opened.file, photoEdits)
+  const confirmPhotoChanges = () => !photoChanged || window.confirm(t("Discard unsaved photo details?"))
+  const closeFile = () => { if (!busy && confirmPhotoChanges()) setOpened(null) }
+
   return <section className="panel patient-files" aria-busy={busy}>
     {portraitSource && <ProfilePhotoEditor file={portraitSource} onCancel={() => setPortraitSource(undefined)} onSave={savePortrait} />}
     <h2>{t("Photos and files")}</h2>
     {uploadControls}
     {savedName && <p role="status">{t("Saved in patient files: {{name}}", { name: savedName })}</p>}
-    {opened && <div className="file-preview">
-      {opened.file.contentType.startsWith('image/') && <img src={opened.url} alt={opened.file.fileName} />}
-      <a className="secondary-action" href={opened.url} download={opened.file.fileName}><Download size={18} />{opened.file.fileName}</a>
-      {canDelete && opened.file.contentType.startsWith('image/') && <form key={opened.file.id} onSubmit={event => {
-        event.preventDefault()
-        void changePhoto(opened.file, String(new FormData(event.currentTarget).get('name')))
-      }}>
-        <label>{t("Photo name (defaults to upload date)")}<input name="name" maxLength={195} defaultValue={opened.file.fileName.replace(/\.[^.]+$/, '')} /></label>
-        <button className="secondary-action" disabled={busy}>{t("Save changes")}</button>
-      </form>}
-      {canDelete && opened.file.contentType.startsWith('image/') &&
-        <button className="primary-action" disabled={busy} onClick={() => void setPortrait(opened.file)}>{t("Use as profile photo")}</button>}
-      <button className="secondary-action" onClick={() => setOpened(null)}>{t("Close")}</button>
-    </div>}
+    {opened && <FileDialog onClose={closeFile}>
+      <div className="file-viewer">
+        <div className="file-viewer-header"><h2>{opened.file.fileName}</h2>
+          <button type="button" className="icon-button" disabled={busy} aria-label={t("Close")} onClick={closeFile}><X size={20} /></button>
+        </div>
+        {photoIndex >= 0 ? <>
+          <div className="file-viewer-image"><img src={opened.url} alt={opened.file.fileName} /></div>
+          <div className="file-viewer-navigation">
+            <button type="button" className="secondary-action" disabled={busy || photoIndex === 0} onClick={() => { if (confirmPhotoChanges()) void open(photos[photoIndex - 1]) }}><ChevronLeft size={18} />{t("Previous photo")}</button>
+            <span aria-live="polite">{t("Photo {{current}} of {{total}}", { current: String(photoIndex + 1), total: String(photos.length) })}</span>
+            <button type="button" className="secondary-action" disabled={busy || photoIndex === photos.length - 1} onClick={() => { if (confirmPhotoChanges()) void open(photos[photoIndex + 1]) }}>{t("Next photo")}<ChevronRight size={18} /></button>
+          </div>
+          {canDelete ? <form key={opened.file.id} className="file-viewer-form" onSubmit={event => {
+            event.preventDefault()
+            const form = new FormData(event.currentTarget)
+            void changePhoto(opened.file, { name: String(form.get('name')), description: String(form.get('description')) })
+          }}>
+            <label>{t("Photo name (defaults to upload date)")}<input name="name" maxLength={195} value={photoEdits.name} onChange={event => setPhotoEdits(current => ({ ...current, name: event.target.value }))} disabled={busy} /></label>
+            <label>{t("Description")}<textarea aria-label={t("Description")} name="description" maxLength={1000} value={photoEdits.description} onChange={event => setPhotoEdits(current => ({ ...current, description: event.target.value }))} disabled={busy} /></label>
+            <button className="secondary-action" disabled={busy}>{t("Save changes")}</button>
+          </form> : opened.file.description && <p className="file-viewer-description">{opened.file.description}</p>}
+        </> : <iframe className="file-viewer-document" src={opened.url} title={opened.file.fileName} />}
+        {error && <div className="notice error" role="alert">{t(error)}</div>}
+        <div className="form-actions">
+          <a className="secondary-action" href={opened.url} download={opened.file.fileName}><Download size={18} />{t("Download")}</a>
+          {canDelete && photoIndex >= 0 && <button className="secondary-action" type="button" disabled={busy} onClick={() => { if (confirmPhotoChanges()) void setPortrait(opened.file) }}>{t("Use as profile photo")}</button>}
+          {canDelete && <button className="secondary-action" type="button" disabled={busy} onClick={() => void changePhoto(opened.file)}><Trash2 size={18} />{t("Delete file")}</button>}
+        </div>
+      </div>
+    </FileDialog>}
     {files?.length === 0 && <p className="empty-state">{t("No files attached yet.")}</p>}
     {!selected && files?.map(file => <div key={file.id} className="photo-actions"><button className="attachment-row" disabled={busy} onClick={() => void open(file)}>
       {file.contentType.startsWith('image/') ? <Image size={20} /> : <FileText size={20} />}
       <span><strong>{file.fileName}</strong><small>{new Date(file.uploadedAt).toLocaleDateString(i18n.language)} · {file.uploadedBy} · {Math.ceil(file.size / 1024)} KB</small></span>
     </button>
-      {canDelete && file.contentType.startsWith('image/') && <button className="secondary-action" disabled={busy} aria-label={t("Delete photo: {{name}}", { name: file.fileName })}
-        onClick={() => void changePhoto(file)}><Trash2 size={18} />{t("Delete photo")}</button>}
     </div>)}
   </section>
 }

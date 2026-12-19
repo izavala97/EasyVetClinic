@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { addCalendarMonths, clinicDateTime, appointmentReasons, schedulePatients, internationalZones, mexicoZones } from '../src/schedule.ts'
-import { canEditCompletedConsultation, canManageCommerce, canRecordCare, invitationRole, updatedClinicAccess } from '../src/roles.ts'
+import { canEditCompletedConsultation, canManageCommerce, canManagePatientFiles, canRecordCare, invitationRole, updatedClinicAccess } from '../src/roles.ts'
 import { consultationAccount } from '../src/commerceOperations.ts'
 import { canLeaveWorkspace, registerWorkspaceGuard } from '../src/navigationGuard.ts'
 
@@ -25,6 +25,11 @@ for (const [role, care, commerce] of [
 test('completed clinical records can be edited by veterinarians, clinic administrators and support only', () => {
   for (const role of ['Veterinarian', 'ClinicAdmin', 'SuperAdmin']) assert.equal(canEditCompletedConsultation(role), true)
   for (const role of ['Staff', null, undefined]) assert.equal(canEditCompletedConsultation(role), false)
+})
+
+test('only veterinarians, clinic administrators and support can manage patient files', () => {
+  for (const role of ['Veterinarian', 'ClinicAdmin', 'SuperAdmin']) assert.equal(canManagePatientFiles(role), true)
+  for (const role of ['Staff', null, undefined, 'Unknown']) assert.equal(canManagePatientFiles(role), false)
 })
 
 test('invite an administrator first, but do not default new staff to elevated access', () => {

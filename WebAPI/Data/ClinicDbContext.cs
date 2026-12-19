@@ -137,6 +137,7 @@ public class ClinicDbContext(DbContextOptions options) : DbContext(options)
         {
             entity.HasIndex(file => new { file.PatientId, file.UploadedAt });
             entity.Property(file => file.FileName).HasMaxLength(200);
+            entity.Property(file => file.Description).HasMaxLength(1000).HasDefaultValue("").IsRequired();
             entity.Property(file => file.ContentType).HasMaxLength(50);
             entity.HasOne(file => file.Patient).WithMany().HasForeignKey(file => file.PatientId);
         });

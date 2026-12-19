@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace EasyVetClinic.Api.Controllers;
 
 /// <summary>Photo name without its extension. Leave blank for the upload date.</summary>
-public sealed record RenamePhotoRequest(string? Name);
+public sealed record RenamePhotoRequest(string? Name, string? Description);
 
 [ApiController, Authorize, RequireClinicAccess]
 [Route("api/patients/{patientId}/files")]
@@ -39,19 +39,20 @@ public sealed class PatientFilesController(IPatientFiles files) : ControllerBase
     private static bool InvalidName(string? name) =>
         name is not null && (name.Length > 195 || name.Any(char.IsControl) || name.IndexOfAny(['/', '\\', ':', '*', '?', '"', '<', '>', '|']) >= 0);
 
-    [HttpPut("{id:guid}/name"), EndpointSummary("Rename a patient photo")]
-    [RequireClinicRole(ClinicRoles.Veterinarian)]
+    [HttpPut("{id:guid}/name"), EndpointSummary("Update a patient photo's name and description")]
+    [RequireClinicRole(ClinicRoles.Veterinarian, ClinicRoles.ClinicAdmin)]
     public async Task<IActionResult> Rename(string patientId, Guid id, RenamePhotoRequest request, CancellationToken ct)
     {
         if (InvalidName(request.Name)) return ValidationProblem("Choose a valid photo name up to 195 characters.");
-        var name = await files.RenamePhoto(patientId, id, request.Name, ct);
-        return name is null ? NotFound() : Ok(new { fileName = name });
+        if (request.Description?.Length > 1000) return ValidationProblem("Choose a photo description up to 1000 characters.");
+        var photo = await files.UpdatePhoto(patientId, id, request.Name, request.Description, ct);
+        return photo is null ? NotFound() : Ok(photo);
     }
 
-    [HttpDelete("{id:guid}"), EndpointSummary("Delete a patient photo and clear its portrait")]
-    [RequireClinicRole(ClinicRoles.Veterinarian)]
+    [HttpDelete("{id:guid}"), EndpointSummary("Delete a patient attachment and clear its portrait if applicable")]
+    [RequireClinicRole(ClinicRoles.Veterinarian, ClinicRoles.ClinicAdmin)]
     public async Task<IActionResult> Delete(string patientId, Guid id, CancellationToken ct) =>
-        await files.DeletePhoto(patientId, id, ct) ? NoContent() : NotFound();
+        await files.DeleteFile(patientId, id, ct) ? NoContent() : NotFound();
 
     [HttpPost, EndpointSummary("Attach a JPEG, PNG or PDF to a patient")]
     [RequireClinicRole(ClinicRoles.Veterinarian, ClinicRoles.ClinicAdmin)]

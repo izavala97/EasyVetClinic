@@ -50,7 +50,7 @@ Require(invitation.TokenHash == "existing-hash" && !invitation.IsUsed && !invita
     invitation.ApplicantObjectId is null && invitation.ApplicantName is null,
     "Existing unused invitations must remain valid and unclaimed after upgrade.");
 var legacy = await db.PatientFiles.SingleAsync();
-Require(legacy.StoredSize is null && legacy.Content is not null && legacy.Content.AsSpan().SequenceEqual("%PDF-"u8),
+Require(legacy.StoredSize is null && legacy.Description == "" && legacy.Content is not null && legacy.Content.AsSpan().SequenceEqual("%PDF-"u8),
     "Embedded attachments must remain readable after switching to external storage.");
 var product = await db.Products.SingleAsync(item => item.Id == "upgrade-product");
 Require(product.StockOnHand == 17m && product.UnitPrice == 19.95m &&

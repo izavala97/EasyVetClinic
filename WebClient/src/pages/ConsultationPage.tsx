@@ -193,7 +193,7 @@ function VisitWorkspace({ consultationId }: { consultationId?: string }) {
       }} />
     </div>}
     {patient && <div hidden={section !== 'Files' && !attachment}>
-      <PatientFiles key={attachment?.mode ?? 'files'} patientId={patient.id} portrait={patient.photoUrl} canUpload={canManagePatientFiles(currentUser?.role)} canDelete={clinicalAccess}
+      <PatientFiles key={attachment?.mode ?? 'files'} patientId={patient.id} portrait={patient.photoUrl} canUpload={canManagePatientFiles(currentUser?.role)} canDelete={canManagePatientFiles(currentUser?.role)}
         picker={attachment ? {
           mode: attachment.mode,
           close: () => setAttachment(null),
@@ -226,16 +226,16 @@ function VisitWorkspace({ consultationId }: { consultationId?: string }) {
             <h2>{t("Veterinary prescription")}</h2>
             <small>{t("The following fields and any photos in them appear on the prescription.")}</small>
             {fieldEditor('diagnosis')}
-            <div className="panel-heading"><strong>{t("Medication directions")}</strong>
-            {editable && <button type="button" className="secondary-action" onClick={() => setDraft({ ...draft,
-              prescriptionItems: [...draft.prescriptionItems, { clientKey: crypto.randomUUID(), medicationName: '', presentation: '', concentration: '', dosageDirections: '', sortOrder: draft.prescriptionItems.length }] })}>
-              <Plus size={16} />{t("Medication")}</button>}</div>
+            <div className="panel-heading"><strong>{t("Medication directions")}</strong></div>
             {draft.prescriptionItems.length === 0 && <small>{t("Medication is optional. Home care instructions alone are enough.")}</small>}
             {editable && draft.prescriptionItems.length > 0 && <small>{t("Prescribing does not sell or dispense medication. Add supplied items to Charges separately.")}</small>}
             {draft.prescriptionItems.map((item, index) => <div className="prescription-item" key={item.clientKey ?? item.id ?? index}>
               <PrescriptionInputs item={item} onChange={(field, value) => changeItem(index, field, value)} />
               <button className="icon-button" type="button" aria-label={t("Remove medication")} onClick={() => setDraft({ ...draft, prescriptionItems: draft.prescriptionItems.filter((_, position) => position !== index).map((value, position) => ({ ...value, sortOrder: position })) })}><Trash2 size={16} /></button>
             </div>)}
+            {editable && <button type="button" className="secondary-action prescription-add" onClick={() => setDraft({ ...draft,
+              prescriptionItems: [...draft.prescriptionItems, { clientKey: crypto.randomUUID(), medicationName: '', presentation: '', concentration: '', dosageDirections: '', sortOrder: draft.prescriptionItems.length }] })}>
+              <Plus size={16} />{t("Medication")}</button>}
             <div className="home-instructions">{fieldEditor('instructions')}</div>
             {editable && consultation.status === 'InProgress' && hasContent && <button data-print className="primary-action" type="button"
               onClick={event => { if (event.currentTarget.form?.reportValidity()) void save('Completed', true) }}>

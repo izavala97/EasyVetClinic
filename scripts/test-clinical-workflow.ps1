@@ -245,8 +245,13 @@ try {
     $adminUpload = Invoke-WebRequest "$admin/api/$path" -Method Post -Form $form
     $adminFile = ConvertFrom-Json $adminUpload.Content
     Check ($adminUpload.StatusCode -eq 201 -and $adminFile.size -eq $bytes.Length) 'Clinic administrators can upload patient attachments.'
-    $null = Request $admin "$path/$($adminFile.id)" 'DELETE' $null 403
-    $null = Request $vet "$path/$($adminFile.id)" 'DELETE' $null 204
+    $edited = Request $admin "$path/$($adminFile.id)/name" 'PUT' @{ name = 'Exam'; description = 'Left paw' }
+    Check ($edited.fileName -eq 'Exam.png' -and $edited.description -eq 'Left paw') 'Administrators can edit photo details.'
+    $renamedAgain = Request $vet "$path/$($adminFile.id)/name" 'PUT' @{ name = 'Follow up' }
+    Check ($renamedAgain.description -eq 'Left paw') 'Older clients must not erase the description when renaming.'
+    $null = Request $vet "$path/$($adminFile.id)/name" 'PUT' @{ name = 'Exam'; description = ('x' * 1001) } 400
+    $null = Request $owner "$path/$($adminFile.id)" 'DELETE' $null 404 $other.id
+    $null = Request $admin "$path/$($adminFile.id)" 'DELETE' $null 204
     $portrait = Invoke-WebRequest "$staff/api/patients/$($patient.id)/portrait" -Method Post -Form $form
     $portraitFile = ConvertFrom-Json $portrait.Content
     Check ($portrait.StatusCode -eq 201 -and (Request $staff "patients/$($patient.id)").photoUrl -eq "/api/$path/$($portraitFile.id)") 'Reception can upload a profile photo during intake.'
@@ -256,6 +261,13 @@ try {
     Check ($foreign.StatusCode -eq 404) 'Profile photos cannot cross clinic boundaries.'
     $pdf = Join-Path $directory 'document.pdf'
     [IO.File]::WriteAllText($pdf, '%PDF-test')
+    $pdfUpload = Invoke-WebRequest "$admin/api/$path" -Method Post -Form @{ file = Get-Item $pdf }
+    $pdfFile = ConvertFrom-Json $pdfUpload.Content
+    $null = Request $staff "$path/$($pdfFile.id)" 'DELETE' $null 403
+    $null = Request $vet "$path/$($pdfFile.id)" 'DELETE' $null 204
+    $pdfUpload = Invoke-WebRequest "$vet/api/$path" -Method Post -Form @{ file = Get-Item $pdf }
+    $pdfFile = ConvertFrom-Json $pdfUpload.Content
+    $null = Request $admin "$path/$($pdfFile.id)" 'DELETE' $null 204
     $invalidPortrait = Invoke-WebRequest "$staff/api/patients/$($patient.id)/portrait" -Method Post -Form @{ file = Get-Item $pdf } -SkipHttpErrorCheck
     Check ($invalidPortrait.StatusCode -eq 400) 'Profile photo upload must not allow documents.'
     $largePortrait = Join-Path $directory 'large-portrait.png'
