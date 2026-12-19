@@ -117,22 +117,8 @@ public sealed class Consultation
     public string? ClinicianPhone { get; set; }
     public string CancellationReason { get; set; } = string.Empty;
     public int Version { get; set; } = 1;
-    public List<ClinicalAmendment> Amendments { get; } = [];
     public Patient Patient { get; set; } = null!;
     public Prescription? Prescription { get; set; }
-}
-
-public sealed class ClinicalAmendment
-{
-    public string Id { get; set; } = string.Empty;
-    public string ConsultationId { get; set; } = string.Empty;
-    public string ClinicId { get; set; } = string.Empty;
-    public string AuthorObjectId { get; set; } = string.Empty;
-    public string AuthorName { get; set; } = string.Empty;
-    public string Reason { get; set; } = string.Empty;
-    public string Note { get; set; } = string.Empty;
-    public DateTimeOffset CreatedAt { get; set; }
-    public Consultation Consultation { get; set; } = null!;
 }
 
 public sealed class WeightRecord

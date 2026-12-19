@@ -1,4 +1,3 @@
-import i18n from '../i18n'
 import { useTranslation } from '../useTranslation'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import type { AttachmentPicker } from '../components/RichField'
@@ -6,7 +5,7 @@ import { ClinicalNotes } from '../components/ClinicalNotes'
 import { ArrowLeft, FileOutput, Phone, Plus, Save, Stethoscope, Trash2 } from 'lucide-react'
 import { Link, useBlocker, useNavigate, useParams } from 'react-router-dom'
 import { useAuthentication } from '../auth'
-import { canManagePatientFiles, canRecordCare } from '../roles'
+import { canEditCompletedConsultation, canManagePatientFiles, canRecordCare } from '../roles'
 import { apiFetch, ensureSuccess, type Consultation, type PrescriptionItem, type Patient, getJson } from '../api'
 import { ConsultationCharges } from '../components/ConsultationCharges'
 import { PetPortrait } from '../components/PetPortrait'
@@ -15,7 +14,7 @@ import { PatientCareTimeline } from '../components/PatientCareTimeline'
 import { VisitHistory } from '../components/VisitHistory'
 import { registerWorkspaceGuard } from '../navigationGuard'
 import { canPrintPrescription, hasPrescriptionContent } from '../printing'
-import { formatAllergies } from '../format'
+import { formatAllergies, formatDateTime } from '../format'
 import { usePatientRecord } from '../usePatientRecord'
 import { primaryGuardianPhone } from '../contactDetails'
 
@@ -54,9 +53,10 @@ function VisitWorkspace({ consultationId }: { consultationId?: string }) {
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
   const [reason, setReason] = useState('')
-  const [amendment, setAmendment] = useState('')
+  const [editingCompleted, setEditingCompleted] = useState(false)
   const clinicalAccess = canRecordCare(currentUser?.role)
-  const editable = clinicalAccess && consultation?.status === 'InProgress'
+  const editable = (clinicalAccess && consultation?.status === 'InProgress') ||
+    (canEditCompletedConsultation(currentUser?.role) && consultation?.status === 'Completed' && editingCompleted)
   const dirty = editable && !!consultation && !!draft && JSON.stringify(draft) !== JSON.stringify(toDraft(consultation))
   const blocker = useBlocker(dirty || pending)
 
@@ -85,7 +85,8 @@ function VisitWorkspace({ consultationId }: { consultationId?: string }) {
 
   async function save(status: 'InProgress' | 'Completed', showPrescription = false) {
     if (!consultation || !draft || pending || !editable) return
-    if (status === 'Completed' && !window.confirm(t("Finalize the clinical record? Future corrections will be amendments. Payment can remain pending."))) return
+    if (status === 'Completed' && consultation.status === 'InProgress' &&
+      !window.confirm(t("Complete clinical care? The record can be edited later. Payment can remain pending."))) return
     setPending(true); setError(''); setNotice('')
     try {
       const response = await apiFetch(`/api/consultations/${consultation.id}`, {
@@ -95,26 +96,28 @@ function VisitWorkspace({ consultationId }: { consultationId?: string }) {
       await ensureSuccess(response)
       const updated = await response.json() as Consultation
       setConsultation(updated); setDraft(toDraft(updated))
+      setEditingCompleted(false)
       setOpenPrescription(showPrescription)
       if (status === 'Completed') window.scrollTo(0, 0)
-      setNotice(status === 'Completed' ? 'Clinical record finalized. Charges and payment are managed separately.' : 'All clinical changes saved.')
+      setNotice(status === 'Completed' && consultation.status === 'InProgress'
+        ? 'Clinical record finalized. Charges and payment are managed separately.' : 'All clinical changes saved.')
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'The record could not be saved.') }
     finally { setPending(false) }
   }
 
-  async function transition(action: 'cancel' | 'amendments') {
+  async function cancelVisit() {
     if (!consultation || pending) return
-    if (action === 'cancel' && !window.confirm(t("{{value0}}Cancel this clinical visit? Financial charges are retained and must be reviewed separately.", { value0: dirty ? t('Unsaved clinical changes will be discarded. ') : '' }))) return
+    if (!window.confirm(t("{{value0}}Cancel this clinical visit? Financial charges are retained and must be reviewed separately.", { value0: dirty ? t('Unsaved clinical changes will be discarded. ') : '' }))) return
     setPending(true); setError('')
     try {
-      const response = await apiFetch(`/api/consultations/${consultation.id}/${action}`, {
+      const response = await apiFetch(`/api/consultations/${consultation.id}/cancel`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ reason, note: amendment, expectedVersion: consultation.version }),
+        body: JSON.stringify({ reason, expectedVersion: consultation.version }),
       })
       await ensureSuccess(response)
       const updated = await getJson<Consultation>(`/api/consultations/${consultation.id}`)
-      setConsultation(updated); setDraft(toDraft(updated)); setReason(''); setAmendment('')
-      setNotice(action === 'cancel' ? 'Visit cancelled. Clinical history retained.' : 'Attributed amendment recorded.')
+      setConsultation(updated); setDraft(toDraft(updated)); setReason('')
+      setNotice('Visit cancelled. Clinical history retained.')
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'The action could not be completed.') }
     finally { setPending(false) }
   }
@@ -137,7 +140,8 @@ function VisitWorkspace({ consultationId }: { consultationId?: string }) {
   return <>
     <Link className="back-link" to={`/patients/${consultation.patientId}`}><ArrowLeft size={16} />{t("Back to")} {consultation.patientName}</Link>
     <header className="page-header visit-header">{patient && <PetPortrait patient={patient} />}<div><p className="eyebrow">{t(consultation.status === 'InProgress' ? 'In progress' : consultation.status)}</p><h1>{consultation.patientName}</h1>
-      <p>{t("Guardian:")} {consultation.guardianName} {t("· Clinician:")} {consultation.clinicianName}</p></div><Stethoscope size={26} /></header>
+      <p>{t("Guardian:")} {consultation.guardianName} {t("· Clinician:")} {consultation.clinicianName}</p>
+      <p>{t("Last saved:")} {consultation.prescriptionLastUpdatedAt ? formatDateTime(new Date(consultation.prescriptionLastUpdatedAt)) : t("Not recorded")}</p></div><Stethoscope size={26} /></header>
     {refreshError && <div className="notice error" role="alert">{t(refreshError)}</div>}
     {patient && <section className="patient-summary"><strong>{t("Allergies:")} {formatAllergies(patient.allergies)}</strong>
       <span>{t("Latest weight:")} {patient.weight || t("Not recorded")} · {t(patient.species)} {t("· Last visit:")} {patient.lastVisit || t("Not recorded")}</span>
@@ -201,8 +205,10 @@ function VisitWorkspace({ consultationId }: { consultationId?: string }) {
     </div>
     <div hidden={section !== 'Clinical notes'}>
     <div className="clinical-workspace visit-editor">
-      <form className="panel consultation-form" onSubmit={event => { event.preventDefault(); void save('InProgress') }}>
+      <form className="panel consultation-form" onSubmit={event => { event.preventDefault(); void save(consultation.status === 'Completed' ? 'Completed' : 'InProgress') }}>
         <p role="status">{!editable ? t("Read-only clinical record") : pending ? t("Saving...") : dirty ? t("Unsaved changes") : t("Clinical record saved")}</p>
+        {consultation.status === 'Completed' && canEditCompletedConsultation(currentUser?.role) && !editingCompleted &&
+          <button type="button" className="secondary-action" onClick={() => { setEditingCompleted(true); setNotice('') }}>{t("Edit clinical record")}</button>}
         <fieldset disabled={!editable || pending}>
           <Suspense fallback={<p>{t("Loading...")}</p>}>
           <strong className="internal-note">{t("Internal record only — not printed on the prescription")}</strong>
@@ -226,30 +232,29 @@ function VisitWorkspace({ consultationId }: { consultationId?: string }) {
               <button className="icon-button" type="button" aria-label={t("Remove medication")} onClick={() => setDraft({ ...draft, prescriptionItems: draft.prescriptionItems.filter((_, position) => position !== index).map((value, position) => ({ ...value, sortOrder: position })) })}><Trash2 size={16} /></button>
             </div>)}
             <div className="home-instructions">{fieldEditor('instructions')}</div>
-            {editable && hasContent && <button data-print className="primary-action" type="button"
+            {editable && consultation.status === 'InProgress' && hasContent && <button data-print className="primary-action" type="button"
               onClick={event => { if (event.currentTarget.form?.reportValidity()) void save('Completed', true) }}>
               <FileOutput size={18} />{t("Complete care and print prescription")}</button>}
           </section>
           </Suspense>
-          <div className="form-actions"><button className="secondary-action" type="submit"><Save size={16} />{t("Save progress")}</button>
-            <button className="primary-action" type="button" onClick={() => void save('Completed')}>{t("Complete clinical care")}</button></div>
+          <div className="form-actions"><button className="secondary-action" type="submit"><Save size={16} />{t(consultation.status === 'Completed' ? "Save changes" : "Save progress")}</button>
+            {consultation.status === 'InProgress' && <button className="primary-action" type="button" onClick={() => void save('Completed')}>{t("Complete clinical care")}</button>}
+            {consultation.status === 'Completed' && <button className="secondary-action" type="button" onClick={() => {
+              if (!dirty || window.confirm(t("Discard unsaved clinical changes?"))) {
+                setDraft(toDraft(consultation)); setEditingCompleted(false)
+              }
+            }}>{t("Cancel editing")}</button>}</div>
         </fieldset>
         {canPrintPrescription(consultation) && <Link className="secondary-action" to={`/consultations/${consultation.id}/prescription`}><FileOutput size={16} />{t("Print prescription")}</Link>}
       </form>
     </div>
     {consultation.cancellationReason && <div className="notice">{t("Cancellation:")} {consultation.cancellationReason}</div>}
-    {clinicalAccess && consultation.status !== 'Cancelled' && <section className="panel clinical-entry-form">
-      <h2>{consultation.status === 'Completed' ? t("Add a clinical amendment") : t("Cancel visit")}</h2>
+    {clinicalAccess && consultation.status === 'InProgress' && <section className="panel clinical-entry-form">
+      <h2>{t("Cancel visit")}</h2>
       <label>{t("Reason")}<input value={reason} maxLength={1000} onChange={event => setReason(event.target.value)} /></label>
-      {consultation.status === 'Completed' && <Suspense fallback={<p>{t("Loading...")}</p>}>
-        <RichField key={consultation.version} label={t("Amendment note")} value={amendment} disabled={pending} onChange={setAmendment} />
-      </Suspense>}
-      <button className="secondary-action" type="button" disabled={pending || !reason.trim() || (consultation.status === 'Completed' && !amendment.trim())}
-        onClick={() => void transition(consultation.status === 'Completed' ? 'amendments' : 'cancel')}>
-        {consultation.status === 'Completed' ? t("Record amendment") : t("Cancel and retain record")}</button>
+      <button className="secondary-action" type="button" disabled={pending || !reason.trim()}
+        onClick={() => void cancelVisit()}>{t("Cancel and retain record")}</button>
     </section>}
-    {!!consultation.amendments.length && <section className="panel"><h2>{t("Amendment history")}</h2>{consultation.amendments.map(item =>
-      <article key={item.id}><strong>{item.authorName} · {new Date(item.createdAt).toLocaleString(i18n.language)}</strong><p>{item.reason}</p><ClinicalNotes text={item.note} patientId={consultation.patientId} /></article>)}</section>}
     </div>
   </>
 }

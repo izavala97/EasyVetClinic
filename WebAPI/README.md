@@ -94,8 +94,8 @@ dotnet ef migrations script --context SqlServerClinicDbContext --idempotent --ou
 | `GET` | `/api/inventory`, `/api/inventory/movements` | Stock balances and movement history. |
 | `POST` | `/api/inventory/adjustments` | Attributed stock adjustment with a reason. |
 | `POST` | `/api/patients/{patientId}/consultations` | Create an in-progress consultation. |
-| `PUT` | `/api/consultations/{id}` | Save or finalize clinical care using an expected version. |
-| `POST` | `/api/consultations/{id}/amendments`, `/api/consultations/{id}/cancel` | Preserve the clinical record while adding attributed corrections or cancellation. |
+| `PUT` | `/api/consultations/{id}` | Save, complete or correct clinical care using an expected version. Clinic administrators can correct completed records. |
+| `POST` | `/api/consultations/{id}/cancel` | Cancel an in-progress consultation while retaining its clinical record. |
 | `GET`, `POST` | `/api/patients/{id}/weights`, `/api/patients/{id}/vaccinations` | Vaccinations store `vaccineName`, optional `brand` (up to 200 characters each), `lotNumber`, `administeredOn`, optional `nextDueOn` and `veterinarianName`. Recording is not billing or dispensing. |
 | `GET` | `/api/clinicians` | Active clinicians available for care and scheduling. |
 | `PUT` | `/api/clinicians/{objectId}/credentials` | A clinic administrator or the veterinarian themself updates `professionalTitles`, `licenseNumber`, `professionalName` (200 characters) and `professionalPhone` (50 characters), snapshotted when care starts. Omit name or phone to preserve it; send an empty string to clear it. |
@@ -109,6 +109,8 @@ dotnet ef migrations script --context SqlServerClinicDbContext --idempotent --ou
 | `GET` | `/api/clinic/whatsapp/deliveries?consultationId=` | Latest 100 clinic-scoped delivery records, optionally filtered by consultation. |
 | `POST` | `/api/clinic/whatsapp/deliveries/{id}/retry?confirmedNotDelivered=true` | Administrator-only retry of Failed/Unknown records after independent reconciliation. |
 | `GET`, `POST` | `/api/whatsapp/webhook` | Meta subscription verification and HMAC-SHA256-verified statuses/opt-outs; no browser bearer token. |
+
+The consultation's `prescriptionLastUpdatedAt` is the last successful clinical save, or `null` when unavailable. The `RemoveClinicalAmendments` migrations permanently delete existing amendments; rolling back recreates an empty table, not its data. Back up the database before applying them.
 
 `documentType` supports `health-certificate`, `surgical-consent`, and `boarding-contract`.
 

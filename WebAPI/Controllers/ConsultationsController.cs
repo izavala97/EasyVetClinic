@@ -128,13 +128,12 @@ public sealed class ConsultationsController(ClinicDbContext dbContext, CurrentCl
             .ThenInclude(patient => patient.Guardian)
             .Include(candidate => candidate.Prescription)
             .ThenInclude(prescription => prescription!.Items)
-            .Include(candidate => candidate.Amendments)
             .SingleOrDefaultAsync(candidate => candidate.ClinicId == ClinicId && candidate.Id == consultationId);
         return consultation is null ? NotFound() : Ok(MapConsultation(consultation));
     }
 
     [HttpPut("consultations/{consultationId}")]
-    [RequireClinicRole(ClinicRoles.Veterinarian)]
+    [RequireClinicRole(ClinicRoles.Veterinarian, ClinicRoles.ClinicAdmin)]
     public async Task<ActionResult<ConsultationDetail>> UpdateConsultation(string consultationId, UpdateConsultationRequest request)
     {
         if (request.Status is not ("InProgress" or "Completed"))
@@ -155,11 +154,15 @@ public sealed class ConsultationsController(ClinicDbContext dbContext, CurrentCl
         {
             return NotFound();
         }
-        if (consultation.Status != "InProgress")
-            return Conflict(new ProblemDetails { Title = "Finalized records cannot be overwritten. Add an amendment instead." });
+        if (currentClinic.Role == ClinicRoles.ClinicAdmin && consultation.Status != "Completed")
+            return Forbid();
+        if (consultation.Status is not ("InProgress" or "Completed") ||
+            (consultation.Status == "Completed" && request.Status != "Completed"))
+            return Conflict(new ProblemDetails { Title = "Cancelled records cannot be edited and completed records cannot be reopened." });
         if (request.ExpectedVersion != consultation.Version)
             return Conflict(new ProblemDetails { Title = "The consultation changed. Reload it before saving." });
 
+        var isCompleting = consultation.Status == "InProgress" && request.Status == "Completed";
         consultation.ChiefComplaint = request.ChiefComplaint.Trim();
         consultation.ClinicalNotes = request.ClinicalNotes.Trim();
         consultation.Diagnosis = request.Diagnosis.Trim();
@@ -204,11 +207,10 @@ public sealed class ConsultationsController(ClinicDbContext dbContext, CurrentCl
 
         prescription.DiagnosisSnapshot = consultation.Diagnosis;
         prescription.Instructions = consultation.Instructions;
-        var isCompleting = request.Status == "Completed" && !prescription.IsFinalized;
         prescription.IsFinalized = request.Status == "Completed";
         prescription.FinalizedAt = isCompleting ? DateTimeOffset.UtcNow : prescription.FinalizedAt;
         prescription.LastUpdatedAt = DateTimeOffset.UtcNow;
-        if (request.Status == "Completed")
+        if (isCompleting)
         {
             var visitDate = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(consultation.StartedAt,
                 TimeZoneInfo.FindSystemTimeZoneById((await dbContext.Clinics.SingleAsync(clinic => clinic.Id == ClinicId)).TimeZoneId)).DateTime);
@@ -235,7 +237,7 @@ public sealed class ConsultationsController(ClinicDbContext dbContext, CurrentCl
             return NotFound();
         }
 
-        return Conflict(new ProblemDetails { Title = "Clinical records are retained. Use cancellation or an amendment instead of deletion." });
+        return Conflict(new ProblemDetails { Title = "Clinical records are retained and cannot be deleted." });
     }
 
     [HttpPost("consultations/{consultationId}/cancel")]
@@ -256,29 +258,6 @@ public sealed class ConsultationsController(ClinicDbContext dbContext, CurrentCl
         if (appointment is not null) { appointment.Status = "Cancelled"; appointment.Version++; }
         try { await dbContext.SaveChangesAsync(); }
         catch (DbUpdateConcurrencyException) { return Conflict(new ProblemDetails { Title = "The record changed. Reload before cancelling." }); }
-        return NoContent();
-    }
-
-    [HttpPost("consultations/{consultationId}/amendments")]
-    [RequireClinicRole(ClinicRoles.Veterinarian)]
-    public async Task<IActionResult> AddAmendment(string consultationId, CreateClinicalAmendmentRequest request)
-    {
-        if (string.IsNullOrWhiteSpace(request.Reason) || string.IsNullOrWhiteSpace(request.Note) ||
-            request.Reason.Length > 1000 || request.Note.Length > 10000)
-            return ValidationProblem("An amendment requires a reason (up to 1000 characters) and note (up to 10000 characters).");
-        var record = await dbContext.Consultations.SingleOrDefaultAsync(candidate => candidate.ClinicId == ClinicId && candidate.Id == consultationId);
-        if (record is null) return NotFound();
-        if (record.Status != "Completed" || record.Version != request.ExpectedVersion)
-            return Conflict(new ProblemDetails { Title = "Only the current completed record can be amended." });
-        record.Version++;
-        dbContext.ClinicalAmendments.Add(new ClinicalAmendment
-        {
-            Id = Guid.NewGuid().ToString(), ClinicId = ClinicId, ConsultationId = record.Id,
-            AuthorObjectId = User.FindFirstValue("oid")!, AuthorName = User.FindFirstValue("name") ?? User.Identity?.Name ?? "",
-            Reason = request.Reason.Trim(), Note = request.Note.Trim(), CreatedAt = DateTimeOffset.UtcNow
-        });
-        try { await dbContext.SaveChangesAsync(); }
-        catch (DbUpdateConcurrencyException) { return Conflict(new ProblemDetails { Title = "The record changed. Reload before adding the amendment." }); }
         return NoContent();
     }
 
@@ -303,7 +282,5 @@ public sealed class ConsultationsController(ClinicDbContext dbContext, CurrentCl
         consultation.ClinicianTitles,
         consultation.ClinicianLicenseNumber,
         consultation.ClinicianPhone,
-        consultation.CancellationReason,
-        consultation.Amendments.OrderBy(item => item.CreatedAt).Select(item =>
-            new ClinicalAmendmentSummary(item.Id, item.AuthorName, item.Reason, item.Note, item.CreatedAt)).ToList());
+        consultation.CancellationReason);
 }

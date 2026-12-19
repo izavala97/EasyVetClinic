@@ -52,8 +52,5 @@ function VisitNotes({ id }: { id: string }) {
     <strong>{t("Home care and follow-up")}</strong><ClinicalNotes text={visit.instructions} patientId={visit.patientId} />
     {!!visit.prescriptionItems.length && <strong>{t("Prescription directions")}</strong>}
     {visit.prescriptionItems.map(item => <p key={item.id}>{item.medicationName} · {item.presentation} · {item.concentration} · {item.dosageDirections}</p>)}
-    {!!visit.amendments.length && <strong>{t("Amendment history")}</strong>}
-    {visit.amendments.map(item => <div key={item.id}>{formatDateTime(new Date(item.createdAt))} · {item.authorName} · {item.reason}
-      <ClinicalNotes text={item.note} patientId={visit.patientId} /></div>)}
   </div>
 }

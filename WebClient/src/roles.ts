@@ -4,6 +4,10 @@ export function canRecordCare(role?: string | null) {
   return role === 'Veterinarian' || role === 'SuperAdmin'
 }
 
+export function canEditCompletedConsultation(role?: string | null) {
+  return canRecordCare(role) || role === 'ClinicAdmin'
+}
+
 export function canManagePatientFiles(role?: string | null) {
   return canRecordCare(role) || role === 'ClinicAdmin'
 }

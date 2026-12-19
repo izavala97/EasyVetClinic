@@ -414,7 +414,8 @@ namespace EasyVetClinic.Api.Data.Migrations
                         .IsConcurrencyToken()
                         .HasColumnType("INTEGER");
 
-                    b.HasKey("ClinicId", "DocumentType");
+                    b.HasKey("ClinicId", "DocumentType")
+                        .HasAnnotation("SqlServer:Clustered", false);
 
                     b.ToTable("ClinicDocumentTemplates");
                 });
@@ -568,45 +569,6 @@ namespace EasyVetClinic.Api.Data.Migrations
                         .HasFilter("[PhoneNumberId] <> ''");
 
                     b.ToTable("ClinicWhatsApps");
-                });
-
-            modelBuilder.Entity("EasyVetClinic.Api.Data.ClinicalAmendment", b =>
-                {
-                    b.Property<string>("Id")
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("AuthorName")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("AuthorObjectId")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("ClinicId")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("ConsultationId")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("Note")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("Reason")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("ConsultationId");
-
-                    b.ToTable("ClinicalAmendments");
                 });
 
             modelBuilder.Entity("EasyVetClinic.Api.Data.Consultation", b =>
@@ -1471,17 +1433,6 @@ namespace EasyVetClinic.Api.Data.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("EasyVetClinic.Api.Data.ClinicalAmendment", b =>
-                {
-                    b.HasOne("EasyVetClinic.Api.Data.Consultation", "Consultation")
-                        .WithMany("Amendments")
-                        .HasForeignKey("ConsultationId")
-                        .OnDelete(DeleteBehavior.NoAction)
-                        .IsRequired();
-
-                    b.Navigation("Consultation");
-                });
-
             modelBuilder.Entity("EasyVetClinic.Api.Data.Consultation", b =>
                 {
                     b.HasOne("EasyVetClinic.Api.Data.Patient", "Patient")
@@ -1688,8 +1639,6 @@ namespace EasyVetClinic.Api.Data.Migrations
 
             modelBuilder.Entity("EasyVetClinic.Api.Data.Consultation", b =>
                 {
-                    b.Navigation("Amendments");
-
                     b.Navigation("Prescription");
                 });
 

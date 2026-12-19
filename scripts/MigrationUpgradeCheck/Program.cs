@@ -37,6 +37,13 @@ await db.Database.ExecuteSqlRawAsync("""
     INSERT INTO PatientFiles (Id,PatientId,FileName,ContentType,Content,UploadedAt,UploadedBy)
     VALUES ('99CB4B5A-8827-47CF-96E9-B0A10E004580','upgrade-patient','report.pdf','application/pdf',X'255044462D','2026-10-01 12:00:00+00:00','Doctor');
     """);
+await migrator.MigrateAsync("20261217185803_ConfirmGuardianPhoneCountry");
+await db.Database.ExecuteSqlRawAsync("""
+    INSERT INTO ClinicalAmendments (Id,ConsultationId,ClinicId,AuthorObjectId,AuthorName,Reason,Note,CreatedAt)
+    VALUES ('legacy-amendment','upgrade-consultation','upgrade-clinic','doctor','Doctor','Correction','Legacy note','2026-10-02 12:00:00+00:00');
+    INSERT INTO Prescriptions (Id,ClinicId,ConsultationId,DiagnosisSnapshot,Instructions,IsFinalized,FinalizedAt,LastUpdatedAt)
+    VALUES ('upgrade-prescription','upgrade-clinic','upgrade-consultation','Preserved diagnosis','Preserved instructions',1,'2026-10-01 12:00:00+00:00','2026-10-01 12:00:00+00:00');
+    """);
 await migrator.MigrateAsync();
 var invitation = await db.ClinicInvitations.SingleAsync(item => item.Id == "upgrade-invitation");
 Require(invitation.TokenHash == "existing-hash" && !invitation.IsUsed && !invitation.IsRevoked &&
@@ -57,6 +64,12 @@ var consultation = await db.Consultations.SingleAsync(item => item.Id == "upgrad
 Require(consultation.Status == "Completed" && consultation.ClinicalNotes == "Preserved notes" &&
     consultation.Diagnosis == "Preserved diagnosis" && consultation.Version == 1,
     "Completed clinical history and version defaults must survive upgrade.");
+var amendmentTables = await db.Database.SqlQueryRaw<int>("""
+    SELECT COUNT(*) AS Value FROM sqlite_master WHERE type = 'table' AND name = 'ClinicalAmendments'
+    """).SingleAsync();
+var prescription = await db.Prescriptions.SingleAsync(item => item.Id == "upgrade-prescription");
+Require(amendmentTables == 0 && prescription.LastUpdatedAt == DateTimeOffset.Parse("2026-10-01T12:00:00+00:00"),
+    "The migration must remove historical amendments and preserve existing last-saved timestamps.");
 var appointment = await db.Appointments.SingleAsync(item => item.Id == "upgrade-appointment");
 Require(appointment.DurationMinutes == 30 && appointment.Status == "Scheduled" && appointment.Version == 1,
     "Existing appointments require duration 30, Scheduled status, and version 1.");
@@ -81,7 +94,7 @@ Require(movements.Count == 1 && movements[0].QuantityChange == 17m && movements[
 await migrator.MigrateAsync();
 Require(await db.InventoryMovements.CountAsync(item => item.ProductId == product.Id) == 1,
     "Repeated migration must not duplicate opening inventory.");
-Console.WriteLine("Populated SQLite upgrade checks passed: 13");
+Console.WriteLine("Populated SQLite upgrade checks passed: 14");
 
 static async Task CheckSqlServerUpgrade()
 {

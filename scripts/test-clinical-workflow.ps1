@@ -300,6 +300,7 @@ try {
         $client.Dispose()
     }
     $visit = Request $vet "consultations/$($visit.id)"
+    Check ($null -eq $visit.prescriptionLastUpdatedAt) 'A consultation without a clinical save must not report a last-saved time.'
     Check ($visit.clinicianName -eq 'Alex Sample' -and $visit.clinicianTitles -eq 'DVM' -and $visit.clinicianLicenseNumber -eq 'TEST-123' -and $visit.clinicianPhone -eq '5550101') 'Clinical attribution must snapshot the assigned clinician.'
     $null = Request $vet 'clinicians/vet/credentials' 'PUT' @{ professionalTitles = 'DVM'; licenseNumber = 'TEST-456'; professionalName = 'Updated Name'; professionalPhone = '5550102' } 204
     $original = Request $vet "consultations/$($visit.id)"
@@ -308,18 +309,44 @@ try {
     $null = Request $staff "consultations/$($visit.id)" 'PUT' $save 403
     $null = Request $admin "consultations/$($visit.id)" 'PUT' $save 403
     $saved = Request $vet "consultations/$($visit.id)" 'PUT' $save
+    Check ($null -ne $saved.prescriptionLastUpdatedAt) 'The first clinical save must record its timestamp.'
     $null = Request $vet "consultations/$($visit.id)" 'PUT' $save 409
     $save.expectedVersion = $saved.version
     $save.prescriptionItems[0].id = $saved.prescriptionItems[0].id
     $save.status = 'Completed'
     $completed = Request $vet "consultations/$($visit.id)" 'PUT' $save
     Check ($completed.prescriptionItems[0].id -eq $saved.prescriptionItems[0].id) 'Prescription identifiers should remain stable.'
+    $completedAppointment = @(Request $staff 'appointments?date=2026-10-08') | Where-Object { $_.id -eq $appointment.id }
     $save.expectedVersion = $completed.version
+    $save.status = 'InProgress'
     $null = Request $vet "consultations/$($visit.id)" 'PUT' $save 409
+    $save.status = 'Completed'
+    $save.chiefComplaint = 'Updated complaint'; $save.clinicalNotes = 'Updated notes'
+    $save.diagnosis = 'Updated diagnosis'; $save.instructions = 'Updated follow-up'
+    $save.prescriptionItems[0].dosageDirections = 'Twice daily'
+    $null = Request $staff "consultations/$($visit.id)" 'PUT' $save 403
+    $null = Request $owner "consultations/$($visit.id)" 'PUT' $save 404 $other.id
+    $corrected = Request $admin "consultations/$($visit.id)" 'PUT' $save
+    Check ($corrected.status -eq 'Completed' -and $corrected.chiefComplaint -eq 'Updated complaint' -and
+        $corrected.clinicalNotes -eq 'Updated notes' -and $corrected.diagnosis -eq 'Updated diagnosis' -and
+        $corrected.instructions -eq 'Updated follow-up' -and $corrected.prescriptionItems[0].dosageDirections -eq 'Twice daily' -and
+        $corrected.prescriptionItems[0].id -eq $saved.prescriptionItems[0].id) 'Completed care must retain its status and persist all corrected fields.'
+    $null = Request $vet "consultations/$($visit.id)" 'PUT' $save 409
+    $save.expectedVersion = $corrected.version
+    $save.diagnosis = 'Veterinarian correction'
+    $corrected = Request $vet "consultations/$($visit.id)" 'PUT' $save
+    $save.expectedVersion = $corrected.version
+    Start-Sleep -Milliseconds 20
+    $resaved = Request $vet "consultations/$($visit.id)" 'PUT' $save
+    Check ([DateTimeOffset]$resaved.prescriptionLastUpdatedAt -gt [DateTimeOffset]$corrected.prescriptionLastUpdatedAt) 'Every successful save must update the timestamp, even without content changes.'
+    $corrected = $resaved
+    $persisted = Request $staff "consultations/$($visit.id)"
+    Check ($persisted.diagnosis -eq 'Veterinarian correction' -and $persisted.instructions -eq 'Updated follow-up') 'Corrections must remain available after reloading.'
+    Check ([DateTimeOffset]$persisted.prescriptionLastUpdatedAt -eq [DateTimeOffset]$corrected.prescriptionLastUpdatedAt) 'The last-saved timestamp must survive reloading.'
+    $correctedAppointment = @(Request $staff 'appointments?date=2026-10-08') | Where-Object { $_.id -eq $appointment.id }
+    Check ($correctedAppointment.status -eq 'Completed' -and $correctedAppointment.version -eq $completedAppointment.version) 'Corrections must not modify the completed appointment.'
     $null = Request $owner "consultations/$($visit.id)" 'DELETE' $null 409 $clinic.id
-    $null = Request $vet "consultations/$($visit.id)/amendments" 'POST' @{ reason = 'Correction'; note = 'Updated follow-up recommendation'; expectedVersion = $completed.version } 204
-    $amended = Request $staff "consultations/$($visit.id)"
-    Check ($amended.amendments.Count -eq 1 -and $amended.clinicalNotes -eq 'Healthy') 'Amendments must preserve original notes.'
+    $null = Request $vet "consultations/$($visit.id)/amendments" 'POST' @{ reason = 'Correction'; note = 'Updated follow-up recommendation'; expectedVersion = $corrected.version } 404
     $record = Request $staff "patients/$($patient.id)"
     Check (![string]::IsNullOrWhiteSpace($record.lastVisit)) 'Completed care must update last visit.'
 
@@ -365,7 +392,7 @@ try {
     }
     $pdf = Join-Path $directory 'prescription.pdf'
     [IO.File]::WriteAllText($pdf, "%PDF-1.4`n%%EOF")
-    $sendForm = @{ file = Get-Item $pdf; expectedVersion = $amended.version }
+    $sendForm = @{ file = Get-Item $pdf; expectedVersion = $corrected.version }
     $sent = Invoke-WebRequest "$staff/api/consultations/$($visit.id)/whatsapp-prescription" -Method Post -Form $sendForm -SkipHttpErrorCheck
     $sentBody = if ($sent.Content -is [byte[]]) { [Text.Encoding]::UTF8.GetString($sent.Content) } else { $sent.Content }
     Check ($sent.StatusCode -eq 202) "A finalized prescription must be queued: $sentBody"
@@ -413,6 +440,9 @@ try {
     $null = Request $vet "consultations/$($cancelled.id)/cancel" 'POST' @{ reason = 'Created by mistake'; expectedVersion = $cancelled.version } 204
     $cancelled = Request $staff "consultations/$($cancelled.id)"
     Check ($cancelled.status -eq 'Cancelled' -and $cancelled.cancellationReason -eq 'Created by mistake') 'Cancellation must retain history and reason.'
+    $save.expectedVersion = $cancelled.version
+    $null = Request $vet "consultations/$($cancelled.id)" 'PUT' $save 409
+    $null = Request $admin "consultations/$($cancelled.id)" 'PUT' $save 403
     Write-Host "Clinical workflow verification passed: $script:checks checks."
 } finally {
     foreach ($process in $processes) {

@@ -81,8 +81,6 @@ function Draft({ patientId, formId, consultationId }: { patientId?: string; form
       <Field label={t("Treatment")} multiline initial={visit.prescriptionItems.map(item =>
         `- ${[item.medicationName, item.presentation, item.concentration, item.dosageDirections].filter(Boolean).join(' - ')}`).join('\n')} />
       <Field label={t("Recommendations")} multiline initial={visit.instructions} patientId={patient.id} />
-      {visit.amendments.map(entry => <Field key={entry.id} multiline patientId={patient.id}
-        label={`${t("Amendment note")} - ${entry.authorName} - ${entry.reason}`} initial={entry.note} />)}
     </> : <>
       <Field label={t("Additional information")} multiline />
       <section aria-label={t("Approved clinic clauses")}><h2>{t("Approved clinic clauses")}</h2>

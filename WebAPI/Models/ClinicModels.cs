@@ -213,11 +213,8 @@ public sealed record ConsultationDetail(
     string ClinicianTitles,
     string ClinicianLicenseNumber,
     string? ClinicianPhone,
-    string CancellationReason,
-    IReadOnlyList<ClinicalAmendmentSummary> Amendments);
+    string CancellationReason);
 
-public sealed record ClinicalAmendmentSummary(string Id, string AuthorName, string Reason, string Note, DateTimeOffset CreatedAt);
-public sealed record CreateClinicalAmendmentRequest(string Reason, string Note, int ExpectedVersion);
 public sealed record CancelConsultationRequest(string Reason, int ExpectedVersion);
 public sealed record ClinicianSummary(string ObjectId, string DisplayName, string ProfessionalTitles, string LicenseNumber,
     bool CanEditCredentials = true, string? ProfessionalName = null, string? ProfessionalPhone = null);

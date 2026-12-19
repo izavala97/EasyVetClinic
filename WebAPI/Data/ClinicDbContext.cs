@@ -13,7 +13,6 @@ public class ClinicDbContext(DbContextOptions options) : DbContext(options)
     public DbSet<PatientGuardian> PatientGuardians => Set<PatientGuardian>();
     public DbSet<Appointment> Appointments => Set<Appointment>();
     public DbSet<Consultation> Consultations => Set<Consultation>();
-    public DbSet<ClinicalAmendment> ClinicalAmendments => Set<ClinicalAmendment>();
     public DbSet<WeightRecord> WeightRecords => Set<WeightRecord>();
     public DbSet<VaccinationRecord> VaccinationRecords => Set<VaccinationRecord>();
     public DbSet<Prescription> Prescriptions => Set<Prescription>();
@@ -165,13 +164,6 @@ public class ClinicDbContext(DbContextOptions options) : DbContext(options)
             entity.Property(consultation => consultation.Version).IsConcurrencyToken();
             entity.HasIndex(consultation => new { consultation.ClinicId, consultation.PatientId });
             entity.HasOne(consultation => consultation.Patient).WithMany(patient => patient.Consultations).HasForeignKey(consultation => consultation.PatientId);
-        });
-
-        modelBuilder.Entity<ClinicalAmendment>(entity =>
-        {
-            entity.HasKey(amendment => amendment.Id);
-            entity.HasOne(amendment => amendment.Consultation).WithMany(consultation => consultation.Amendments)
-                .HasForeignKey(amendment => amendment.ConsultationId).OnDelete(DeleteBehavior.NoAction);
         });
 
         modelBuilder.Entity<WeightRecord>(entity =>

@@ -32,7 +32,7 @@ During development, Vite proxies `/api` and `/health` to `http://localhost:5120`
 - Patient search by patient name, guardian name, or phone number, plus multiple linked guardians per patient.
 - Monthly and daily scheduling with clinician-specific interval conflict prevention, visit duration, clinic time zones, and appointment-to-consultation linkage.
 - Combined patient/guardian intake, primary-contact selection, weight and vaccination histories.
-- Version-checked clinical records, unsaved-change guards, finalization, cancellation, and attributed amendments.
+- Version-checked clinical records, unsaved-change guards, completion, cancellation, and direct corrections to completed records with a last-saved timestamp.
 - Shared clinic prescription layout with HTTPS branding, clinic-local date, clinician credentials and a handwritten signature line.
 - Patient-specific history search, authenticated photo previews, profile photos, PDF downloads and role-based clinical controls.
 
@@ -44,7 +44,7 @@ During development, Vite proxies `/api` and `/health` to `http://localhost:5120`
 
 - Select **Insert photo** in a clinical editor to pick an existing patient photo or preview, name and save a new one. **Save and insert photo** stores the photo under **Files** immediately. Save the consultation to persist the private `![caption](photo:UUID)` reference. Opening an existing photo under **Files** lets you rename it. Deletion leaves an unavailable-image marker.
 - **Print prescription** takes an open visit to the prescription fields. Enter home care instructions, medication directions, or both. Choose **Complete care and print prescription** and confirm finalization. Only diagnosis, medication and home care fields (including their photos) appear alongside the patient and provider details. Chief complaint and clinical notes are excluded. Payment is independent.
-- Open **Medical report** on a completed consultation to review the patient, clinical narrative, medications, amendments and clinician credentials. Review edits and print or save as PDF.
+- Open **Medical report** on a completed consultation to review the patient, clinical narrative, medications and clinician credentials. Review edits and print or save as PDF.
 - **Documents** and **Files > Clinical forms** offer editable hospitalization, surgery, grooming, euthanasia, boarding and voluntary discharge drafts. Supply approved clinic clauses before use. These are not finalized legal documents. Draft edits are not saved.
 - Open **Files > Clinical forms > Health certificate** on the patient or select a patient under **Documents**. Check the prefilled information, enter travel and preventive details, and review the declaration before printing. Only clinical users can confirm the declaration. Sign by hand. Changes are local to the draft and do not update records or create a saved certificate.
 - Daily patient lookup and an in-visit workspace for notes, previous visits, care, attachments and charges.

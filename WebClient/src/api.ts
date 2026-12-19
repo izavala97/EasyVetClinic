@@ -131,7 +131,6 @@ export type Consultation = {
   clinicianLicenseNumber: string
   clinicianPhone: string | null
   cancellationReason: string
-  amendments: { id: string; authorName: string; reason: string; note: string; createdAt: string }[]
 }
 
 export type PrescriptionItem = {
