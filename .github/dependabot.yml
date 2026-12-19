@@ -1,0 +1,21 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /WebClient
+    schedule:
+      interval: weekly
+  - package-ecosystem: nuget
+    directory: /WebAPI
+    schedule:
+      interval: weekly
+    groups:
+      entity-framework:
+        patterns:
+          - "Microsoft.EntityFrameworkCore.*"
+        update-types:
+          - minor
+          - patch
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

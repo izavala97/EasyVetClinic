@@ -12,13 +12,13 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@azure/msal-browser": "^5.17.1",
+    "@azure/msal-browser": "^5.31.2",
     "@azure/msal-react": "^5.5.3",
     "@tiptap/core": "^3.35.2",
     "@tiptap/pm": "^3.35.2",
     "@tiptap/react": "^3.35.2",
     "@tiptap/starter-kit": "^3.35.2",
-    "lucide-react": "^1.25.0",
+    "lucide-react": "^1.91.0",
     "libphonenumber-js": "^1.12.37",
     "pdfmake": "^0.3.16",
     "react": "^19.2.7",
@@ -26,14 +26,14 @@
     "react-router-dom": "^7.18.7"
   },
   "devDependencies": {
-    "@types/node": "^24.19.4",
+    "@types/node": "^24.19.5",
     "@types/pdfmake": "^0.3.6",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "@typescript/native": "npm:typescript@^7.0.2",
+    "@typescript/native": "npm:typescript@^7.1.2",
     "@vitejs/plugin-react": "^6.0.3",
     "oxlint": "^1.71.0",
-    "playwright-core": "^1.66.0-beta-1796839929000",
+    "playwright-core": "^1.66.0",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "vite": "^8.4.2"
   }
