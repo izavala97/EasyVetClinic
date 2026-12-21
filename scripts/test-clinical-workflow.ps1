@@ -212,6 +212,21 @@ try {
     $files = Request $staff $path
     Check ($files.id -eq $file.id -and !$files.content) 'Reception should see metadata without file bytes.'
     $download = Invoke-WebRequest "$staff/api/$path/$($file.id)"
+    $tag = $download.Headers['ETag'] | Select-Object -First 1
+    Check ($tag -and ($download.Headers['Cache-Control'] -join ',') -match 'private' -and
+        ($download.Headers['Cache-Control'] -join ',') -match 'no-cache' -and
+        ($download.Headers['Vary'] -join ',') -match 'Authorization' -and
+        ($download.Headers['Vary'] -join ',') -match 'X-EasyVet-Clinic-Id') 'Photos require private, access-scoped revalidation.'
+    $cached = Invoke-WebRequest "$staff/api/$path/$($file.id)" -Headers @{ 'If-None-Match' = $tag } -SkipHttpErrorCheck
+    Check ($cached.StatusCode -eq 304 -and !$cached.Content -and
+        ($cached.Headers['Cache-Control'] -join ',') -match 'no-cache') 'Unchanged photos must revalidate without transferring bytes.'
+    $weakCached = Invoke-WebRequest "$staff/api/$path/$($file.id)" -Headers @{ 'If-None-Match' = "W/$tag" } -SkipHttpErrorCheck
+    Check ($weakCached.StatusCode -eq 304) 'Weak validators must revalidate photos.'
+    $staffId = ((Request $admin 'clinic/users') | Where-Object displayName -eq 'staff').id
+    $null = Request $admin "clinic/users/$staffId" 'PUT' @{ role = 'Staff'; isActive = $false } 204
+    $suspendedPhoto = Invoke-WebRequest "$staff/api/$path/$($file.id)" -Headers @{ 'If-None-Match' = $tag } -SkipHttpErrorCheck
+    Check ($suspendedPhoto.StatusCode -eq 403) 'Cached photos must not bypass revoked access.'
+    $null = Request $admin "clinic/users/$staffId" 'PUT' @{ role = 'Staff'; isActive = $true } 204
     $null = Request $staff "$path/$($file.id)/portrait" 'PUT' $null 403
     $null = Request $vet "$path/$($file.id)/portrait" 'PUT' $null 204
     $updated = Request $staff "patients/$($patient.id)"
@@ -220,6 +235,10 @@ try {
     $other = Request $owner 'onboarding/clinic' 'POST' @{ name = 'Other clinic'; address = ''; logoUrl = '' } 201
     Check ((Request $owner 'clinic' 'GET' $null 200 $other.id).theme -eq 'forest') 'Themes must not leak across clinics.'
     $null = Request $owner "$path/$($file.id)" 'GET' $null 404 $other.id
+    $foreignCached = Invoke-WebRequest "$owner/api/$path/$($file.id)" -Headers @{
+        'X-EasyVet-Clinic-Id' = $other.id; 'If-None-Match' = $tag
+    } -SkipHttpErrorCheck
+    Check ($foreignCached.StatusCode -eq 404) 'A photo validator must not bypass clinic isolation.'
     $foreignUpload = Invoke-WebRequest "$owner/api/$path" -Headers @{ 'X-EasyVet-Clinic-Id' = $other.id } -Method Post -Form $form -SkipHttpErrorCheck
     Check ($foreignUpload.StatusCode -eq 404) 'Attachment uploads cannot cross clinic boundaries.'
     $branding = $profile.Clone()
@@ -231,9 +250,16 @@ try {
     Check ($branded.timeZoneId -eq 'America/Hermosillo' -and $branded.logoUrl.StartsWith('/api/clinic/logo/')) 'Save a private logo and time zone.'
     $logo = Invoke-WebRequest "$staff$($branded.logoUrl)"
     Check ([Convert]::ToBase64String($logo.Content) -eq $branding.logoContent) 'Members can read their clinic logo.'
+    $logoTag = $logo.Headers['ETag'] | Select-Object -First 1
+    $cachedLogo = Invoke-WebRequest "$staff$($branded.logoUrl)" -Headers @{ 'If-None-Match' = $logoTag } -SkipHttpErrorCheck
+    Check ($logoTag -and $cachedLogo.StatusCode -eq 304 -and !$cachedLogo.Content -and
+        ($logo.Headers['Cache-Control'] -join ',') -match 'private' -and
+        ($logo.Headers['Cache-Control'] -join ',') -match 'no-cache') 'Unchanged private logos must revalidate without transferring bytes.'
     $null = Request $owner $branded.logoUrl.Substring(5) 'GET' $null 404 $other.id
     $replacement = Request $admin 'clinic' 'PUT' $branding
     $null = Request $staff $branded.logoUrl.Substring(5) 'GET' $null 404
+    $oldLogo = Invoke-WebRequest "$staff$($branded.logoUrl)" -Headers @{ 'If-None-Match' = $logoTag } -SkipHttpErrorCheck
+    Check ($oldLogo.StatusCode -eq 404) 'A cached logo must not survive replacement.'
     $branding.logoContent = 'bm90IGFuIGltYWdl'
     $null = Request $admin 'clinic' 'PUT' $branding 400
     Check ((Request $staff 'clinic').logoUrl -eq $replacement.logoUrl) 'Invalid uploads must preserve the previous logo.'
@@ -247,9 +273,15 @@ try {
     $null = Request $staff "$path/$($file.id)/name" 'PUT' @{ name = 'Paw' } 403
     $renamed = Request $vet "$path/$($file.id)/name" 'PUT' @{ name = 'Paw' }
     Check ($renamed.fileName -eq 'Paw.png') 'Renaming must preserve the image extension.'
+    $renamedDownload = Invoke-WebRequest "$staff/api/$path/$($file.id)" -Headers @{ 'If-None-Match' = $tag } -SkipHttpErrorCheck
+    $renamedTag = $renamedDownload.Headers['ETag'] | Select-Object -First 1
+    Check ($renamedDownload.StatusCode -eq 200 -and $renamedTag -ne $tag -and
+        ($renamedDownload.Headers['Content-Disposition'] -join ',') -match 'Paw.png') 'Renaming must invalidate cached download metadata.'
     $null = Request $staff "$path/$($file.id)" 'DELETE' $null 403
     $null = Request $vet "$path/$($file.id)" 'DELETE' $null 204
     $null = Request $staff "$path/$($file.id)" 'GET' $null 404
+    $deletedPhoto = Invoke-WebRequest "$staff/api/$path/$($file.id)" -Headers @{ 'If-None-Match' = $renamedTag } -SkipHttpErrorCheck
+    Check ($deletedPhoto.StatusCode -eq 404) 'A cached photo must not survive deletion.'
     Check (!(Test-Path $stored.FullName) -and !(Request $staff "patients/$($patient.id)").photoUrl) 'Delete must clear storage and portrait.'
     $adminUpload = Invoke-WebRequest "$admin/api/$path" -Method Post -Form $form
     $adminFile = ConvertFrom-Json $adminUpload.Content
@@ -272,6 +304,8 @@ try {
     [IO.File]::WriteAllText($pdf, '%PDF-test')
     $pdfUpload = Invoke-WebRequest "$admin/api/$path" -Method Post -Form @{ file = Get-Item $pdf }
     $pdfFile = ConvertFrom-Json $pdfUpload.Content
+    $pdfDownload = Invoke-WebRequest "$staff/api/$path/$($pdfFile.id)"
+    Check (($pdfDownload.Headers['Cache-Control'] -join ',') -match 'no-store' -and !$pdfDownload.Headers['ETag']) 'PDF attachments must remain uncached.'
     $null = Request $staff "$path/$($pdfFile.id)" 'DELETE' $null 403
     $null = Request $vet "$path/$($pdfFile.id)" 'DELETE' $null 204
     $pdfUpload = Invoke-WebRequest "$vet/api/$path" -Method Post -Form @{ file = Get-Item $pdf }

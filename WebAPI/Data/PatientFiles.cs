@@ -11,6 +11,7 @@ public interface IPatientFiles
 {
     Task<bool> HasPatient(string patientId, CancellationToken ct);
     Task<List<PatientFileResponse>> List(string patientId, CancellationToken ct);
+    Task<PatientFileMetadata?> FindMetadata(string patientId, Guid id, CancellationToken ct);
     Task<PatientDownload?> Find(string patientId, Guid id, CancellationToken ct);
     Task<bool> SetPortrait(string patientId, Guid id, CancellationToken ct);
     Task<PatientFileResponse?> UpdatePhoto(string patientId, Guid id, string? name, string? description, CancellationToken ct);
@@ -19,6 +20,7 @@ public interface IPatientFiles
 }
 
 public sealed record PatientDownload(string FileName, string ContentType, Stream Content);
+public sealed record PatientFileMetadata(string FileName, string ContentType);
 
 public sealed class PatientFiles(ClinicDbContext db, CurrentClinic clinic, IPatientFileStorage storage,
     ILogger<PatientFiles> logger) : IPatientFiles
@@ -48,6 +50,10 @@ public sealed class PatientFiles(ClinicDbContext db, CurrentClinic clinic, IPati
             : await storage.Read(Key(id), ct);
         return new(file.FileName, file.ContentType, stream);
     }
+
+    public Task<PatientFileMetadata?> FindMetadata(string patientId, Guid id, CancellationToken ct) =>
+        ForPatient(patientId).Where(f => f.Id == id)
+            .Select(f => new PatientFileMetadata(f.FileName, f.ContentType)).SingleOrDefaultAsync(ct);
 
     public async Task<bool> SetPortrait(string patientId, Guid id, CancellationToken ct)
     {

@@ -13,12 +13,13 @@ const button = (page, name) => page.getByRole('button', { name, exact: true })
 const field = (page, name) => page.getByLabel(name, { exact: true })
 const link = (page, name) => page.getByRole('link', { name, exact: true })
 
-async function startApi(id, directory, processes) {
+async function startApi(id, directory, processes, origin) {
   const api = spawn('dotnet', [join('bin', process.env.EASYVET_CONFIGURATION || 'Debug', 'net10.0', 'WebAPI.dll')], {
     cwd: resolve('../WebAPI'),
     env: {
       ...process.env, ASPNETCORE_ENVIRONMENT: 'Development', ASPNETCORE_URLS: 'http://127.0.0.1:0',
       ConnectionStrings__ClinicDatabase: `Data Source=${join(directory, 'browser.db')}`,
+      Cors__AllowedOrigins__0: new URL(origin).origin,
       Database__Provider: 'Sqlite', PatientStorage__ContainerUri: '', PatientStorage__Directory: join(directory, 'files'),
       PlatformAdministration__OwnerObjectId: 'owner', DevelopmentIdentity__ObjectId: id,
       DevelopmentIdentity__Email: `${id}@example.test`, DevelopmentIdentity__DisplayName: id,
@@ -204,7 +205,7 @@ test('clinic lifecycle across four workspaces', { timeout: 180000 }, async t => 
     }
   } finally { await signIn.close() }
   for (const [id, width] of [['owner', 1280], ['admin', 820], ['vet', 950], ['staff', 390]]) {
-    const api = await startApi(id, directory, processes)
+    const api = await startApi(id, directory, processes, baseURL)
     apiUrls.set(id, api)
     const page = await browser.newPage({ baseURL, viewport: { width, height: 900 } })
     pages.push(page)
@@ -479,6 +480,35 @@ test('clinic lifecycle across four workspaces', { timeout: 180000 }, async t => 
     const originalPhotos = await vet.evaluate(async id => (await fetch(`/api/patients/${id}/files`)).json(), patientId)
     const originalPortrait = originalPhotos.find(file => file.contentType.startsWith('image/'))
     assert.ok(originalPortrait)
+    const cachePage = await browser.newPage()
+    try {
+      const clinicId = await vet.evaluate(async () => (await (await fetch('/api/me')).json()).clinicId)
+      await cachePage.goto(`${baseURL}src/themes.ts`)
+      const session = await cachePage.context().newCDPSession(cachePage)
+      await session.send('Network.enable')
+      const requestIds = new Set()
+      const statuses = []
+      const photoPath = `/api/patients/${patientId}/files/${originalPortrait.id}`
+      session.on('Network.requestWillBeSent', event => {
+        if (event.request.method === 'GET' && new URL(event.request.url).pathname === photoPath) requestIds.add(event.requestId)
+      })
+      session.on('Network.responseReceivedExtraInfo', event => {
+        if (requestIds.has(event.requestId)) statuses.push(event.statusCode)
+      })
+      const fetchPhoto = () => cachePage.evaluate(async ({ url, clinicId }) => {
+        const response = await fetch(url, { headers: {
+          Authorization: 'Bearer browser-cache-test', 'X-EasyVet-Clinic-Id': clinicId,
+        } })
+        return { status: response.status, bytes: Array.from(new Uint8Array(await response.arrayBuffer())) }
+      }, { url: apiUrls.get('vet') + photoPath, clinicId })
+      const first = await fetchPhoto()
+      await cachePage.reload()
+      const second = await fetchPhoto()
+      assert.equal(first.status, 200)
+      assert.deepEqual(second, first, 'Revalidated photos must remain available after reload')
+      assert.deepEqual(statuses, [200, 304], 'The browser must revalidate instead of transferring the photo again')
+      await session.detach()
+    } finally { await cachePage.close() }
     const readOriginalPhoto = () => vet.evaluate(async ({ id, fileId }) => {
       const response = await fetch(`/api/patients/${id}/files/${fileId}`)
       if (!response.ok) throw new Error(`Original photo download failed: ${response.status}`)

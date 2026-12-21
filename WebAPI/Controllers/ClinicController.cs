@@ -27,12 +27,19 @@ public sealed class ClinicController(ClinicDbContext dbContext, CurrentClinic cu
     {
         if (!await dbContext.Clinics.AnyAsync(c => c.Id == ClinicId && c.LogoUrl == LogoPrefix + id, ct))
             return NotFound();
+        if (PrivateImageCache.NotModified(HttpContext, id))
+        {
+            PrivateImageCache.SetHeaders(HttpContext, id);
+            return StatusCode(StatusCodes.Status304NotModified);
+        }
         await using var stream = await storage.Read(LogoKey(id), ct);
         using var buffer = new MemoryStream();
         await stream.CopyToAsync(buffer, ct);
         var bytes = buffer.ToArray();
         Response.Headers.XContentTypeOptions = "nosniff";
-        return File(bytes, PatientFileStorage.ImageType(bytes) ?? throw new InvalidDataException("Invalid stored clinic logo."));
+        var type = PatientFileStorage.ImageType(bytes) ?? throw new InvalidDataException("Invalid stored clinic logo.");
+        PrivateImageCache.SetHeaders(HttpContext, id);
+        return File(bytes, type);
     }
 
     [HttpGet("clinic")]

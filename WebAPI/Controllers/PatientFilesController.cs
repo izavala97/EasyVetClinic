@@ -25,8 +25,21 @@ public sealed class PatientFilesController(IPatientFiles files) : ControllerBase
     [HttpGet("{id:guid}"), EndpointSummary("Download a patient attachment")]
     public async Task<IActionResult> Download(string patientId, Guid id, CancellationToken ct)
     {
+        if (Request.Headers.ContainsKey("If-None-Match"))
+        {
+            var metadata = await files.FindMetadata(patientId, id, ct);
+            if (metadata is null) return NotFound();
+            if (metadata.ContentType.StartsWith("image/", StringComparison.Ordinal) &&
+                PrivateImageCache.NotModified(HttpContext, id, metadata.FileName))
+            {
+                PrivateImageCache.SetHeaders(HttpContext, id, metadata.FileName);
+                return StatusCode(StatusCodes.Status304NotModified);
+            }
+        }
         var file = await files.Find(patientId, id, ct);
         if (file is null) return NotFound();
+        if (file.ContentType.StartsWith("image/", StringComparison.Ordinal))
+            PrivateImageCache.SetHeaders(HttpContext, id, file.FileName);
         Response.Headers.XContentTypeOptions = "nosniff";
         return File(file.Content, file.ContentType, file.FileName);
     }
