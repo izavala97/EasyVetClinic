@@ -34,10 +34,15 @@ public sealed class OperationsController(ClinicDbContext db, CurrentClinic clini
                 consultation.Status, consultation.Version }
         ).ToListAsync();
         var accounts = await db.BillingAccounts.AsNoTracking()
-            .Where(account => account.ClinicId == ClinicId)
+            .Where(account => account.ClinicId == ClinicId &&
+                (account.Status == "Draft" || account.Status == "Open" ||
+                 db.Consultations.Any(consultation => consultation.ClinicId == ClinicId &&
+                     consultation.Status == "InProgress" && consultation.Id == account.ConsultationId)))
             .Select(account => new { account.Id, account.ConsultationId, account.Currency, account.Status, account.Total })
             .ToListAsync();
-        var payments = await db.AccountPayments.AsNoTracking().Where(payment => payment.ClinicId == ClinicId)
+        var payments = await db.AccountPayments.AsNoTracking().Where(payment => payment.ClinicId == ClinicId &&
+                payment.BillingAccount.ClinicId == ClinicId &&
+                (payment.BillingAccount.Status == "Draft" || payment.BillingAccount.Status == "Open"))
             .Select(payment => new { payment.BillingAccountId, payment.Kind, payment.Amount }).ToListAsync();
         var netPaid = payments.GroupBy(payment => payment.BillingAccountId)
             .ToDictionary(group => group.Key, group => group.Sum(payment => payment.Kind == "Refund" ? -payment.Amount : payment.Amount));

@@ -22,6 +22,8 @@ An administrator privately shares an invitation link. The recipient signs in, re
 
 ## Patient workspace
 
+The patient directory searches across the clinic by patient name, guardian name or phone, and shows up to 50 results per page. Use **Next page** and **Previous page** to browse all matching patients; changing the search starts again on the first page.
+
 Open a patient to review allergies, contact the primary guardian, resume a visit or go to checkout. **History** searches visits by patient ID context rather than matching a pet name across the clinic. **Care** records dated weights and vaccinations. Editing demographics cannot overwrite the weight summary. **Guardians** manages contact links.
 
 Under **Files**, choose one JPEG, PNG or PDF at a time (up to 10 MiB), optionally name the photo, then select **Save file**. Veterinarians and clinic administrators can upload general attachments; reception cannot. Select a saved attachment to preview or download it. Only veterinarians can use **Use as profile photo**, rename photos or delete them; all clinic members can upload profile portraits separately. In a clinical editor, **Insert photo** opens the patient's photos without leaving the text. Select an existing photo or choose **Save and insert photo** for a new one. Uploads persist independently of the consultation draft. Save the visit to keep the reference. Deleting a photo clears its matching portrait and leaves an unavailable-image marker in saved notes. Every request requires clinic access. New files use private local storage or Azure Blob Storage, with metadata in SQLite or SQL Server. Existing embedded attachments remain readable. Extension and signature checks are not malware scanning.

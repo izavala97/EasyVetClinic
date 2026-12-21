@@ -721,6 +721,8 @@ export const spanish: Record<string, string> = {
   "Loading prescription...": "Cargando receta...",
   "Loading staff...": "Cargando equipo...",
   "Loading...": "Cargando...",
+  "Previous page": "Página anterior",
+  "Next page": "Página siguiente",
   "Logo URL": "URL del logotipo",
   "Lot number": "Número de lote",
   "Low stock": "Existencias bajas",

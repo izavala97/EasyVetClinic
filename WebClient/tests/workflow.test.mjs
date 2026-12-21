@@ -4,6 +4,43 @@ import { addCalendarMonths, clinicDateTime, appointmentReasons, schedulePatients
 import { canEditCompletedConsultation, canManageCommerce, canManagePatientFiles, canRecordCare, invitationRole, updatedClinicAccess } from '../src/roles.ts'
 import { consultationAccount } from '../src/commerceOperations.ts'
 import { canLeaveWorkspace, registerWorkspaceGuard } from '../src/navigationGuard.ts'
+import { loadPatientPage } from '../src/patientDirectory.ts'
+
+test('patient pagination reaches every result and handles exact page boundaries', async () => {
+  for (const count of [0, 49, 50, 51, 100, 101]) {
+    const records = Array.from({ length: count }, (_, id) => ({ id }))
+    const get = async path => {
+      const parameters = new URL(path, 'http://localhost').searchParams
+      return records.slice(Number(parameters.get('skip')), Number(parameters.get('skip')) + Number(parameters.get('take')))
+    }
+    const seen = []
+    let page = 0
+    let more
+    do {
+      const result = await loadPatientPage('', page++, get)
+      assert.ok(result.patients.length <= 50)
+      seen.push(...result.patients)
+      more = result.hasNext
+    } while (more && page < 5)
+    assert.equal(more, false)
+    assert.deepEqual(seen, records)
+    assert.equal(page, Math.max(1, Math.ceil(count / 50)))
+  }
+})
+
+test('patient pagination preserves search text and propagates request errors', async () => {
+  const search = 'Luna & guardian + 555'
+  const result = await loadPatientPage(search, 2, async path => {
+    const url = new URL(path, 'http://localhost')
+    assert.equal(url.pathname, '/api/patients')
+    assert.equal(url.searchParams.get('query'), search)
+    assert.equal(url.searchParams.get('skip'), '100')
+    assert.equal(url.searchParams.get('take'), '51')
+    return [{ id: 'matching-patient' }]
+  })
+  assert.deepEqual(result, { patients: [{ id: 'matching-patient' }], hasNext: false })
+  await assert.rejects(loadPatientPage(search, 0, async () => { throw new Error('unavailable') }), /unavailable/)
+})
 
 test('dose intervals use calendar months and clamp to the last valid day', () => {
   assert.equal(addCalendarMonths('2026-12-16', 6), '2027-06-16')

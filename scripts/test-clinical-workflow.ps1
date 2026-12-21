@@ -150,6 +150,15 @@ try {
         name = 'Estimated age'; species = 'Canine'; newGuardian = @{ name = 'Age guardian'; phone = '5550199' }; estimatedAgeMonths = 15
     } 201
     Check ($agePatient.estimatedAgeMonths -eq 15 -and $agePatient.estimatedAgeRecordedOn) 'Estimated ages must retain their reference date.'
+    $allPatients = @(Request $staff 'patients')
+    $firstPatient = @(Request $staff 'patients?skip=0&take=1')
+    $secondPatient = @(Request $staff 'patients?skip=1&take=1')
+    $afterLast = @(Request $staff 'patients?skip=2&take=1')
+    Check ($allPatients.Count -eq 2 -and $firstPatient.Count -eq 1 -and $secondPatient.Count -eq 1 -and
+        $firstPatient[0].id -eq $allPatients[0].id -and $secondPatient[0].id -eq $allPatients[1].id -and
+        $afterLast.Count -eq 0) 'Patient pages must preserve the complete ordered list without duplicates.'
+    $null = Request $staff 'patients?skip=-1&take=1' 'GET' $null 400
+    $null = Request $staff 'patients?take=201' 'GET' $null 400
     $ageUpdate = @{
         name = 'Estimated age'; species = 'Canine'; breed = ''; sex = 'Unknown'; color = ''
         distinguishingFeatures = ''; dateOfBirth = $null; isActive = $true
@@ -290,6 +299,8 @@ try {
     $null = Request $staff "patients/$($patient.id)/primary-guardian/$($second.id)" 'PUT' $null 204
     $searched = Request $staff 'patients?query=5550100'
     Check (@($searched).Count -eq 1) 'Patient search must include secondary guardians.'
+    $pagedSearch = @(Request $staff 'patients?query=5550100&skip=0&take=51')
+    Check ($pagedSearch.Count -eq 1 -and $pagedSearch[0].id -eq $patient.id) 'Paged searches must include secondary guardians.'
     $null = Request $vet "patients/$($patient.id)/weights" 'POST' @{ value = 4.25; unit = 'kg'; measuredOn = '2026-10-07'; recordedBy = 'vet' } 201
     $null = Request $vet "patients/$($patient.id)/weights" 'POST' @{ value = 3; unit = 'kg'; measuredOn = '2025-01-01'; recordedBy = 'vet' } 201
     $record = Request $staff "patients/$($patient.id)"
@@ -339,6 +350,12 @@ try {
     $visit = Request $vet "consultations/$($visit.id)"
     Check ($null -eq $visit.prescriptionLastUpdatedAt) 'A consultation without a clinical save must not report a last-saved time.'
     Check ($visit.clinicianName -eq 'Alex Sample' -and $visit.clinicianTitles -eq 'DVM' -and $visit.clinicianLicenseNumber -eq 'TEST-123' -and $visit.clinicianPhone -eq '5550101') 'Clinical attribution must snapshot the assigned clinician.'
+    $consultationMatches = @(Request $staff 'consultations?query=Luna&status=InProgress')
+    $listedVisit = $consultationMatches | Where-Object { $_.id -eq $visit.id }
+    Check ($null -ne $listedVisit -and $listedVisit.patientName -eq 'Luna' -and
+        $listedVisit.guardianName -eq $record.guardianName -and $listedVisit.clinicianName -eq $visit.clinicianName -and
+        $listedVisit.startedAt -eq $visit.startedAt -and $listedVisit.status -eq $visit.status) 'Consultation search must preserve its list fields and active status.'
+    Check (@(Request $staff 'consultations?query=Luna&status=Cancelled').Count -eq 0) 'Consultation status filters must not include active visits.'
     $null = Request $vet 'clinicians/vet/credentials' 'PUT' @{ professionalTitles = 'DVM'; licenseNumber = 'TEST-456'; professionalName = 'Updated Name'; professionalPhone = '5550102' } 204
     $original = Request $vet "consultations/$($visit.id)"
     Check ($original.clinicianName -eq 'Alex Sample' -and $original.clinicianPhone -eq '5550101' -and $original.clinicianLicenseNumber -eq 'TEST-123') 'Reprints must preserve the original professional contact details.'

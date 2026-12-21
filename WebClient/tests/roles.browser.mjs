@@ -775,6 +775,46 @@ test('clinic lifecycle across four workspaces', { timeout: 180000 }, async t => 
     assert.match(await receipt.locator('body').innerText(), /Balance due: .*0\.00/)
     await receipt.close()
     await checkScreen(staff)
+    const samplePatient = await staff.evaluate(async id => (await (await fetch(`/api/patients/${id}`)).json()), patientId)
+    const directoryPatients = Array.from({ length: 101 }, (_, index) => ({
+      ...samplePatient, id: `page-${index}`, name: `Patient ${String(index).padStart(3, '0')}`, photoUrl: '',
+    }))
+    let failPage = false
+    const patientPages = async route => {
+      const parameters = new URL(route.request().url()).searchParams
+      if (failPage) { failPage = false; return route.fulfill({ status: 503 }) }
+      const query = parameters.get('query').toLowerCase()
+      const matches = directoryPatients.filter(item => item.name.toLowerCase().includes(query))
+      const skip = Number(parameters.get('skip'))
+      const take = Number(parameters.get('take'))
+      assert.equal(take, 51)
+      await route.fulfill({ json: matches.slice(skip, skip + take) })
+    }
+    await staff.route('**/api/patients?*', patientPages)
+    await staff.goto('/patients')
+    await staff.getByText('Patient 049', { exact: true }).waitFor()
+    assert.equal(await staff.locator('.patient-row').count(), 50)
+    await button(staff, 'Next page').click()
+    await staff.getByText('Patient 099', { exact: true }).waitFor()
+    assert.equal(await staff.locator('.patient-row').count(), 50)
+    await button(staff, 'Next page').click()
+    await staff.getByText('Patient 100', { exact: true }).waitFor()
+    assert.equal(await staff.locator('.patient-row').count(), 1)
+    assert.equal(await button(staff, 'Next page').count(), 0)
+    await button(staff, 'Previous page').click()
+    await staff.getByText('Patient 050', { exact: true }).waitFor()
+    await field(staff, 'Phone, guardian, or patient').fill('Patient 100')
+    await staff.getByText('Patient 100', { exact: true }).waitFor()
+    assert.equal(await staff.locator('.patient-row').count(), 1)
+    assert.equal(await button(staff, 'Previous page').count(), 0)
+    failPage = true
+    await field(staff, 'Phone, guardian, or patient').fill('Patient')
+    await staff.getByRole('alert').getByText('Patients could not be loaded.').waitFor()
+    await button(staff, 'Retry').click()
+    await staff.getByText('Patient 049', { exact: true }).waitFor()
+    await field(staff, 'Phone, guardian, or patient').fill('missing')
+    await staff.getByText('No patients match this search.').waitFor()
+    await staff.unroute('**/api/patients?*', patientPages)
     await staff.goto('/patients')
     await staff.locator('.patient-directory').waitFor()
     assert.equal(await staff.locator('.sidebar .account-details').count(), 0)

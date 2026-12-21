@@ -245,6 +245,8 @@ try {
         amount = 10; method = 'Cash'; idempotencyKey = 'pay-1'; expectedVersion = $account.version; note = 'Deposit'; cashReceived = 20
     } $clinicA.id 200
     Assert-Value ($account.status -eq 'Open' -and $account.paymentStatus -eq 'PartiallyPaid' -and $account.balanceDue -eq 34) 'Partial payment must not close an account.'
+    $partialToday = Invoke-Api $vet 'operations/today?currency=USD' 'GET' $null $clinicA.id
+    Assert-Value ($partialToday.outstandingBalance -eq 34 -and $partialToday.consultations[0].billingAccountId -eq $linkedAccount.id) 'Operations must include partial payments and preserve the active consultation account.'
     $null = Invoke-Api $admin "billing/accounts/$($account.id)/payments" 'POST' @{
         amount = 11; method = 'Cash'; idempotencyKey = 'pay-1'; expectedVersion = 4; note = 'Deposit'; cashReceived = 20
     } $clinicA.id 409
@@ -452,6 +454,11 @@ try {
     Assert-Value ($recentAccounts.Count -eq 200 -and -not ($recentAccounts | Where-Object { $_.id -eq $linkedAccount.id })) 'Unfiltered history must omit an older account beyond the latest 200.'
     $olderLinked = @(Invoke-Api $vet $lookupPath 'GET' $null $clinicA.id)
     Assert-Value ($olderLinked.Count -eq 1 -and $olderLinked[0].id -eq $linkedAccount.id) 'Exact consultation lookup must find an account beyond the latest 200.'
+    $linkedAccount = Invoke-Api $vet "billing/accounts/$($linkedAccount.id)/void" 'POST' @{
+        expectedVersion = $linkedAccount.version; reason = 'No longer needed'
+    } $clinicA.id 200
+    $todayWithVoidedAccount = Invoke-Api $vet 'operations/today' 'GET' $null $clinicA.id
+    Assert-Value ($todayWithVoidedAccount.consultations[0].billingAccountId -eq $linkedAccount.id) 'An active consultation must retain its linked account even when the account is no longer pending.'
 
     Write-Host "Commercial integration checks passed: $script:checks"
 }

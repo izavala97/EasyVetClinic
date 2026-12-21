@@ -23,8 +23,6 @@ public sealed class ConsultationsController(ClinicDbContext dbContext, CurrentCl
     {
         var consultations = dbContext.Consultations
             .AsNoTracking()
-            .Include(consultation => consultation.Patient)
-            .ThenInclude(patient => patient.Guardian)
             .Where(consultation => consultation.ClinicId == ClinicId);
 
         if (!string.IsNullOrWhiteSpace(status) && status is "InProgress" or "Completed" or "Cancelled")
@@ -41,8 +39,7 @@ public sealed class ConsultationsController(ClinicDbContext dbContext, CurrentCl
                 consultation.Diagnosis.Contains(query));
         }
 
-        var records = await consultations.ToListAsync();
-        return Ok(records.OrderByDescending(consultation => consultation.StartedAt).Select(consultation => new ConsultationListItem(
+        var records = await consultations.Select(consultation => new ConsultationListItem(
             consultation.Id,
             consultation.PatientId,
             consultation.Patient.Name,
@@ -50,7 +47,8 @@ public sealed class ConsultationsController(ClinicDbContext dbContext, CurrentCl
             consultation.ClinicianName,
             consultation.StartedAt,
             consultation.Status,
-            consultation.Diagnosis)).ToList());
+            consultation.Diagnosis)).ToListAsync();
+        return Ok(records.OrderByDescending(consultation => consultation.StartedAt).ToList());
     }
 
     [HttpPost("patients/{patientId}/consultations")]
