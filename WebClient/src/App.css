@@ -623,3 +623,27 @@ nav { display: grid; gap: 5px; } nav a { color: var(--muted); text-decoration: n
   box-shadow: 0 4px 18px #0003;
   pointer-events: none;
 }
+@media print {
+  .veterinary-prescription { font-size: 10.5pt; line-height: 1.25; overflow-wrap: anywhere; }
+  .veterinary-prescription header { gap: 12px; padding-bottom: 8px; margin-bottom: 10px; font-size: 14pt; break-inside: avoid; }
+  .veterinary-prescription header img { width: 48px; height: 48px; }
+  .veterinary-prescription header p { margin-top: 3px; font-size: 9pt; }
+  .veterinary-prescription .prescription-date { font-size: 9pt; }
+  [data-clinic-theme] .veterinary-prescription h1 { font-size: 15pt; padding: 5px 10px; margin: 8px 0; border-radius: 8px; }
+  .veterinary-prescription h2 { font-size: 11pt; margin: 10px 0 4px; }
+  .veterinary-prescription .prescription-details, .veterinary-prescription .prescription-signer {
+    gap: 12px; padding-top: 6px; font-size: 9.5pt;
+  }
+  .veterinary-prescription .prescription-details { margin: 8px 0; }
+  .veterinary-prescription .prescription-details > div, .veterinary-prescription .prescription-signer > div { gap: 2px; }
+  .veterinary-prescription .prescription-medications { margin: 4px 0 8px; padding-left: 22px; }
+  .veterinary-prescription .prescription-medications > li { padding: 5px 0; }
+  .veterinary-prescription .prescription-medications > li > div { display: inline; }
+  .veterinary-prescription .prescription-medications > li > div::before { content: ' \00b7 '; }
+  .veterinary-prescription p { line-height: 1.25; }
+  .veterinary-prescription .prescription-medications p { margin: 3px 0 0; }
+  .veterinary-prescription .note-preview :is(ol, ul) { margin: 3px 0; }
+  .veterinary-prescription .note-preview li { border: 0; padding: 0; }
+  .veterinary-prescription .prescription-signer { margin-top: 14px; }
+  .veterinary-prescription .signature-line { margin-top: 28px; padding-top: 4px; }
+}

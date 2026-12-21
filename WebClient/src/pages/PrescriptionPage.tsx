@@ -47,7 +47,7 @@ function Prescription({ id }: { id: string }) {
   const age = patientAge(patient, clinicDateTime(visit.startedAt, clinic.timeZoneId).date)
   const guardian = patient.guardians.find(item => item.id === patient.guardianId)
   const missing = t("Not recorded")
-  return <article className="prescription-print">
+  return <article className="prescription-print veterinary-prescription">
     <div className="print-toolbar">
       {back}
       <button className="primary-action" disabled={!!header.logo && logoState === 'loading'} onClick={() => window.print()}>
@@ -83,7 +83,7 @@ function Prescription({ id }: { id: string }) {
     <ClinicalNotes text={visit.diagnosis || t("Not recorded")} patientId={visit.patientId} />
     {visit.prescriptionItems.length > 0 && <>
     <h2>{t("Medication directions")}</h2>
-    <ol>{visit.prescriptionItems.map(item => <li key={item.id ?? item.sortOrder}>
+    <ol className="prescription-medications">{visit.prescriptionItems.map(item => <li key={item.id ?? item.sortOrder}>
       <strong>{item.medicationName}</strong>
       <div>{[item.presentation, item.concentration].filter(Boolean).join(' · ')}</div>
       <p>{item.dosageDirections}</p>

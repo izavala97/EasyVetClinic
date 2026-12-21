@@ -24,6 +24,8 @@ The shared [verification workflow](../.github/workflows/verify.yml) runs this te
 
 Run `dotnet build ..\WebAPI\WebAPI.csproj` from `WebClient`, then `npm run test:roles`. The test uses an installed Microsoft Edge browser by default (set `EASYVET_BROWSER=chrome` for Chrome), a temporary Vite server, and four local development API processes sharing a disposable SQLite database and local file directory. It tests invitations, registration, appointments, clinical care, photos, documents, checkout and suspension. `npm run test:auth` checks returning sessions and retry behavior using a simulated identity provider. No running app or Entra sign-in is required. `npm test` runs the separate Node unit suite without a browser.
 
+`npm run test:printing` checks compact prescription height and Letter/A4 page counts in English and Spanish using synthetic patient data. Three medications must use at most 75% of printable Letter height, six must fit on one page, and longer lists must paginate without clipping.
+
 During development, Vite proxies `/api` and `/health` to `http://localhost:5120`. Start the API from `../WebAPI` before launching the client. The Vite development server uses the API's local development identity, so no Microsoft Entra or `VITE_ENTRA_*` configuration is required to test the local app. Production builds require the Entra variables documented in [.env.example](.env.example).
 
 ## Current Experience

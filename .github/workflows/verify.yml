@@ -50,6 +50,10 @@ jobs:
         working-directory: WebClient
       - run: npm test
         working-directory: WebClient
+      - name: Compact prescription printing in Edge
+        working-directory: WebClient
+        timeout-minutes: 2
+        run: npm run test:printing
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.x'
