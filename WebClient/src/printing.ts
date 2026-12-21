@@ -12,7 +12,7 @@ export function hasPrescriptionContent(visit: Pick<Consultation, 'instructions' 
 }
 
 export function canPrintPrescription(visit: Consultation) {
-  return visit.status === 'Completed' && hasPrescriptionContent(visit)
+  return (visit.status === 'InProgress' || visit.status === 'Completed') && hasPrescriptionContent(visit)
 }
 
 export function clinicLogo(url: string) {

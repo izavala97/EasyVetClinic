@@ -40,7 +40,7 @@ function Prescription({ id }: { id: string }) {
   const { visit, clinic, patient } = data
   const back = <Link className="back-link" to={`/consultations/${id}`}><ArrowLeft size={16} />{t("Back to consultation")}</Link>
   if (!canPrintPrescription(visit)) return <>{back}<p className="notice" role="alert">
-    {visit.status === 'Completed' ? t("This consultation has no medication or home care instructions.") : t("Finalize clinical care before printing a prescription.")}
+    {visit.status === 'Cancelled' ? t("Cancelled") : t("This consultation has no medication or home care instructions.")}
   </p></>
 
   const header = prescriptionHeader(clinic, visit)
@@ -53,7 +53,7 @@ function Prescription({ id }: { id: string }) {
       <button className="primary-action" disabled={!!header.logo && logoState === 'loading'} onClick={() => window.print()}>
         <Printer size={18} />{t("Print prescription")}
       </button>
-      <PrescriptionWhatsApp visit={visit} clinic={clinic} patient={patient} />
+      {visit.status === 'Completed' && <PrescriptionWhatsApp visit={visit} clinic={clinic} patient={patient} />}
       {clinic.logoUrl && (!header.logo || logoState === 'failed') &&
         <p role="status">{t("The clinic logo is unavailable. The prescription will print without it.")}</p>}
     </div>

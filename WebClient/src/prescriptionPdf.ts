@@ -37,7 +37,7 @@ async function noteContent(text: string, patientId: string): Promise<Content[]> 
 }
 
 export async function prescriptionPdf(visit: Consultation, clinic: ClinicProfile, patient: Patient): Promise<Blob> {
-  if (!canPrintPrescription(visit)) throw new Error('Finalize clinical care before printing a prescription.')
+  if (visit.status !== 'Completed' || !canPrintPrescription(visit)) throw new Error('Finalize clinical care before printing a prescription.')
   const [pdfModule, normal, bold] = await Promise.all([import('pdfmake/build/pdfmake'), resourceData(regularFont), resourceData(boldFont)])
   const pdfMake = pdfModule.default
   pdfMake.addVirtualFileSystem({ 'Roboto-Regular.ttf': normal.slice(normal.indexOf(',') + 1), 'Roboto-Medium.ttf': bold.slice(bold.indexOf(',') + 1) })

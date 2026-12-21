@@ -80,9 +80,10 @@ function VisitWorkspace({ consultationId }: { consultationId?: string }) {
   }, [consultationId, setPatient, clinicalAccess, currentUser?.role, initialize])
 
   useEffect(() => {
-    if (openPrescription && consultation && canPrintPrescription(consultation) && !pending && !dirty)
+    if (openPrescription && consultation && canPrintPrescription(consultation) && !pending && !dirty &&
+      !autosave.busy && !autosave.unsaved && !autosave.hasSavedDraft && !autosave.conflict)
       navigate(`/consultations/${consultation.id}/prescription`)
-  }, [openPrescription, consultation, pending, dirty, navigate])
+  }, [openPrescription, consultation, pending, dirty, autosave.busy, autosave.unsaved, autosave.hasSavedDraft, autosave.conflict, navigate])
 
   async function save(status: 'InProgress' | 'Completed', showPrescription = false) {
     if (!consultation || !draft || pending || !editable) return
@@ -127,6 +128,8 @@ function VisitWorkspace({ consultationId }: { consultationId?: string }) {
   if (!consultation || !draft) return <>{error ? <div className="notice error" role="alert">{t(error)}</div> : <p>{t("Loading consultation...")}</p>}</>
   const guardianPhone = patient ? primaryGuardianPhone(patient) : ''
   const hasContent = hasPrescriptionContent(draft)
+  const printable = canPrintPrescription(consultation) && !dirty && !pending && !autosave.busy &&
+    !autosave.unsaved && !autosave.hasSavedDraft && !autosave.conflict
   const fieldEditor = (field: 'chiefComplaint' | 'clinicalNotes' | 'diagnosis' | 'instructions') => {
     const label = t(({ chiefComplaint: 'Chief complaint', clinicalNotes: 'Clinical notes', diagnosis: 'Diagnosis', instructions: 'Home care and follow-up' })[field])
     return editable ? <RichField label={label} value={draft[field]} patientId={consultation.patientId}
@@ -147,11 +150,15 @@ function VisitWorkspace({ consultationId }: { consultationId?: string }) {
       </a></section>}
     {notice && <div className="notice" role="status">{t(notice)}</div>}
     <div className="visit-documents">
-      {canPrintPrescription(consultation) && !dirty
+      {printable
         ? <Link className="primary-action" to={`/consultations/${consultation.id}/prescription`}><FileOutput size={18} />{t("Print prescription")}</Link>
         : <>
           <button type="button" className="primary-action" disabled={!editable || pending} onClick={() => {
             setSection('Clinical notes')
+            if (hasContent) {
+              void save(consultation.status === 'Completed' ? 'Completed' : 'InProgress', true)
+              return
+            }
             requestAnimationFrame(() => {
               const panel = prescription.current
               const target = panel?.querySelector<HTMLElement>('input:invalid, [data-print]') ?? panel?.querySelector<HTMLElement>('.home-instructions [role="textbox"]')
@@ -159,9 +166,8 @@ function VisitWorkspace({ consultationId }: { consultationId?: string }) {
               target?.focus({ preventScroll: true })
             })
           }}><FileOutput size={18} />{t("Print prescription")}</button>
-          <small>{t(consultation.status === 'Completed' ? "This consultation has no medication or home care instructions."
-            : consultation.status === 'Cancelled' ? "Cancelled" : hasContent
-              ? "Finalize clinical care before printing a prescription." : "Enter home care instructions or add medication to print a prescription.")}</small>
+          {!hasContent && <small>{t(consultation.status === 'Completed' ? "This consultation has no medication or home care instructions."
+            : consultation.status === 'Cancelled' ? "Cancelled" : "Enter home care instructions or add medication to print a prescription.")}</small>}
         </>}
       {consultation.status === 'Completed' && <Link className="secondary-action" to={`/consultations/${consultation.id}/report`}>{t("Medical report")}</Link>}
     </div>
@@ -237,6 +243,9 @@ function VisitWorkspace({ consultationId }: { consultationId?: string }) {
               prescriptionItems: [...draft.prescriptionItems, { clientKey: crypto.randomUUID(), medicationName: '', presentation: '', concentration: '', dosageDirections: '', sortOrder: draft.prescriptionItems.length }] })}>
               <Plus size={16} />{t("Medication")}</button>}
             <div className="home-instructions">{fieldEditor('instructions')}</div>
+            {editable && consultation.status === 'InProgress' && hasContent && <button className="secondary-action" type="button"
+              onClick={event => { if (event.currentTarget.form?.reportValidity()) void save('InProgress', true) }}>
+              <FileOutput size={18} />{t("Print prescription")}</button>}
             {editable && consultation.status === 'InProgress' && hasContent && <button data-print className="primary-action" type="button"
               onClick={event => { if (event.currentTarget.form?.reportValidity()) void save('Completed', true) }}>
               <FileOutput size={18} />{t("Complete care and print prescription")}</button>}
@@ -253,7 +262,7 @@ function VisitWorkspace({ consultationId }: { consultationId?: string }) {
               }
             }}>{t("Finish editing")}</button>}</div>
         </fieldset>
-        {canPrintPrescription(consultation) && !dirty && <Link className="secondary-action" to={`/consultations/${consultation.id}/prescription`}><FileOutput size={16} />{t("Print prescription")}</Link>}
+        {printable && <Link className="secondary-action" to={`/consultations/${consultation.id}/prescription`}><FileOutput size={16} />{t("Print prescription")}</Link>}
       </form>
     </div>
     {consultation.cancellationReason && <div className="notice">{t("Cancellation:")} {consultation.cancellationReason}</div>}

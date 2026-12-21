@@ -1,9 +1,10 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import { InteractionRequiredAuthError } from '@azure/msal-browser'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { InteractionStatus } from '@azure/msal-browser'
 import { MsalProvider, useMsal } from '@azure/msal-react'
 import { type CurrentUser, getJson, setAccessTokenProvider, setSelectedClinicId } from './api'
 import { canLeaveWorkspace } from './navigationGuard'
 import { apiScope, AuthenticationContext, type AuthenticationContextValue, msalInstance } from './auth'
+import { createAccessTokenProvider } from './authSession'
 
 export function AuthenticationProvider({ children }: { children: ReactNode }) {
   if (import.meta.env.DEV) {
@@ -52,7 +53,7 @@ function DevelopmentAuthenticatedApplication({ children }: { children: ReactNode
     isLoading,
     currentUser,
     error,
-    signIn: async () => undefined,
+    signIn: refreshCurrentUser,
     signOut: async () => undefined,
     refreshCurrentUser,
     selectClinic: async (clinicId) => {
@@ -65,7 +66,14 @@ function DevelopmentAuthenticatedApplication({ children }: { children: ReactNode
 }
 
 function AuthenticatedApplication({ children }: { children: ReactNode }) {
-  const { instance, accounts } = useMsal()
+  const { instance, accounts, inProgress } = useMsal()
+  const [ready, setReady] = useState(false)
+  if (!ready && inProgress === InteractionStatus.None) setReady(true)
+  if (!ready) return <AuthenticationContext.Provider value={{
+    configured: true, isLoading: true, currentUser: null, error: null,
+    signIn: async () => undefined, signOut: async () => undefined,
+    refreshCurrentUser: async () => undefined, selectClinic: async () => undefined,
+  }}>{children}</AuthenticationContext.Provider>
   const account = instance.getActiveAccount() ?? accounts[0] ?? null
   return <AccountSession key={account?.homeAccountId} account={account}>{children}</AccountSession>
 }
@@ -75,6 +83,7 @@ function AccountSession({ account, children }: { account: import('@azure/msal-br
   const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null)
   const [isLoading, setIsLoading] = useState(!!account)
   const [error, setError] = useState<string | null>(null)
+  const tokenProvider = useMemo(() => account ? createAccessTokenProvider(instance, account, apiScope) : undefined, [instance, account])
 
   function refreshCurrentUser() {
     return getJson<CurrentUser>('/api/me').then(user => {
@@ -90,19 +99,9 @@ function AccountSession({ account, children }: { account: import('@azure/msal-br
   useEffect(() => {
     if (!account) return
     if (!instance.getActiveAccount()) instance.setActiveAccount(account)
-    setAccessTokenProvider(async () => {
-      try {
-        const result = await instance.acquireTokenSilent({ account, scopes: [apiScope] })
-        return result.accessToken
-      } catch (error) {
-        if (error instanceof InteractionRequiredAuthError) {
-          await instance.acquireTokenRedirect({ account, scopes: [apiScope] })
-        }
-        throw error
-      }
-    })
+    setAccessTokenProvider(tokenProvider)
     return () => setAccessTokenProvider(undefined)
-  }, [account, instance])
+  }, [account, instance, tokenProvider])
 
   const signedIn = !!account
   useEffect(() => {
@@ -116,7 +115,12 @@ function AccountSession({ account, children }: { account: import('@azure/msal-br
     error,
     signIn: async () => {
       try {
-        await instance.loginRedirect({ scopes: [apiScope] })
+        if (account) {
+          setIsLoading(true)
+          await refreshCurrentUser()
+        } else {
+          await instance.loginRedirect({ scopes: [apiScope] })
+        }
       } catch (error) {
         setError(error instanceof Error ? error.message : 'Sign-in could not be started.')
       }

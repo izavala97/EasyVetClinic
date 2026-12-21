@@ -46,7 +46,7 @@ test('certificates use completed months and do not invent missing ages or expira
   assert.deepEqual(items[0], { id: '1', product: 'Example', lot: 'A', date: 'Jan 1, 2026' })
 })
 
-test('completed prescriptions accept instructions alone but not private notes or diagnosis alone', () => {
+test('active and completed prescriptions accept instructions alone but not private notes or diagnosis alone', () => {
   const visit = { status: 'Completed', instructions: '', prescriptionItems: [{ medicationName: 'Example' }] }
   assert.equal(canPrintPrescription(visit), true)
   const withoutMedication = { ...visit, clinicalNotes: 'Private', diagnosis: 'Exam', prescriptionItems: [] }
@@ -54,10 +54,20 @@ test('completed prescriptions accept instructions alone but not private notes or
   assert.equal(canPrintPrescription({ ...withoutMedication, instructions: ' \n- ' }), false)
   const instructionsOnly = { ...withoutMedication, instructions: '1. **Follow up** tomorrow' }
   assert.equal(canPrintPrescription(instructionsOnly), true)
-  for (const status of ['InProgress', 'Cancelled']) {
-    assert.equal(canPrintPrescription({ ...visit, status }), false)
-    assert.equal(canPrintPrescription({ ...instructionsOnly, status }), false)
+  for (const status of ['InProgress', 'Completed']) {
+    assert.equal(canPrintPrescription({ ...visit, status }), true)
+    assert.equal(canPrintPrescription({ ...instructionsOnly, status }), true)
+    assert.equal(canPrintPrescription({ ...withoutMedication, status }), false)
   }
+  assert.equal(canPrintPrescription({ ...visit, status: 'Cancelled' }), false)
+  assert.equal(canPrintPrescription({ ...instructionsOnly, status: 'Cancelled' }), false)
+})
+
+test('a prescription can be printed before clinical care is completed', () => {
+  assert.equal(canPrintPrescription({
+    status: 'InProgress', instructions: '', prescriptionItems: [{ medicationName: 'Example', presentation: 'Tablet', dosageDirections: 'Daily' }],
+  }), true)
+  assert.equal(canPrintPrescription({ status: 'InProgress', instructions: 'Return next week', prescriptionItems: [] }), true)
 })
 
 test('prescriptions share clinic branding and use the clinic date and individual credentials', () => {
