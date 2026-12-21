@@ -228,6 +228,7 @@ test('bilingual document defaults, clinic customization and confirmed generic re
       await page.locator('header img').evaluate(image => image.decode())
       assert.equal(await page.locator('.print-review-notice').isVisible(), true)
       if (id !== 'health-certificate') {
+        await page.getByRole('button', { name: language === 'en' ? 'Print document' : 'Imprimir documento', exact: true }).waitFor()
         assert.equal(await page.getByLabel(language === 'en' ? 'Place of issue' : 'Lugar de expedición', { exact: true }).count(), 0)
         assert.equal(await page.getByLabel(language === 'en' ? 'Date' : 'Fecha', { exact: true }).count(), 1)
         await page.emulateMedia({ media: 'print' })
@@ -249,6 +250,7 @@ test('bilingual document defaults, clinic customization and confirmed generic re
           const printed = await assertNumberedPages(pdf)
           assert.ok(printed.every(text => !text.includes(language === 'en'
             ? 'Generic template' : 'Plantilla genérica')), 'Generic-template editor guidance must not appear in the printed PDF')
+          assert.ok(printed.every(text => !/\b(Draft|Borrador)\b/.test(text)), 'Final consent forms and medical reports must not be marked as drafts')
           if (id !== 'medical-report') {
             assert.equal(printed.length, 1, `${id}/${language} generic consent should fit one ${format} page`)
           }
@@ -261,6 +263,12 @@ test('bilingual document defaults, clinic customization and confirmed generic re
         assert.equal(await page.locator('.print-review-notice').isVisible(), false)
         const printed = await assertNumberedPages(await page.pdf({ format: 'Letter' }))
         assert.ok(printed.every(text => !text.includes(language === 'en' ? 'Generic template' : 'Plantilla genérica')))
+        await page.emulateMedia({ media: 'screen' })
+        await page.getByRole('checkbox').check()
+        await page.getByRole('button', { name: language === 'en' ? 'Print certificate' : 'Imprimir certificado', exact: true }).first().waitFor()
+        await page.emulateMedia({ media: 'print' })
+        const finalCertificate = await assertNumberedPages(await page.pdf({ format: 'Letter' }))
+        assert.ok(finalCertificate.every(text => !/\b(Draft|Borrador)\b/.test(text)), 'A reviewed health certificate must print without a draft marker')
         await page.emulateMedia({ media: 'screen' })
       }
     }

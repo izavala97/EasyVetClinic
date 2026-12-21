@@ -929,7 +929,7 @@ test('clinic lifecycle across four workspaces', { timeout: 180000 }, async t => 
     await checkScreen(staff)
     for (const form of ['hospitalization', 'surgical-consent', 'grooming', 'euthanasia', 'boarding-contract', 'discharge']) {
       await staff.goto(`${record}/forms/${form}`)
-      await button(staff, 'Print draft').waitFor()
+      await button(staff, 'Print document').waitFor()
       await staff.locator('article header img[src^="blob:"]').waitFor()
       if (form === 'surgical-consent') {
         const approved = staff.getByRole('region', { name: 'Approved clinic clauses' })

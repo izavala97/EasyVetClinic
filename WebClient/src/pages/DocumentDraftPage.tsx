@@ -54,7 +54,7 @@ function Draft({ patientId, formId, consultationId }: { patientId?: string; form
       {visit ? <Link to={`/consultations/${visit.id}`}>{t("Back to consultation")}</Link>
         : <Link to={`/patients/${patient.id}`}>{t("Back to patient")}</Link>}
       <button className="primary-action" disabled={!!header.logo && logo === 'loading'} onClick={() => window.print()}>
-        <Printer size={18} />{t("Print draft")}</button>
+        <Printer size={18} />{t("Print document")}</button>
       {logo === 'failed' && <span role="status">{t("Clinic logo unavailable")}</span>}
       <small>{t("Edits apply only to this printout. Review the details before signing.")}</small>
       {!visit && <small>{t("The guardian represents the patient. The clinic representative receives the consent on behalf of the clinic.")}</small>}
@@ -64,7 +64,6 @@ function Draft({ patientId, formId, consultationId }: { patientId?: string; form
       <ClinicHeading header={header} />
     </header>
     <h1>{form ? t(form.label) : t("Medical report")}</h1>
-    <strong>{t("Draft — review before signing")}</strong>
     <div className="certificate-grid">
       <Field label={t("Date")} initial={header.date} />
       <Field label={t("Patient")} initial={patient.name} /><Field label={t("Species")} initial={t(patient.species)} />

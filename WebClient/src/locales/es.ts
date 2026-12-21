@@ -816,6 +816,7 @@ export const spanish: Record<string, string> = {
   "Primary guardian": "Tutor principal",
   "Primary navigation": "Navegación principal",
   "Print draft": "Imprimir borrador",
+  "Print document": "Imprimir documento",
   "Print prescription": "Imprimir receta",
   "Print receipt": "Imprimir recibo",
   "Product": "Producto",
