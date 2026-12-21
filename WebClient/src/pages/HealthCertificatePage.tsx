@@ -10,6 +10,8 @@ import { clinicDateTime } from '../schedule'
 import { canRecordCare } from '../roles'
 import { useTranslation } from '../useTranslation'
 import { primaryGuardianPhone } from '../contactDetails'
+import { getDocumentTemplates, type DocumentTemplate } from '../communication'
+import { documentClauses } from '../documentTemplates'
 
 const RichField = lazy(() => import('../components/RichField'))
 
@@ -42,9 +44,9 @@ export function HealthCertificatePage() {
 }
 
 function Certificate({ id }: { id: string }) {
-  const { t } = useTranslation()
+  const { t, language } = useTranslation()
   const { currentUser } = useAuthentication()
-  const [data, setData] = useState<{ patient: Patient; clinic: ClinicProfile; clinician?: Clinician; issued: Date }>()
+  const [data, setData] = useState<{ patient: Patient; clinic: ClinicProfile; clinician?: Clinician; issued: Date; template?: DocumentTemplate }>()
   const [vaccines, setVaccines] = useState<ReturnType<typeof certificateVaccines>>([])
   const [error, setError] = useState('')
   const [reviewed, setReviewed] = useState(false)
@@ -52,10 +54,11 @@ function Certificate({ id }: { id: string }) {
   useEffect(() => {
     let active = true
     void Promise.all([getJson<Patient>(`/api/patients/${id}`), getJson<ClinicProfile>('/api/clinic'),
-      getJson<Clinician[]>('/api/clinicians'), getJson<VaccinationRecord[]>(`/api/patients/${id}/vaccinations`)])
-      .then(([patient, clinic, clinicians, records]) => {
+      getJson<Clinician[]>('/api/clinicians'), getJson<VaccinationRecord[]>(`/api/patients/${id}/vaccinations`), getDocumentTemplates()])
+      .then(([patient, clinic, clinicians, records, templates]) => {
         if (!active) return
-        setData({ patient, clinic, clinician: clinicians.find(item => item.objectId === currentUser?.objectId), issued: new Date() })
+        setData({ patient, clinic, clinician: clinicians.find(item => item.objectId === currentUser?.objectId), issued: new Date(),
+          template: templates.find(item => item.documentType === 'health-certificate') })
         setVaccines(certificateVaccines(records))
       }).catch((cause: unknown) => {
         if (active) setError(cause instanceof Error ? cause.message : 'The document draft could not be prepared.')
@@ -100,8 +103,9 @@ function Certificate({ id }: { id: string }) {
         <Field label={t("Travel origin")} />
         <Field label={t("Destination")} />
       </div>
+      {!data.template?.clauses.trim() && <p>{t("Generic template — review before use")}</p>}
       <Field label={t("Clinical declaration")} multiline onEdit={() => setReviewed(false)} initial={canSign
-        ? t("I examined this patient and found no apparent signs of contagious or zoonotic disease. In my clinical judgment the patient is fit for travel.") : ''} />
+        ? documentClauses(data.template, 'health-certificate', language) : ''} />
       <h2>{t("Vaccinations")}</h2>
       <div className="certificate-products">
         {vaccines.map(item => <div key={item.id}>

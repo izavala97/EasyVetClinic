@@ -110,3 +110,132 @@ test('printed prescriptions stay compact without clipping longer medication list
   }
   assert.deepEqual(failures, [])
 })
+
+test('bilingual document defaults, clinic customization and confirmed generic restoration', { timeout: 60000 }, async t => {
+  const entry = `
+    import React from 'react'
+    import { createRoot } from 'react-dom/client'
+    import { BrowserRouter, Routes, Route } from 'react-router-dom'
+    import { ClinicDocumentSettings } from '/src/components/ClinicDocumentSettings.tsx'
+    import { DocumentDraftPage } from '/src/pages/DocumentDraftPage.tsx'
+    import { HealthCertificatePage } from '/src/pages/HealthCertificatePage.tsx'
+    import { AuthenticationContext } from '/src/auth.ts'
+    import { SuccessBannerContext } from '/src/successBanner.ts'
+    import i18n from '/src/i18n.ts'
+    import '/src/index.css'
+    import '/src/App.css'
+    i18n.changeLanguage(new URLSearchParams(location.search).get('language') || 'en')
+    const h = React.createElement
+    createRoot(document.getElementById('root')).render(
+      h(AuthenticationContext.Provider, { value: { currentUser: { objectId: 'vet', role: 'Veterinarian' } } },
+        h(SuccessBannerContext.Provider, { value: () => {} },
+          h(BrowserRouter, null, h(Routes, null,
+            h(Route, { path: '/settings', element: h(ClinicDocumentSettings) }),
+            h(Route, { path: '/patients/:patientId/forms/:formId', element: h(DocumentDraftPage) }),
+            h(Route, { path: '/patients/:patientId/health-certificate', element: h(HealthCertificatePage) }),
+            h(Route, { path: '/consultations/:consultationId/report', element: h(DocumentDraftPage) }))))))
+  `
+  const server = await createServer({
+    configFile: false, envDir: false, plugins: [{
+      name: 'document-test-fixture',
+      resolveId(id) { if (id === 'virtual:document-test') return '\0document-test.tsx' },
+      load(id) { if (id === '\0document-test.tsx') return entry },
+      configureServer(server) {
+        server.middlewares.use((request, response, next) => {
+          if (!/^\/(settings|patients|consultations)(\/|\?|$)/.test(request.url || '')) return next()
+          response.setHeader('Content-Type', 'text/html')
+          response.end('<div id="root"></div><script type="module" src="/@id/__x00__document-test.tsx"></script>')
+        })
+      },
+    }, react()],
+    server: { host: '127.0.0.1', port: 0, hmr: false },
+  })
+  t.after(() => server.close())
+  await server.listen()
+  const browser = await chromium.launch({ channel: process.env.EASYVET_BROWSER || 'msedge' })
+  t.after(() => browser.close())
+  const page = await browser.newPage()
+  page.setDefaultTimeout(5000)
+  const failures = []
+  page.on('pageerror', error => failures.push(error.message))
+  const { templateTypes, genericDocumentClauses } = await import('../src/documentTemplates.ts')
+  const templates = templateTypes.map(({ id }) => ({ documentType: id, clauses: '', version: 0, updatedAt: null }))
+  const saves = []
+  await page.route('**/api/**', route => {
+    const request = route.request()
+    const path = new URL(request.url()).pathname
+    if (path === '/api/clinic/document-templates') return route.fulfill({ json: templates })
+    if (path.startsWith('/api/clinic/document-templates/')) {
+      const type = path.split('/').at(-1)
+      const value = request.postDataJSON()
+      const template = templates.find(item => item.documentType === type)
+      assert.equal(value.expectedVersion, template.version)
+      saves.push({ type, ...value })
+      template.clauses = value.clauses
+      template.version++
+      return route.fulfill({ status: 204 })
+    }
+    if (path === '/api/clinic') return route.fulfill({ json: { name: 'Example clinic', timeZoneId: 'UTC' } })
+    if (path === '/api/patients/patient') return route.fulfill({ json: {
+      id: 'patient', name: 'Example patient', guardianName: 'Example guardian', guardianPhone: '',
+      species: 'Canine', breed: 'Mixed', sex: 'Female', dateOfBirth: '2022-01-01', guardians: [],
+    } })
+    if (path === '/api/clinicians' || path.endsWith('/vaccinations')) return route.fulfill({ json: [] })
+    if (path === '/api/consultations/visit') return route.fulfill({ json: {
+      id: 'visit', patientId: 'patient', status: 'Completed', startedAt: '2026-12-21T12:00:00Z',
+      chiefComplaint: 'Example complaint', clinicalNotes: 'Recorded findings', diagnosis: 'Recorded diagnosis',
+      prescriptionItems: [], instructions: 'Recorded recommendations',
+    } })
+    return route.fulfill({ status: 404 })
+  })
+  const base = server.resolvedUrls.local[0]
+  for (const language of ['en', 'es']) {
+    for (const { id } of templateTypes) {
+      const path = id === 'medical-report' ? 'consultations/visit/report'
+        : id === 'health-certificate' ? 'patients/patient/health-certificate' : `patients/patient/forms/${id}`
+      await page.goto(`${base}${path}?language=${language}`)
+      const expected = genericDocumentClauses(id, language).split('\n').at(-1).replace(/^\d+\.\s+/, '').replaceAll('**', '')
+      const content = id === 'health-certificate' ? page.getByRole('textbox', { name: language === 'en' ? 'Clinical declaration' : 'Declaración clínica', exact: true })
+        : page.locator('.approved-clauses')
+      await content.getByText(expected, { exact: true }).waitFor()
+      if (id !== 'health-certificate') {
+        await page.emulateMedia({ media: 'print' })
+        assert.equal(await page.locator('.document-clauses').evaluate(element => getComputedStyle(element).display), 'block')
+        assert.equal(await page.locator('.document-clauses h2').count(), 1)
+        const pdf = await page.pdf({ format: 'Letter' })
+        assert.ok(pdf.length > 1000)
+        await page.emulateMedia({ media: 'screen' })
+      }
+    }
+  }
+  assert.equal(saves.length, 0, 'Viewing defaults must not write clinic settings')
+  const surgical = templates.find(item => item.documentType === 'surgical-consent')
+  surgical.clauses = 'Custom clinic wording.'
+  surgical.version = 3
+  await page.goto(`${base}settings`)
+  const editor = page.getByRole('textbox', { name: 'Approved clinic clauses', exact: true })
+  await editor.getByText(surgical.clauses, { exact: true }).waitFor()
+  await page.getByRole('combobox', { name: /Generic template language/ }).selectOption('es')
+  page.once('dialog', dialog => dialog.dismiss())
+  await page.getByRole('button', { name: 'Restore generic template', exact: true }).click()
+  assert.equal(await editor.textContent(), surgical.clauses)
+  page.once('dialog', dialog => dialog.accept())
+  await page.getByRole('button', { name: 'Restore generic template', exact: true }).click()
+  await editor.getByText('Representación y antecedentes.', { exact: true }).waitFor()
+  assert.equal(saves.length, 0, 'Restoring in the editor must not persist until Save')
+  await Promise.all([
+    page.waitForResponse(response => response.url().endsWith('/api/clinic/document-templates') && response.request().method() === 'GET'),
+    page.getByRole('button', { name: 'Save approved clauses', exact: true }).click(),
+  ])
+  assert.equal(saves.length, 1)
+  assert.equal(saves[0].clauses, genericDocumentClauses('surgical-consent', 'es'))
+  assert.equal(saves[0].expectedVersion, 3)
+  await page.getByRole('combobox', { name: /Document type/ }).selectOption('hospitalization')
+  await page.getByRole('textbox', { name: 'Approved clinic clauses', exact: true }).getByText('Authority and information.', { exact: true }).waitFor()
+  for (const language of ['en', 'es']) {
+    await page.goto(`${base}patients/patient/forms/surgical-consent?language=${language}`)
+    await page.locator('.approved-clauses').getByText('Representación y antecedentes.', { exact: true }).waitFor()
+    assert.equal(await page.locator('.approved-clauses [contenteditable]').count(), 0)
+  }
+  assert.deepEqual(failures, [])
+})

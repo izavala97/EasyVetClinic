@@ -466,7 +466,7 @@ try {
     Check (![string]::IsNullOrWhiteSpace($record.lastVisit)) 'Completed care must update last visit.'
 
     $templates = @(Request $staff 'clinic/document-templates')
-    Check ($templates.Count -eq 6 -and @($templates | Where-Object { $_.clauses }).Count -eq 0) 'Clinics must start with empty, separate consent templates.'
+    Check ($templates.Count -eq 8 -and @($templates | Where-Object { $_.clauses }).Count -eq 0) 'Clinics must start with separate template overrides; generic wording is supplied by the client.'
     $clause = @{ clauses = 'Clinic-approved anesthesia clauses.'; expectedVersion = 0 }
     $null = Request $vet 'clinic/document-templates/surgical-consent' 'PUT' $clause 403
     $null = Request $staff 'clinic/document-templates/surgical-consent' 'PUT' $clause 403
@@ -474,6 +474,14 @@ try {
     $null = Request $admin 'clinic/document-templates/surgical-consent' 'PUT' $clause 409
     $template = @(Request $vet 'clinic/document-templates') | Where-Object { $_.documentType -eq 'surgical-consent' }
     Check ($template.clauses -eq $clause.clauses -and $template.version -eq 1) 'All staff must load the same approved clauses.'
+    foreach ($type in @('health-certificate', 'medical-report')) {
+        $wording = @{ clauses = "Reviewed $type wording."; expectedVersion = 0 }
+        $null = Request $staff "clinic/document-templates/$type" 'PUT' $wording 403
+        $null = Request $admin "clinic/document-templates/$type" 'PUT' $wording 204
+        $null = Request $admin "clinic/document-templates/$type" 'PUT' $wording 409
+        $savedTemplate = @(Request $vet 'clinic/document-templates') | Where-Object { $_.documentType -eq $type }
+        Check ($savedTemplate.clauses -eq $wording.clauses -and $savedTemplate.version -eq 1) 'Certificate and report wording must persist with the same access and version checks as consents.'
+    }
     $otherTemplates = @(Request $owner 'clinic/document-templates' 'GET' $null 200 $other.id)
     Check (@($otherTemplates | Where-Object { $_.clauses }).Count -eq 0) 'Document clauses must never leak across clinics.'
     $settings = Request $admin 'clinic/whatsapp'

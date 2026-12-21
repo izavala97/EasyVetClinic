@@ -12,6 +12,7 @@ import { Field } from './HealthCertificatePage'
 import { getDocumentTemplates, type DocumentTemplate } from '../communication'
 import { formattedAddress, phoneWithCountry } from '../contactDetails'
 import { ClinicalNotes } from '../components/ClinicalNotes'
+import { documentClauses } from '../documentTemplates'
 
 export function DocumentDraftPage() {
   const { t } = useTranslation()
@@ -22,7 +23,7 @@ export function DocumentDraftPage() {
 }
 
 function Draft({ patientId, formId, consultationId }: { patientId?: string; formId?: string; consultationId?: string }) {
-  const { t } = useTranslation()
+  const { t, language } = useTranslation()
   const [data, setData] = useState<{ clinic: ClinicProfile; patient: Patient; visit?: Consultation; issued: Date; template?: DocumentTemplate }>()
   const [error, setError] = useState('')
   const [logo, setLogo] = useState<'loading' | 'failed' | 'ready'>('loading')
@@ -34,8 +35,8 @@ function Draft({ patientId, formId, consultationId }: { patientId?: string; form
       if ((visit && visit.status !== 'Completed') || (!visit && (!form || !patientId)))
         throw new Error('The document draft could not be prepared.')
       const [clinic, patient, templates] = await Promise.all([getJson<ClinicProfile>('/api/clinic'),
-        getJson<Patient>(`/api/patients/${visit?.patientId ?? patientId}`), visit ? Promise.resolve([]) : getDocumentTemplates()])
-      if (active) setData({ patient, clinic, visit, issued: new Date(), template: templates.find(item => item.documentType === formId) })
+        getJson<Patient>(`/api/patients/${visit?.patientId ?? patientId}`), getDocumentTemplates()])
+      if (active) setData({ patient, clinic, visit, issued: new Date(), template: templates.find(item => item.documentType === (visit ? 'medical-report' : formId)) })
     }
     void load().catch((cause: unknown) => {
       if (active) setError(cause instanceof Error ? cause.message : 'The document draft could not be prepared.')
@@ -47,6 +48,7 @@ function Draft({ patientId, formId, consultationId }: { patientId?: string; form
   const { patient, visit, clinic, issued } = data
   const header = documentHeader(clinic, issued)
   const guardian = patient.guardians.find(item => item.id === patient.guardianId)
+  const clausesLabel = data.template?.clauses.trim() ? t("Approved clinic clauses") : t("Generic template — review before use")
   return <article className="prescription-print certificate">
     <div className="print-toolbar">
       {visit ? <Link to={`/consultations/${visit.id}`}>{t("Back to consultation")}</Link>
@@ -83,10 +85,11 @@ function Draft({ patientId, formId, consultationId }: { patientId?: string; form
       <Field label={t("Recommendations")} multiline initial={visit.instructions} patientId={patient.id} />
     </> : <>
       <Field label={t("Additional information")} multiline />
-      <section aria-label={t("Approved clinic clauses")}><h2>{t("Approved clinic clauses")}</h2>
-        <div className="approved-clauses"><ClinicalNotes patientId={patient.id} attachments={false} text={data.template?.clauses || t("No approved clauses are configured for this document. Ask the clinic administrator to configure them before use.")} /></div>
-      </section>
     </>}
+    <section className="document-clauses" aria-label={clausesLabel}><h2>{clausesLabel}</h2>
+      <div className="approved-clauses"><ClinicalNotes patientId={patient.id} attachments={false}
+        text={documentClauses(data.template, form?.id ?? 'medical-report', language)} /></div>
+    </section>
     <footer>
       {!visit && <span className="signature-line">{t("Guardian signature")}</span>}
       <Field label={form ? t("Responsible staff member") : t("Veterinarian")}

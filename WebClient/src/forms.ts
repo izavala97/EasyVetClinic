@@ -6,7 +6,7 @@ export const documentTypes = [
   { id: 'euthanasia', label: 'Euthanasia consent', fields: ['Identity number', 'Reason', 'Aftercare arrangements'] },
   { id: 'boarding-contract', label: 'Boarding contract', fields: ['Identity number', 'Caregiver', 'Guarantor and contact', 'Other pets', 'Food and portions', 'Admission date', 'Departure date', 'Nights', 'Nightly rate', 'Advance payment'] },
   { id: 'discharge', label: 'Voluntary discharge', fields: ['Diagnosis', 'Recommendations', 'Discharge date'] },
-]
+] as const
 
 export function formPath(patientId: string, type: string) {
   return `/patients/${patientId}/${type === 'health-certificate' ? type : `forms/${type}`}`

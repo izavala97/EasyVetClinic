@@ -12,7 +12,7 @@ public interface IClinicDocuments
 
 public sealed class ClinicDocuments(ClinicDbContext db) : IClinicDocuments
 {
-    public static readonly string[] Types = ["hospitalization", "surgical-consent", "grooming", "euthanasia", "boarding-contract", "discharge"];
+    public static readonly string[] Types = ["hospitalization", "surgical-consent", "grooming", "euthanasia", "boarding-contract", "discharge", "health-certificate", "medical-report"];
 
     public async Task<IReadOnlyList<DocumentTemplateResponse>> List(string clinicId, CancellationToken ct)
     {

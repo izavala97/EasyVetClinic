@@ -60,4 +60,15 @@ Run the API checks from the root (PowerShell 7; isolated temporary databases and
 .\scripts\test-commerce.ps1
 ```
 
-Run .NET builds and API scripts sequentially to avoid parallel output-file collisions. The clinical script also runs in-memory communication checks with fake Meta transport; no external messages are sent. The commerce script runs a populated SQLite upgrade regression. These checks do not substitute for real Azure SQL/Blob Storage or Meta recipient verification. Both deployment workflows run [verification](../.github/workflows/verify.yml) before publishing.
+Run .NET builds and API scripts sequentially to avoid parallel output-file collisions. The clinical script also runs in-memory communication checks with fake Meta transport; no external messages are sent. These include document-template service tests for all eight types: persistence, clinic isolation, version conflicts and clearing saved wording. The commerce script runs a populated SQLite upgrade regression. These checks do not substitute for real Azure SQL/Blob Storage or Meta recipient verification. Both deployment workflows run [verification](../.github/workflows/verify.yml) before publishing.
+
+For focused document-template checks, run these independently (from the repository root):
+
+```powershell
+dotnet run --project scripts\CommunicationCheck
+Set-Location WebClient
+node --experimental-strip-types --test tests\documentTemplates.test.mjs
+npm run test:printing
+```
+
+The client unit tests cover generic fallback and rich-text round trips for each document in English and Spanish, preservation of saved clinic wording across languages, and explicit failure for unsupported types. The Edge printing tests also verify that restoring a generic template requires confirmation and an explicit save before it affects future drafts.

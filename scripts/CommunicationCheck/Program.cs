@@ -15,6 +15,60 @@ void Check(bool valid, string message)
     checks++;
 }
 
+await using (var documentsDb = new ClinicDbContext(new DbContextOptionsBuilder<ClinicDbContext>().UseSqlite("Data Source=:memory:").Options))
+{
+    await documentsDb.Database.OpenConnectionAsync();
+    await documentsDb.Database.EnsureCreatedAsync();
+    documentsDb.Clinics.AddRange(new Clinic { Id = "templates-first" }, new Clinic { Id = "templates-second" });
+    await documentsDb.SaveChangesAsync();
+    var documents = new ClinicDocuments(documentsDb);
+    var ct = CancellationToken.None;
+    var initial = await documents.List("templates-first", ct);
+    Check(initial.All(item => item.Clauses == "" && item.Version == 0 && item.UpdatedAt is null),
+        "Reading missing templates must leave generic wording to the client without marking it approved.");
+    Check(!await documentsDb.ClinicDocumentTemplates.AnyAsync(),
+        "Viewing templates must not persist defaults.");
+
+    foreach (var type in new[] { "hospitalization", "surgical-consent", "grooming", "euthanasia",
+        "boarding-contract", "discharge", "health-certificate", "medical-report" })
+    {
+        Check(!await documents.Save("templates-first", type, new("Rejected creation", 1), "editor", ct),
+            $"{type}: a stale creation must not overwrite an absent template.");
+        Check(!await documentsDb.ClinicDocumentTemplates.AnyAsync(item => item.DocumentType == type),
+            $"{type}: rejected creation must not insert a record.");
+
+        var wording = $"**Reviewed {type} wording**\n1. Autorizaci\u00f3n del tutor.";
+        Check(await documents.Save("templates-first", type, new($"  {wording}\r\n ", 0), "first-editor", ct),
+            $"{type}: save reviewed wording with its expected version.");
+        documentsDb.ChangeTracker.Clear();
+        var saved = (await documents.List("templates-first", ct)).Single(item => item.DocumentType == type);
+        Check(saved.Clauses == wording && saved.Version == 1 && saved.UpdatedAt is not null,
+            $"{type}: wording, Unicode and rich-text markup must survive reloading; trim only outer whitespace.");
+        var stored = await documentsDb.ClinicDocumentTemplates.AsNoTracking()
+            .SingleAsync(item => item.ClinicId == "templates-first" && item.DocumentType == type);
+        Check(stored.UpdatedBy == "first-editor", $"{type}: record the editor.");
+        Check((await documents.List("templates-second", ct)).Single(item => item.DocumentType == type).Clauses == "",
+            $"{type}: another clinic must not inherit these clauses.");
+
+        Check(!await documents.Save("templates-first", type, new("Stale overwrite", 0), "stale-editor", ct),
+            $"{type}: reject an outdated version.");
+        var afterConflict = (await documents.List("templates-first", ct)).Single(item => item.DocumentType == type);
+        Check(afterConflict == saved, $"{type}: a rejected save must not alter wording, version or timestamp.");
+
+        Check(await documents.Save("templates-second", type, new("Other clinic wording", 0), "other-editor", ct),
+            $"{type}: each clinic must have an independent version.");
+        Check(await documents.Save("templates-first", type, new("  ", 1), "reset-editor", ct),
+            $"{type}: clearing approved wording must allow the client to use generic wording again.");
+        documentsDb.ChangeTracker.Clear();
+        var cleared = (await documents.List("templates-first", ct)).Single(item => item.DocumentType == type);
+        Check(cleared.Clauses == "" && cleared.Version == 2,
+            $"{type}: an intentional empty template must remain empty and versioned in storage.");
+        var otherTemplate = (await documents.List("templates-second", ct)).Single(item => item.DocumentType == type);
+        Check(otherTemplate.Clauses == "Other clinic wording" && otherTemplate.Version == 1,
+            $"{type}: clearing one clinic's template must not change another clinic's wording or version.");
+    }
+}
+
 await using var db = new ClinicDbContext(new DbContextOptionsBuilder<ClinicDbContext>().UseSqlite("Data Source=:memory:").Options);
 await db.Database.OpenConnectionAsync();
 await db.Database.EnsureCreatedAsync();

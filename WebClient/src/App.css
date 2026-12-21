@@ -370,6 +370,7 @@ nav { display: grid; gap: 5px; } nav a { color: var(--muted); text-decoration: n
 .clinic-settings-tabs [aria-current=page] { background: var(--clinic-primary); color: white; }
 .settings-section[hidden] { display: none; }
 .approved-clauses { white-space: pre-wrap; overflow-wrap: anywhere; }
+.prescription-print section.document-clauses { display: block; }
 .whatsapp-history { display: grid; gap: 12px; }
 .whatsapp-history article { display: grid; gap: 6px; border-top: 1px solid var(--line); padding-top: 12px; overflow-wrap: anywhere; }
 .whatsapp-recipient-list { display: grid; gap: 8px; padding: 0; list-style: none; }
