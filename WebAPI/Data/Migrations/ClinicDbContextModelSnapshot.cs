@@ -15,7 +15,7 @@ namespace EasyVetClinic.Api.Data.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.0");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.16");
 
             modelBuilder.Entity("EasyVetClinic.Api.Data.AccountPayment", b =>
                 {
@@ -322,6 +322,11 @@ namespace EasyVetClinic.Api.Data.Migrations
 
                     b.Property<string>("AddressCountry")
                         .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("AddressLocality")
+                        .IsRequired()
+                        .HasMaxLength(200)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("AddressNeighborhood")

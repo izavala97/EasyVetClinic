@@ -26,6 +26,7 @@ export const spanish: Record<string, string> = {
   "Verify the country and remove any existing country code from the phone numbers before saving.": "Verifica el país y elimina cualquier clave de país que ya esté incluida en los teléfonos antes de guardar.",
   "The country code applies to both phone numbers. Enter the national number without the country code.": "La clave de país se aplica a ambos teléfonos. Escribe el número nacional sin la clave de país.",
   "Neighborhood": "Colonia",
+  "Municipality or locality": "Municipio o localidad",
   "Postal code": "Código postal",
   "State or province": "Estado o provincia",
   "Address country": "País de la dirección",

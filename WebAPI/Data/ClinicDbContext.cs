@@ -80,6 +80,7 @@ public class ClinicDbContext(DbContextOptions options) : DbContext(options)
             entity.HasKey(clinic => clinic.Id);
             entity.Property(clinic => clinic.Name).HasMaxLength(200).IsRequired();
             entity.Property(clinic => clinic.Address).HasMaxLength(500);
+            entity.Property(clinic => clinic.AddressLocality).HasMaxLength(200);
             entity.Property(clinic => clinic.Description).HasMaxLength(250);
             entity.Property(clinic => clinic.SuspensionReason).HasMaxLength(500);
             entity.Property(clinic => clinic.TimeZoneId).HasMaxLength(100);

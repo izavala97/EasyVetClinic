@@ -72,6 +72,7 @@ export type ClinicProfile = {
   name: string
   description: string | null
   address: string
+  addressLocality: string
   defaultCountry: string
   addressNeighborhood: string
   addressPostalCode: string

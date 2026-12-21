@@ -5,6 +5,7 @@ public sealed class Clinic
     public string Id { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public string Address { get; set; } = string.Empty;
+    public string AddressLocality { get; set; } = string.Empty;
     public string AddressNeighborhood { get; set; } = string.Empty;
     public string AddressPostalCode { get; set; } = string.Empty;
     public string AddressState { get; set; } = string.Empty;

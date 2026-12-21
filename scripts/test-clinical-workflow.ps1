@@ -85,13 +85,27 @@ try {
     Check ($savedProfile.language -eq 'en') 'Existing clinics must default to English.'
     Check ($savedProfile.theme -eq 'forest') 'New clinics must receive the default theme.'
     Check ($savedProfile.defaultCountry -eq 'MX' -and $savedProfile.addressCountry -eq 'MX') 'New clinics must default to Mexico.'
+    Check ($savedProfile.addressLocality -eq '') 'New clinics must not invent a locality.'
     $profile.defaultCountry = 'CA'
     $profile.addressCountry = 'US'; $profile.addressNeighborhood = 'North district'
     $profile.addressState = 'California'; $profile.addressPostalCode = '90210'
+    $profile.addressLocality = '  Example municipality  '
     $addressProfile = Request $admin 'clinic' 'PUT' $profile
     Check ($addressProfile.defaultCountry -eq 'CA' -and $addressProfile.addressCountry -eq 'US' -and
         $addressProfile.addressNeighborhood -eq 'North district' -and $addressProfile.addressState -eq 'California' -and
         $addressProfile.addressPostalCode -eq '90210') 'Clinic address and default country must save independently.'
+    Check ($addressProfile.addressLocality -eq 'Example municipality') 'Trim and persist the clinic locality.'
+    $reloadedAddress = Request $staff 'clinic'
+    Check ($reloadedAddress.addressLocality -eq 'Example municipality') 'All clinic members must read the saved locality.'
+    $profile.addressLocality = 'x' * 201
+    $null = Request $admin 'clinic' 'PUT' $profile 400
+    $profile.Remove('addressLocality')
+    $legacyAddress = Request $admin 'clinic' 'PUT' $profile
+    Check ($legacyAddress.addressLocality -eq 'Example municipality') 'Omitted locality must preserve the saved value for older clients.'
+    $profile.addressLocality = ''
+    $clearedAddress = Request $admin 'clinic' 'PUT' $profile
+    Check ($clearedAddress.addressLocality -eq '') 'An explicitly empty locality must clear the saved value.'
+    $profile.addressLocality = 'Example municipality'
     $profile.defaultCountry = 'ZZ'
     $null = Request $admin 'clinic' 'PUT' $profile 400
     $profile.defaultCountry = 'CA'

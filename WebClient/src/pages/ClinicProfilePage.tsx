@@ -63,6 +63,7 @@ export function ClinicProfilePage() {
         logoUrl, logoContent: preview.split(',')[1], timeZoneId: form.get('timeZoneId'),
         language: form.get('language'), theme: form.get('theme'), defaultCountry: form.get('defaultCountry'),
         addressNeighborhood: form.get('addressNeighborhood'), addressPostalCode: form.get('addressPostalCode'),
+        addressLocality: form.get('addressLocality'),
         addressState: form.get('addressState'), addressCountry: form.get('addressCountry') }
     setPending(true); setError('')
     try {
@@ -108,6 +109,7 @@ export function ClinicProfilePage() {
         <small id="clinic-description-help">{t("Shown below the clinic name on prescriptions, certificates, reports and forms.")}</small>
         <label>{t("Address")}<input name="address" defaultValue={profile.address} maxLength={500} /></label>
         <label>{t("Neighborhood")}<input name="addressNeighborhood" defaultValue={profile.addressNeighborhood} maxLength={200} /></label>
+        <label>{t("Municipality or locality")}<input name="addressLocality" defaultValue={profile.addressLocality} maxLength={200} /></label>
         <label>{t("Postal code")}<input name="addressPostalCode" defaultValue={profile.addressPostalCode} maxLength={30} /></label>
         <label>{t("State or province")}<input name="addressState" defaultValue={profile.addressState} maxLength={200} /></label>
         <label>{t("Address country")}<CountrySelect label={t("Address country")} name="addressCountry" defaultValue={profile.addressCountry} /></label>

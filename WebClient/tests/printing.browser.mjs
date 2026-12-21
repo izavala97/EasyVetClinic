@@ -67,7 +67,7 @@ test('printed prescriptions stay compact without clipping longer medication list
   page.on('pageerror', error => failures.push(error.message))
   const clinic = {
     name: 'Example Veterinary Clinic', description: 'Companion animal medicine and surgery',
-    address: '123 Example Street, City Center', addressCountry: 'MX',
+    address: '123 Example Street, City Center', addressLocality: 'Example Municipality', addressCountry: 'MX',
     logoUrl: 'https://clinic.example.test/logo.svg', timeZoneId: 'America/Mexico_City',
   }
   const patient = {
@@ -121,7 +121,9 @@ test('printed prescriptions stay compact without clipping longer medication list
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth))
       for (const format of ['Letter', 'A4']) {
         const pdf = await page.pdf({ format, margin: { top: '0.5in', right: '0.5in', bottom: '0.5in', left: '0.5in' } })
-        const pages = (await assertNumberedPages(pdf)).length
+        const printed = await assertNumberedPages(pdf)
+        assert.ok(printed[0].includes('Example Municipality'), 'Prescription PDF must include the clinic locality')
+        const pages = printed.length
         assert.ok(count === 24 ? pages > 1 : pages === 1, `${language}: ${count} medications on ${format}: ${pages} pages`)
       }
     }
@@ -199,6 +201,7 @@ test('bilingual document defaults, clinic customization and confirmed generic re
     if (path === '/api/clinic') return route.fulfill({ json: {
       name: 'Example Veterinary Clinic', description: 'Companion animal medicine and surgery',
       address: '123 Example Street, City Center', addressState: 'Jalisco', addressCountry: 'MX',
+      addressLocality: 'Example Municipality',
       logoUrl: 'https://clinic.example.test/logo.svg', timeZoneId: 'UTC',
     } })
     if (path === '/api/patients/patient') return route.fulfill({ json: {
@@ -248,6 +251,7 @@ test('bilingual document defaults, clinic customization and confirmed generic re
         for (const format of ['Letter', 'A4']) {
           const pdf = await page.pdf({ format, margin: { top: '0.5in', right: '0.5in', bottom: '0.5in', left: '0.5in' } })
           const printed = await assertNumberedPages(pdf)
+          assert.ok(printed[0].includes('Example Municipality'), 'Document PDF must include the clinic locality')
           assert.ok(printed.every(text => !text.includes(language === 'en'
             ? 'Generic template' : 'Plantilla genérica')), 'Generic-template editor guidance must not appear in the printed PDF')
           assert.ok(printed.every(text => !/\b(Draft|Borrador)\b/.test(text)), 'Final consent forms and medical reports must not be marked as drafts')
@@ -268,6 +272,7 @@ test('bilingual document defaults, clinic customization and confirmed generic re
         await page.getByRole('button', { name: language === 'en' ? 'Print certificate' : 'Imprimir certificado', exact: true }).first().waitFor()
         await page.emulateMedia({ media: 'print' })
         const finalCertificate = await assertNumberedPages(await page.pdf({ format: 'Letter' }))
+        assert.ok(finalCertificate[0].includes('Example Municipality'), 'Health certificate must include the clinic locality')
         assert.ok(finalCertificate.every(text => !/\b(Draft|Borrador)\b/.test(text)), 'A reviewed health certificate must print without a draft marker')
         await page.emulateMedia({ media: 'screen' })
       }

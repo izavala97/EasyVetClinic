@@ -174,7 +174,8 @@ public sealed record ClinicProfile(
     string AddressNeighborhood,
     string AddressPostalCode,
     string AddressState,
-    string AddressCountry);
+    string AddressCountry,
+    string AddressLocality);
 
 public sealed record UpdateClinicProfileRequest(
     string Name,
@@ -189,7 +190,8 @@ public sealed record UpdateClinicProfileRequest(
     string? AddressNeighborhood = null,
     string? AddressPostalCode = null,
     string? AddressState = null,
-    string? AddressCountry = null);
+    string? AddressCountry = null,
+    string? AddressLocality = null);
 
 public sealed record ConsultationSummary(
     string Id,

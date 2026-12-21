@@ -284,6 +284,7 @@ test('clinic lifecycle across four workspaces', { timeout: 180000 }, async t => 
     assert.equal(await field(admin, 'Default country for new guardians').inputValue(), 'MX')
     await field(admin, 'Default country for new guardians').selectOption('CA')
     await field(admin, 'Neighborhood').fill('Central')
+    await field(admin, 'Municipality or locality').fill('Hermosillo')
     await field(admin, 'Postal code').fill('83000')
     await field(admin, 'State or province').fill('Sonora')
     await zone.selectOption('America/Hermosillo')
@@ -301,6 +302,7 @@ test('clinic lifecycle across four workspaces', { timeout: 180000 }, async t => 
     assert.equal(await zone.inputValue(), 'America/Hermosillo')
     assert.equal(await field(admin, 'Default country for new guardians').inputValue(), 'CA')
     assert.equal(await field(admin, 'Neighborhood').inputValue(), 'Central')
+    assert.equal(await field(admin, 'Municipality or locality').inputValue(), 'Hermosillo')
     await admin.setViewportSize({ width: 390, height: 844 })
     await checkScreen(admin)
     assert.equal(await zone.evaluate(element => getComputedStyle(element).color),

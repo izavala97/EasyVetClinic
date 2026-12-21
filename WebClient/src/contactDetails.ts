@@ -20,7 +20,7 @@ export function primaryGuardianPhone(patient: Patient) {
   return phoneWithCountry(patient.guardianPhone, guardian?.phoneCountry ?? '', guardian?.phoneCountryConfirmed ?? false)
 }
 
-export function formattedAddress(value: { address: string; addressNeighborhood?: string; addressPostalCode?: string; addressState?: string; addressCountry?: string }) {
+export function formattedAddress(value: { address: string; addressNeighborhood?: string; addressLocality?: string; addressPostalCode?: string; addressState?: string; addressCountry?: string }) {
   const country = value.addressCountry ? new Intl.DisplayNames([i18n.language], { type: 'region' }).of(value.addressCountry) : ''
-  return [value.address, value.addressNeighborhood, value.addressPostalCode, value.addressState, country].filter(Boolean).join(', ')
+  return [value.address, value.addressNeighborhood, value.addressLocality, value.addressPostalCode, value.addressState, country].filter(Boolean).join(', ')
 }

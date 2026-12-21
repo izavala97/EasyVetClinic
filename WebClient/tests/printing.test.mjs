@@ -23,7 +23,27 @@ test('all themes distinguish actions from navigation with readable white text', 
     }
   }
 })
-import { canPrintPrescription, certificateAge, certificateVaccines, patientAge, prescriptionHeader, printDocument, printReceipt } from '../src/printing.ts'
+import { canPrintPrescription, certificateAge, certificateVaccines, documentHeader, patientAge, prescriptionHeader, printDocument, printReceipt } from '../src/printing.ts'
+
+test('clinic locality appears between neighborhood and postal code in document and prescription headers', () => {
+  const clinic = {
+    name: 'Example clinic', address: 'Main 123', addressNeighborhood: 'Centro',
+    addressLocality: 'Zapopan', addressPostalCode: '45200', addressState: 'Jalisco', addressCountry: 'MX',
+    logoUrl: '', timeZoneId: 'UTC',
+  }
+  try {
+    for (const language of ['en', 'es']) {
+      i18n.changeLanguage(language)
+      const expected = `Main 123, Centro, Zapopan, 45200, Jalisco, ${language === 'en' ? 'Mexico' : 'México'}`
+      assert.equal(formattedAddress(clinic), expected)
+      assert.equal(documentHeader(clinic, '2026-12-21T12:00:00Z').address, expected)
+      assert.equal(prescriptionHeader(clinic, { startedAt: '2026-12-21T12:00:00Z' }).address, expected)
+      assert.equal(formattedAddress({ ...clinic, addressLocality: '' }), expected.replace('Zapopan, ', ''))
+      const { addressLocality, ...legacy } = clinic
+      assert.equal(formattedAddress(legacy), expected.replace(`${addressLocality}, `, ''))
+    }
+  } finally { i18n.changeLanguage('en') }
+})
 
 test('estimated age uses its reference date and never projects backwards', () => {
   const patient = { dateOfBirth: null, estimatedAgeMonths: 14, estimatedAgeRecordedOn: '2026-01-31' }
