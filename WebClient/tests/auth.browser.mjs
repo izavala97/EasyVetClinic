@@ -38,12 +38,19 @@ test('a returning session waits for redirect processing and retries clinic verif
       import { createRoot } from 'react-dom/client'
       import { AuthenticationProvider } from '/src/AuthenticationProvider.tsx'
       import { useAuthentication } from '/src/auth.ts'
+      import { BrowserRouter } from 'react-router-dom'
+      import App from '/src/App.tsx'
       window.tokenRequests = 0; window.redirects = 0; window.logins = 0; window.testStatus = 'startup'; window.tokenExpired = false
       function Screen() {
         const auth = useAuthentication()
         return React.createElement('main', null,
           React.createElement('div', { id: 'state' }, auth.isLoading ? 'loading' : auth.currentUser ? 'signed-in' : auth.error || 'signed-out'),
-          React.createElement('button', { onClick: () => void auth.signIn() }, 'Retry'))
+          React.createElement('div', { id: 'error' }, auth.error),
+          auth.currentUser && !auth.isLoading && React.createElement('input', { 'aria-label': 'Draft' }),
+          React.createElement('button', { onClick: () => void auth.signIn() }, 'Retry verification'),
+          React.createElement('button', { onClick: () => void auth.refreshCurrentUser() }, 'Refresh account'),
+          React.createElement('button', { onClick: () => void auth.selectClinic('clinic-b') }, 'Switch clinic'),
+          React.createElement(BrowserRouter, null, React.createElement(App)))
       }
       createRoot(document.getElementById('root')).render(React.createElement(StrictMode, null,
         React.createElement(AuthenticationProvider, null, React.createElement(Screen))))
@@ -91,11 +98,15 @@ test('a returning session waits for redirect processing and retries clinic verif
   page.setDefaultTimeout(5000)
   page.on('pageerror', error => t.diagnostic(error.message))
   page.on('console', message => { if (message.type() === 'error') t.diagnostic(message.text()) })
-  let failVerification = true
+  let verificationStatus = 503
+  let requestedClinic
   await page.route('**/api/me', async route => {
     assert.equal(route.request().headers().authorization, 'Bearer test-token')
-    if (failVerification) return route.fulfill({ status: 503 })
-    return route.fulfill({ json: { objectId: 'test', clinicId: null } })
+    requestedClinic = route.request().headers()['x-easyvet-clinic-id']
+    if (verificationStatus === 403) return route.fulfill({ status: 403, contentType: 'application/json', body: '{invalid' })
+    if (verificationStatus !== 200) return route.fulfill({ status: verificationStatus })
+    return route.fulfill({ json: { objectId: 'test', displayName: 'Test', clinicId: 'clinic-a', clinicName: 'Clinic',
+      role: 'Veterinarian', isPlatformOwner: false, isSuspended: false, clinics: [] } })
   })
   await page.goto(`${server.resolvedUrls.local[0]}patients`)
   await page.waitForFunction(() => window.setTestStatus)
@@ -106,16 +117,46 @@ test('a returning session waits for redirect processing and retries clinic verif
   assert.equal(await page.evaluate(() => window.tokenRequests), 0)
   await page.evaluate(() => { window.tokenExpired = true })
   await page.evaluate(() => window.setTestStatus('none'))
-  await page.getByText('Your account could not be verified by the clinic service.').waitFor()
+  await page.locator('#error').getByText('Your account could not be verified by the clinic service.').waitFor()
   assert.equal(await page.evaluate(() => window.redirects), 1)
   assert.equal(new URL(page.url()).pathname, '/patients')
   await page.reload()
   await page.waitForFunction(() => window.setTestStatus)
   assert.equal(await page.evaluate(() => window.tokenRequests), 0)
   await page.evaluate(() => window.setTestStatus('none'))
-  await page.getByText('Your account could not be verified by the clinic service.').waitFor()
-  failVerification = false
-  await page.getByRole('button', { name: 'Retry' }).click()
+  await page.getByRole('heading', { name: 'Account verification unavailable' }).waitFor()
+  assert.equal(await page.getByRole('heading', { name: 'Sign in to continue' }).count(), 0)
+  verificationStatus = 200
+  await page.getByRole('button', { name: 'Retry verification' }).click()
+  await page.getByText('signed-in').waitFor()
+  await page.route('**/api/example', route => route.fulfill({ status: 500 }))
+  const requestError = await page.evaluate(async () => {
+    const { getJson } = await import('/src/api.ts')
+    try { await getJson('/api/example'); return null }
+    catch (error) { return { status: error.status, message: error.message } }
+  })
+  assert.equal(requestError.status, 500)
+  assert.equal(await page.locator('#state').textContent(), 'signed-in')
+  await page.getByLabel('Draft').fill('Unsaved clinical notes')
+  verificationStatus = 500
+  await page.getByRole('button', { name: 'Refresh account' }).click()
+  await page.locator('#error').getByText('Your account could not be verified by the clinic service.').waitFor()
+  assert.equal(await page.locator('#state').textContent(), 'signed-in')
+  assert.equal(await page.getByLabel('Draft').inputValue(), 'Unsaved clinical notes')
+  assert.equal(await page.getByRole('heading', { name: 'Sign in to continue' }).count(), 0)
+  await page.getByRole('button', { name: 'Switch clinic' }).click()
+  await page.waitForFunction(() => window.testClient && document.querySelector('#state').textContent === 'signed-in')
+  assert.equal(requestedClinic, 'clinic-b')
+  verificationStatus = 200
+  await page.getByRole('button', { name: 'Refresh account' }).click()
+  await page.waitForFunction(() => document.querySelector('#error').textContent === '')
+  assert.equal(requestedClinic, 'clinic-a', 'A failed clinic switch must restore the previous clinic')
+  verificationStatus = 403
+  await page.getByRole('button', { name: 'Refresh account' }).click()
+  await page.getByRole('heading', { name: 'Account verification unavailable' }).waitFor()
+  assert.notEqual(await page.locator('#state').textContent(), 'signed-in', 'Revoked access must not retain the workspace')
+  verificationStatus = 200
+  await page.getByRole('button', { name: 'Retry verification' }).click()
   await page.getByText('signed-in').waitFor()
   assert.equal(new URL(page.url()).pathname, '/patients')
   assert.equal(await page.evaluate(() => window.logins), 0)

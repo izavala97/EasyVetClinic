@@ -203,14 +203,31 @@ export async function getJson<T>(path: string): Promise<T> {
   return response.json() as Promise<T>
 }
 
+export class ApiError extends Error {
+  readonly status: number
+
+  constructor(status: number, message: string) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+  }
+}
+
 export async function ensureSuccess(response: Response): Promise<void> {
   if (response.ok) return
   const body = await response.text()
   let message = `Request failed with status ${response.status}.`
   if (body && response.headers.get('content-type')?.includes('json')) {
-    const problem: { error?: string; detail?: string; title?: string; errors?: Record<string, string[]> } = JSON.parse(body)
-    const validationErrors = problem.errors ? Object.values(problem.errors).flat().join(' ') : ''
-    message = problem.error ?? problem.detail ?? (validationErrors || problem.title || message)
+    try {
+      const problem: unknown = JSON.parse(body)
+      if (problem && typeof problem === 'object') {
+        const fields = problem as { error?: string; detail?: string; title?: string; errors?: Record<string, string[]> }
+        const validationErrors = fields.errors ? Object.values(fields.errors).flat().join(' ') : ''
+        message = fields.error ?? fields.detail ?? (validationErrors || fields.title || message)
+      }
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error
+    }
   }
-  throw new Error(message)
+  throw new ApiError(response.status, message)
 }

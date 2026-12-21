@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { InteractionStatus } from '@azure/msal-browser'
 import { MsalProvider, useMsal } from '@azure/msal-react'
-import { type CurrentUser, getJson, setAccessTokenProvider, setSelectedClinicId } from './api'
+import { ApiError, type CurrentUser, getJson, setAccessTokenProvider, setSelectedClinicId } from './api'
 import { canLeaveWorkspace } from './navigationGuard'
 import { apiScope, AuthenticationContext, type AuthenticationContextValue, msalInstance } from './auth'
 import { createAccessTokenProvider } from './authSession'
@@ -32,13 +32,14 @@ function DevelopmentAuthenticatedApplication({ children }: { children: ReactNode
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  function refreshCurrentUser() {
+  function refreshCurrentUser(previousClinicId?: string | null) {
     return getJson<CurrentUser>('/api/me').then(user => {
       setSelectedClinicId(user.clinicId)
       setCurrentUser(user)
       setError(null)
-    }).catch(() => {
-      setCurrentUser(null)
+    }).catch((cause: unknown) => {
+      if (previousClinicId !== undefined) setSelectedClinicId(previousClinicId)
+      if (cause instanceof ApiError && (cause.status === 401 || cause.status === 403)) setCurrentUser(null)
       setError('Your local clinic account could not be verified by the API.')
     }).finally(() => setIsLoading(false))
   }
@@ -60,7 +61,7 @@ function DevelopmentAuthenticatedApplication({ children }: { children: ReactNode
       if (!canLeaveWorkspace()) return
       setIsLoading(true)
       setSelectedClinicId(clinicId)
-      await refreshCurrentUser()
+      await refreshCurrentUser(currentUser?.clinicId ?? null)
     },
   }}>{children}</AuthenticationContext.Provider>
 }
@@ -85,13 +86,14 @@ function AccountSession({ account, children }: { account: import('@azure/msal-br
   const [error, setError] = useState<string | null>(null)
   const tokenProvider = useMemo(() => account ? createAccessTokenProvider(instance, account, apiScope) : undefined, [instance, account])
 
-  function refreshCurrentUser() {
+  function refreshCurrentUser(previousClinicId?: string | null) {
     return getJson<CurrentUser>('/api/me').then(user => {
       setSelectedClinicId(user.clinicId)
       setCurrentUser(user)
       setError(null)
-    }).catch(() => {
-      setCurrentUser(null)
+    }).catch((cause: unknown) => {
+      if (previousClinicId !== undefined) setSelectedClinicId(previousClinicId)
+      if (cause instanceof ApiError && (cause.status === 401 || cause.status === 403)) setCurrentUser(null)
       setError('Your account could not be verified by the clinic service.')
     }).finally(() => setIsLoading(false))
   }
@@ -116,7 +118,7 @@ function AccountSession({ account, children }: { account: import('@azure/msal-br
     signIn: async () => {
       try {
         if (account) {
-          setIsLoading(true)
+          if (!currentUser) setIsLoading(true)
           await refreshCurrentUser()
         } else {
           await instance.loginRedirect({ scopes: [apiScope] })
@@ -131,14 +133,14 @@ function AccountSession({ account, children }: { account: import('@azure/msal-br
       await instance.logoutRedirect({ account: account ?? undefined })
     },
     refreshCurrentUser: async () => {
-      setIsLoading(true)
+      if (!currentUser) setIsLoading(true)
       await refreshCurrentUser()
     },
     selectClinic: async (clinicId) => {
       if (!canLeaveWorkspace()) return
       setIsLoading(true)
       setSelectedClinicId(clinicId)
-      await refreshCurrentUser()
+      await refreshCurrentUser(currentUser?.clinicId ?? null)
     },
   }
 

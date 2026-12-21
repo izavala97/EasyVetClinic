@@ -20,6 +20,8 @@ Reception and clinic administrators can manage intake, scheduling and checkout, 
 
 An administrator privately shares an invitation link. The recipient signs in, requests access, and communicates the account ID shown on the invitation screen to the administrator through a separate trusted channel. The administrator compares that ID with the pending request in **Clinic administration**, confirms the verification, and approves access. The recipient returns to the invitation and selects **Check approval**. Neither the invitation email nor the displayed name proves identity. A request grants no access until approved; links expire after seven days and can be revoked.
 
+If the clinic service is temporarily unavailable while verifying an existing session, the current workspace remains open and displays an error with **Retry**. If the service rejects access, the workspace is blocked until verification succeeds.
+
 ## Patient workspace
 
 The patient directory searches across the clinic by patient name, guardian name or phone, and shows up to 50 results per page. Use **Next page** and **Previous page** to browse all matching patients; changing the search starts again on the first page.

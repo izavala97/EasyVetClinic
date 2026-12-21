@@ -26,7 +26,7 @@ function App() {
 
   const location = useLocation()
   const [menuOpen, setMenuOpen] = useState(false)
-  const { configured, currentUser, error, isLoading, signIn, signOut, selectClinic } = useAuthentication()
+  const { configured, currentUser, error, isLoading, signIn, signOut, selectClinic, refreshCurrentUser } = useAuthentication()
 
   const clinicName = currentUser?.clinicName ?? 'EasyVetClinic'
   const displayName = currentUser?.displayName ?? 'Sign-in required'
@@ -38,7 +38,7 @@ function App() {
     <h1>{t("Verifying your clinic account...")}</h1>
     <p>{t("This may take a moment.")}</p>
   </section></main>
-  if (!currentUser) return <main className="authentication-shell"><section className="panel authentication-panel"><p className="eyebrow">{t("EasyVetClinic")}</p><h1>{t("Sign in to continue")}</h1><p>{t(error ?? "Use your clinic account to access the workspace.")}</p><button className="primary-action" type="button" onClick={() => void signIn()}><LogIn size={18} />{t(error ? "Retry" : "Sign in")}</button></section></main>
+  if (!currentUser) return <main className="authentication-shell"><section className="panel authentication-panel"><p className="eyebrow">{t("EasyVetClinic")}</p><h1>{t(error ? "Account verification unavailable" : "Sign in to continue")}</h1><p role={error ? 'alert' : undefined}>{t(error ?? "Use your clinic account to access the workspace.")}</p><button className="primary-action" type="button" onClick={() => void signIn()}><LogIn size={18} />{t(error ? "Retry" : "Sign in")}</button></section></main>
   if (sessionStorage.getItem('clinicInvitation') && location.pathname !== '/invite') return <Navigate to="/invite" replace />
   const platformPage = /^\/(platform|onboarding)\/*$/i.test(location.pathname)
   const clinicAdmin = currentUser.role === 'ClinicAdmin' || currentUser.isPlatformOwner
@@ -74,6 +74,7 @@ function App() {
           : <strong>{displayName}</strong>}<small>{currentUser.isPlatformOwner ? t("Platform owner") : t(roleLabel(currentUser.role ?? "No clinic assigned"))}</small></div><button className="icon-button" type="button" onClick={() => void signOut()} aria-label={t("Sign out")}><LogOut size={17} /></button></div>
       </aside>
       <section className="workspace" key={currentUser.clinicId ?? 'platform'}>
+        {error && <div className="notice error" role="alert">{t(error)} <button className="secondary-action" type="button" onClick={() => void refreshCurrentUser()}>{t("Retry")}</button></div>}
         {currentUser.isPlatformOwner && currentUser.clinicId && <div className="notice">{t("Platform support workspace:")} {clinicName}{currentUser.isSuspended ? t(" (suspended for clinic users)") : ''}.</div>}
         {blocked && !platformPage && location.pathname !== '/invite'
           ? <section className="panel"><h1>{currentUser.isSuspended ? t("Clinic access suspended") : t("Clinic access required")}</h1><p>{currentUser.isSuspended ? t("Contact the platform owner to restore your clinic subscription access.") : t("Select an assigned clinic above, or ask your administrator for an invitation. Only the platform owner can register a clinic.")}</p><p>{t("Your account ID:")} <code>{currentUser.objectId}</code></p></section>

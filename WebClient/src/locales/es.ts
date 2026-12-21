@@ -412,6 +412,7 @@ export const spanish: Record<string, string> = {
   "Unsaved clinical changes will be discarded. ": "Se descartarán los cambios clínicos sin guardar. ",
   "Visit cancelled. Clinical history retained.": "Consulta cancelada. Se conservó el historial clínico.",
   "Your account could not be verified by the clinic service.": "El servicio de la clínica no pudo verificar tu cuenta.",
+  "Account verification unavailable": "No se pudo verificar la cuenta",
   "Your local clinic account could not be verified by the API.": "La API no pudo verificar tu cuenta local.",
   " Retry the same payment to safely confirm the result.": " Reintenta el mismo pago para confirmar su resultado.",
   " The movement was saved, but the inventory view could not be refreshed.": " Se guardó el movimiento, pero no se pudo actualizar la vista del inventario.",
