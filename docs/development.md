@@ -71,4 +71,4 @@ node --experimental-strip-types --test tests\documentTemplates.test.mjs
 npm run test:printing
 ```
 
-The client unit tests cover generic fallback and rich-text round trips for each document in English and Spanish, preservation of saved clinic wording across languages, and explicit failure for unsupported types. The Edge printing tests also verify that restoring a generic template requires confirmation and an explicit save before it affects future drafts.
+The client unit tests cover generic fallback and rich-text round trips for each document in English and Spanish, preservation of saved clinic wording across languages, and explicit failure for unsupported types. The Edge printing tests also verify that restoring a generic template requires confirmation and an explicit save before it affects future drafts. They parse the actual generated PDFs with the development-only PDF.js dependency to verify a `current / total` counter on every page, absence of generic-template editor notices, compact consent pagination and preservation of longer text.

@@ -15,11 +15,14 @@ import { documentClauses } from '../documentTemplates'
 
 const RichField = lazy(() => import('../components/RichField'))
 
-export function Field({ label, initial = '', multiline = false, patientId, onEdit }: {
-  label: string; initial?: string; multiline?: boolean; patientId?: string; onEdit?: () => void
+export function Field({ label, initial = '', multiline = false, patientId, onEdit, omitEmptyInPrint = false }: {
+  label: string; initial?: string; multiline?: boolean; patientId?: string; onEdit?: () => void; omitEmptyInPrint?: boolean
 }) {
   const [value, setValue] = useState(initial)
-  if (multiline) return <RichField label={label} value={value} patientId={patientId} onChange={text => { setValue(text); onEdit?.() }} />
+  if (multiline) {
+    const editor = <RichField label={label} value={value} patientId={patientId} onChange={text => { setValue(text); onEdit?.() }} />
+    return omitEmptyInPrint ? <div className={value.trim() ? undefined : 'empty-print-field'}>{editor}</div> : editor
+  }
   return <label className="certificate-field"><strong>{label}</strong>
     <input aria-label={label} value={value} onChange={event => setValue(event.target.value)} />
     <span>{value || '________________'}</span>
@@ -103,7 +106,7 @@ function Certificate({ id }: { id: string }) {
         <Field label={t("Travel origin")} />
         <Field label={t("Destination")} />
       </div>
-      {!data.template?.clauses.trim() && <p>{t("Generic template — review before use")}</p>}
+      {!data.template?.clauses.trim() && <p className="print-review-notice">{t("Generic template — review before use")}</p>}
       <Field label={t("Clinical declaration")} multiline onEdit={() => setReviewed(false)} initial={canSign
         ? documentClauses(data.template, 'health-certificate', language) : ''} />
       <h2>{t("Vaccinations")}</h2>

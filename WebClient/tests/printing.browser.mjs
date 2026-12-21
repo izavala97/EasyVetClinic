@@ -3,6 +3,24 @@ import assert from 'node:assert/strict'
 import { createServer } from 'vite'
 import { chromium } from 'playwright-core'
 import react from '@vitejs/plugin-react'
+import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
+
+async function assertNumberedPages(pdf) {
+  const task = getDocument({ data: new Uint8Array(pdf), useSystemFonts: true })
+  try {
+    const document = await task.promise
+    const pages = []
+    for (let number = 1; number <= document.numPages; number++) {
+      const page = await document.getPage(number)
+      const { items } = await page.getTextContent()
+      const text = items.filter(item => 'str' in item)
+      const footer = text.filter(item => item.transform[5] < 36).map(item => item.str).join(' ').trim()
+      assert.equal(footer, `${number} / ${document.numPages}`, 'Each printed page must contain its own current / total counter, without browser headers or footers')
+      pages.push(text.map(item => item.str).join(' '))
+    }
+    return pages
+  } finally { await task.destroy() }
+}
 
 test('printed prescriptions stay compact without clipping longer medication lists', { timeout: 30000 }, async t => {
   const entry = `
@@ -103,7 +121,7 @@ test('printed prescriptions stay compact without clipping longer medication list
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth))
       for (const format of ['Letter', 'A4']) {
         const pdf = await page.pdf({ format, margin: { top: '0.5in', right: '0.5in', bottom: '0.5in', left: '0.5in' } })
-        const pages = [...pdf.toString('latin1').matchAll(/\/Type\s*\/Page\b/g)].length
+        const pages = (await assertNumberedPages(pdf)).length
         assert.ok(count === 24 ? pages > 1 : pages === 1, `${language}: ${count} medications on ${format}: ${pages} pages`)
       }
     }
@@ -154,13 +172,16 @@ test('bilingual document defaults, clinic customization and confirmed generic re
   await server.listen()
   const browser = await chromium.launch({ channel: process.env.EASYVET_BROWSER || 'msedge' })
   t.after(() => browser.close())
-  const page = await browser.newPage()
+  const page = await browser.newPage({ viewport: { width: 720, height: 960 } })
   page.setDefaultTimeout(5000)
   const failures = []
   page.on('pageerror', error => failures.push(error.message))
   const { templateTypes, genericDocumentClauses } = await import('../src/documentTemplates.ts')
   const templates = templateTypes.map(({ id }) => ({ documentType: id, clauses: '', version: 0, updatedAt: null }))
   const saves = []
+  await page.route('https://clinic.example.test/logo.svg', route => route.fulfill({
+    contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="84" height="84"><rect width="84" height="84" fill="teal"/></svg>',
+  }))
   await page.route('**/api/**', route => {
     const request = route.request()
     const path = new URL(request.url()).pathname
@@ -175,10 +196,16 @@ test('bilingual document defaults, clinic customization and confirmed generic re
       template.version++
       return route.fulfill({ status: 204 })
     }
-    if (path === '/api/clinic') return route.fulfill({ json: { name: 'Example clinic', timeZoneId: 'UTC' } })
+    if (path === '/api/clinic') return route.fulfill({ json: {
+      name: 'Example Veterinary Clinic', description: 'Companion animal medicine and surgery',
+      address: '123 Example Street, City Center', addressState: 'Jalisco', addressCountry: 'MX',
+      logoUrl: 'https://clinic.example.test/logo.svg', timeZoneId: 'UTC',
+    } })
     if (path === '/api/patients/patient') return route.fulfill({ json: {
-      id: 'patient', name: 'Example patient', guardianName: 'Example guardian', guardianPhone: '',
-      species: 'Canine', breed: 'Mixed', sex: 'Female', dateOfBirth: '2022-01-01', guardians: [],
+      id: 'patient', name: 'Example patient', guardianName: 'Example Patient Guardian', guardianPhone: '5550100000',
+      species: 'Canine', breed: 'Mixed', sex: 'Female', dateOfBirth: '2022-01-01', color: 'Brown', weight: '12 kg',
+      guardianId: 'guardian', guardians: [{ id: 'guardian', address: '456 Example Avenue, Central neighborhood',
+        addressState: 'Jalisco', addressCountry: 'MX', phoneCountry: 'MX', phoneCountryConfirmed: true }],
     } })
     if (path === '/api/clinicians' || path.endsWith('/vaccinations')) return route.fulfill({ json: [] })
     if (path === '/api/consultations/visit') return route.fulfill({ json: {
@@ -198,12 +225,42 @@ test('bilingual document defaults, clinic customization and confirmed generic re
       const content = id === 'health-certificate' ? page.getByRole('textbox', { name: language === 'en' ? 'Clinical declaration' : 'Declaración clínica', exact: true })
         : page.locator('.approved-clauses')
       await content.getByText(expected, { exact: true }).waitFor()
+      await page.locator('header img').evaluate(image => image.decode())
+      assert.equal(await page.locator('.print-review-notice').isVisible(), true)
       if (id !== 'health-certificate') {
+        assert.equal(await page.getByLabel(language === 'en' ? 'Place of issue' : 'Lugar de expedición', { exact: true }).count(), 0)
+        assert.equal(await page.getByLabel(language === 'en' ? 'Date' : 'Fecha', { exact: true }).count(), 1)
         await page.emulateMedia({ media: 'print' })
+        await page.evaluate(() => document.fonts.ready)
         assert.equal(await page.locator('.document-clauses').evaluate(element => getComputedStyle(element).display), 'block')
         assert.equal(await page.locator('.document-clauses h2').count(), 1)
-        const pdf = await page.pdf({ format: 'Letter' })
-        assert.ok(pdf.length > 1000)
+        assert.equal(await page.locator('.print-review-notice').isVisible(), false)
+        if (id !== 'medical-report') {
+          assert.equal(await page.locator('.empty-print-field').isVisible(), false)
+          const signatures = await page.locator('.document-signatures .signature-line').all()
+          const [guardian, representative] = await Promise.all(signatures.map(signature => signature.boundingBox()))
+          assert.ok(guardian && representative && representative.x > guardian.x)
+          assert.ok(Math.abs(guardian.y - representative.y) <= 1, 'Signatures should share a row')
+          const fontSize = await page.locator('.approved-clauses').evaluate(element => parseFloat(getComputedStyle(element).fontSize))
+          assert.ok(fontSize >= 13.3, 'Clauses must remain at least 10pt')
+        }
+        for (const format of ['Letter', 'A4']) {
+          const pdf = await page.pdf({ format, margin: { top: '0.5in', right: '0.5in', bottom: '0.5in', left: '0.5in' } })
+          const printed = await assertNumberedPages(pdf)
+          assert.ok(printed.every(text => !text.includes(language === 'en'
+            ? 'Generic template' : 'Plantilla genérica')), 'Generic-template editor guidance must not appear in the printed PDF')
+          if (id !== 'medical-report') {
+            assert.equal(printed.length, 1, `${id}/${language} generic consent should fit one ${format} page`)
+          }
+        }
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth))
+        await page.emulateMedia({ media: 'screen' })
+        if (id !== 'medical-report') assert.equal(await page.locator('.empty-print-field').isVisible(), true)
+      } else {
+        await page.emulateMedia({ media: 'print' })
+        assert.equal(await page.locator('.print-review-notice').isVisible(), false)
+        const printed = await assertNumberedPages(await page.pdf({ format: 'Letter' }))
+        assert.ok(printed.every(text => !text.includes(language === 'en' ? 'Generic template' : 'Plantilla genérica')))
         await page.emulateMedia({ media: 'screen' })
       }
     }
@@ -237,5 +294,24 @@ test('bilingual document defaults, clinic customization and confirmed generic re
     await page.locator('.approved-clauses').getByText('Representación y antecedentes.', { exact: true }).waitFor()
     assert.equal(await page.locator('.approved-clauses [contenteditable]').count(), 0)
   }
+  const hospitalization = templates.find(item => item.documentType === 'hospitalization')
+  hospitalization.clauses = Array.from({ length: 40 }, (_, index) =>
+    `${index + 1}. **Detailed clause ${index + 1}.** Record the agreed care, limits, risks, contact preferences and follow-up arrangements without omitting relevant information.`).join('\n')
+  await page.goto(`${base}patients/patient/forms/hospitalization?language=en`)
+  await page.locator('.approved-clauses').getByText('Detailed clause 40.', { exact: true }).waitFor()
+  const additional = page.getByRole('textbox', { name: 'Additional information', exact: true })
+  await additional.fill('Emergency contact and authorized spending limit recorded for this patient.')
+  await page.emulateMedia({ media: 'print' })
+  assert.equal(await additional.isVisible(), true, 'Entered additional information must be printed')
+  assert.equal(await additional.textContent(), 'Emergency contact and authorized spending limit recorded for this patient.')
+  assert.equal(await page.locator('.approved-clauses ol li').count(), 40)
+  for (const format of ['Letter', 'A4']) {
+    const pdf = await page.pdf({ format, margin: { top: '0.5in', right: '0.5in', bottom: '0.5in', left: '0.5in' } })
+    const printed = await assertNumberedPages(pdf)
+    assert.ok(printed.length > 1, 'Long custom clauses must flow onto further pages')
+    assert.ok(printed.some(text => text.includes('Detailed clause 40.')), 'The last custom clause must not be clipped')
+    assert.ok(printed[0].includes('Emergency contact and authorized spending limit recorded for this patient.'))
+  }
+  assert.ok(await page.locator('.compact-document').evaluate(element => element.scrollHeight <= element.clientHeight + 1))
   assert.deepEqual(failures, [])
 })

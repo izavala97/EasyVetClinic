@@ -35,6 +35,7 @@
     "@typescript/native": "npm:typescript@^7.1.2",
     "@vitejs/plugin-react": "^6.0.3",
     "oxlint": "^1.71.0",
+    "pdfjs-dist": "^6.5.438",
     "playwright-core": "^1.66.0",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "vite": "^8.4.2"

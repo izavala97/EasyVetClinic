@@ -49,7 +49,7 @@ function Draft({ patientId, formId, consultationId }: { patientId?: string; form
   const header = documentHeader(clinic, issued)
   const guardian = patient.guardians.find(item => item.id === patient.guardianId)
   const clausesLabel = data.template?.clauses.trim() ? t("Approved clinic clauses") : t("Generic template — review before use")
-  return <article className="prescription-print certificate">
+  return <article className="prescription-print certificate compact-document">
     <div className="print-toolbar">
       {visit ? <Link to={`/consultations/${visit.id}`}>{t("Back to consultation")}</Link>
         : <Link to={`/patients/${patient.id}`}>{t("Back to patient")}</Link>}
@@ -57,6 +57,7 @@ function Draft({ patientId, formId, consultationId }: { patientId?: string; form
         <Printer size={18} />{t("Print draft")}</button>
       {logo === 'failed' && <span role="status">{t("Clinic logo unavailable")}</span>}
       <small>{t("Edits apply only to this printout. Review the details before signing.")}</small>
+      {!visit && <small>{t("The guardian represents the patient. The clinic representative receives the consent on behalf of the clinic.")}</small>}
     </div>
     <header>
       {header.logo && logo !== 'failed' && <ClinicLogo path={header.logo} onStatus={setLogo} />}
@@ -65,7 +66,7 @@ function Draft({ patientId, formId, consultationId }: { patientId?: string; form
     <h1>{form ? t(form.label) : t("Medical report")}</h1>
     <strong>{t("Draft — review before signing")}</strong>
     <div className="certificate-grid">
-      <Field label={t("Place of issue")} /><Field label={t("Date")} initial={header.date} />
+      <Field label={t("Date")} initial={header.date} />
       <Field label={t("Patient")} initial={patient.name} /><Field label={t("Species")} initial={t(patient.species)} />
       <Field label={t("Breed")} initial={patient.breed} /><Field label={t("Sex")} initial={t(patient.sex)} />
       <Field label={t("Color")} initial={patient.color} /><Field label={t("Weight")} initial={patient.weight} />
@@ -84,18 +85,23 @@ function Draft({ patientId, formId, consultationId }: { patientId?: string; form
         `- ${[item.medicationName, item.presentation, item.concentration, item.dosageDirections].filter(Boolean).join(' - ')}`).join('\n')} />
       <Field label={t("Recommendations")} multiline initial={visit.instructions} patientId={patient.id} />
     </> : <>
-      <Field label={t("Additional information")} multiline />
+      <Field label={t("Additional information")} multiline omitEmptyInPrint />
     </>}
-    <section className="document-clauses" aria-label={clausesLabel}><h2>{clausesLabel}</h2>
+    <section className="document-clauses" aria-label={clausesLabel}>
+      <h2 className={data.template?.clauses.trim() ? undefined : 'print-review-notice'}>{clausesLabel}</h2>
       <div className="approved-clauses"><ClinicalNotes patientId={patient.id} attachments={false}
         text={documentClauses(data.template, form?.id ?? 'medical-report', language)} /></div>
     </section>
-    <footer>
-      {!visit && <span className="signature-line">{t("Guardian signature")}</span>}
-      <Field label={form ? t("Responsible staff member") : t("Veterinarian")}
-        initial={[visit?.clinicianTitles, visit?.clinicianName].filter(Boolean).join(' ')} />
-      {visit && <Field label={t("Professional license")} initial={visit.clinicianLicenseNumber} />}
-      <span className="signature-line">{visit ? t("Veterinarian signature") : t("Staff signature")}</span>
+    <footer className={`document-signatures${visit ? ' single-signer' : ''}`}>
+      {!visit && <div className="document-signature-block">
+        <span className="signature-line">{t("Guardian signature (patient representative)")}</span>
+      </div>}
+      <div className="document-signature-block">
+        <Field label={visit ? t("Veterinarian") : t("Clinic representative (name)")}
+          initial={[visit?.clinicianTitles, visit?.clinicianName].filter(Boolean).join(' ')} />
+        {visit && <Field label={t("Professional license")} initial={visit.clinicianLicenseNumber} />}
+        <span className="signature-line">{visit ? t("Veterinarian signature") : t("Clinic representative signature")}</span>
+      </div>
     </footer>
   </article>
 }

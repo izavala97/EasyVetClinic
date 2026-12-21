@@ -376,9 +376,18 @@ nav { display: grid; gap: 5px; } nav a { color: var(--muted); text-decoration: n
 .whatsapp-recipient-list { display: grid; gap: 8px; padding: 0; list-style: none; }
 @media print {
   .workspace:has(.prescription-print) > .notice, .prescription-print .print-toolbar { display: none; }
-  .prescription-print { background: white; color: black; font-size: 11pt; }
+  .prescription-print { page: clinic-document; background: white; color: black; font-size: 11pt; }
+  .print-review-notice { display: none; }
   .prescription-print h2 { break-after: avoid; }
   .prescription-print section { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@page clinic-document {
+  margin: 0.5in;
+  @bottom-center {
+    content: counter(page) " / " counter(pages);
+    font: 9pt Arial, sans-serif;
+    color: #222;
+  }
 }
 .pet-avatar.portrait { width: 72px; height: 72px; padding: 0; border: 0; font-size: 24px; cursor: pointer; }
 .pet-picture { width: 44px; height: 44px; position: relative; flex: none; border-radius: 50%; background: var(--clinic-soft); color: var(--clinic-primary); display: grid; place-items: center; }
@@ -501,8 +510,13 @@ nav { display: grid; gap: 5px; } nav a { color: var(--muted); text-decoration: n
 }
 .certificate-field span { display: none; white-space: pre-wrap; overflow-wrap: anywhere; }
 .certificate .print-toolbar { margin-block: 20px; }
+.compact-document .document-signatures { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; align-items: end; }
+.compact-document .document-signatures.single-signer { grid-template-columns: 1fr; }
+.document-signature-block { min-width: 0; }
+.compact-document .signature-line { display: block; width: 100%; margin-top: 32px; }
 @media screen and (max-width: 850px) {
   .certificate-grid, .certificate-products { grid-template-columns: minmax(0, 1fr); }
+  .compact-document .document-signatures { grid-template-columns: 1fr; }
 }
 @media print {
   .certificate button, .certificate input, .certificate textarea { display: none; }
@@ -510,6 +524,7 @@ nav { display: grid; gap: 5px; } nav a { color: var(--muted); text-decoration: n
   .certificate-grid { margin: 8px 0; gap: 5px; break-inside: avoid; }
   .certificate-field { font-size: 10pt; }
   .certificate h1 { border: 1px solid var(--clinic-accent); }
+  .empty-print-field { display: none; }
 }
 .file-dialog { width: min(94vw, 820px); max-width: none; max-height: 92dvh; color: var(--ink); }
 .file-viewer, .file-viewer-form { display: grid; gap: 12px; }
@@ -647,4 +662,26 @@ nav { display: grid; gap: 5px; } nav a { color: var(--muted); text-decoration: n
   .veterinary-prescription .note-preview li { border: 0; padding: 0; }
   .veterinary-prescription .prescription-signer { margin-top: 14px; }
   .veterinary-prescription .signature-line { margin-top: 28px; padding-top: 4px; }
+}
+@media print {
+  .compact-document { font-size: 10pt; line-height: 1.25; overflow-wrap: anywhere; }
+  .compact-document header { gap: 12px; padding-bottom: 6px; margin-bottom: 8px; font-size: 14pt; break-inside: avoid; }
+  .compact-document header img { width: 44px; height: 44px; }
+  .compact-document header p { margin-top: 2px; font-size: 9pt; }
+  [data-clinic-theme] .compact-document h1, .compact-document h1 { font-size: 14pt; padding: 5px 10px; margin: 6px 0; border-radius: 6px; }
+  .compact-document .certificate-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px 12px; margin: 8px 0; }
+  .compact-document .certificate-grid .certificate-field { display: block; line-height: 1.25; }
+  .compact-document .certificate-grid .certificate-field strong::after { content: ': '; }
+  .compact-document .certificate-grid .certificate-field span { display: inline; }
+  .compact-document section.document-clauses { margin: 8px 0; }
+  .compact-document h2 { font-size: 10pt; margin: 6px 0 3px; }
+  .compact-document .approved-clauses :is(ol, ul) { margin: 3px 0; padding-left: 20px; }
+  .compact-document .approved-clauses li { padding: 3px 0; border: 0; }
+  .compact-document .approved-clauses strong { font-size: inherit; text-transform: none; }
+  .compact-document p { line-height: 1.25; }
+  .compact-document .approved-clauses li p { margin: 0; }
+  .compact-document .rich-field { margin: 6px 0; }
+  .compact-document .rich-field .tiptap { font-size: 10pt; line-height: 1.25; }
+  .compact-document .document-signatures { margin-top: 12px; gap: 24px; }
+  .compact-document .signature-line { margin: 32px 0 0; padding-top: 3px; font-size: 9pt; }
 }
