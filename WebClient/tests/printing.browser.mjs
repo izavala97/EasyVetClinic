@@ -147,7 +147,7 @@ test('bilingual document defaults, clinic customization and confirmed generic re
     i18n.changeLanguage(new URLSearchParams(location.search).get('language') || 'en')
     const h = React.createElement
     createRoot(document.getElementById('root')).render(
-      h(AuthenticationContext.Provider, { value: { currentUser: { objectId: 'vet', role: 'Veterinarian' } } },
+      h(AuthenticationContext.Provider, { value: { currentUser: { objectId: 'vet', displayName: 'Example Representative', role: 'Veterinarian' } } },
         h(SuccessBannerContext.Provider, { value: () => {} },
           h(BrowserRouter, null, h(Routes, null,
             h(Route, { path: '/settings', element: h(ClinicDocumentSettings) }),
@@ -214,7 +214,7 @@ test('bilingual document defaults, clinic customization and confirmed generic re
     if (path === '/api/consultations/visit') return route.fulfill({ json: {
       id: 'visit', patientId: 'patient', status: 'Completed', startedAt: '2026-12-21T12:00:00Z',
       chiefComplaint: 'Example complaint', clinicalNotes: 'Recorded findings', diagnosis: 'Recorded diagnosis',
-      prescriptionItems: [], instructions: 'Recorded recommendations',
+      prescriptionItems: [], instructions: 'Recorded recommendations', clinicianName: 'Recorded Veterinarian', clinicianTitles: 'Dr.',
     } })
     return route.fulfill({ status: 404 })
   })
@@ -231,6 +231,15 @@ test('bilingual document defaults, clinic customization and confirmed generic re
       await page.locator('header img').evaluate(image => image.decode())
       assert.equal(await page.locator('.print-review-notice').isVisible(), true)
       if (id !== 'health-certificate') {
+        const signer = page.getByLabel(id === 'medical-report' ? (language === 'en' ? 'Veterinarian' : 'Veterinario')
+          : (language === 'en' ? 'Clinic representative (name)' : 'Representante de la clínica (nombre)'), { exact: true })
+        let expectedSigner = id === 'medical-report' ? 'Dr. Recorded Veterinarian' : 'Example Representative'
+        assert.equal(await signer.inputValue(), expectedSigner,
+          'Consents must default to the current user; medical reports must retain the recorded clinician')
+        if (id === 'hospitalization') {
+          expectedSigner = 'Alternate representative'
+          await signer.fill(expectedSigner)
+        }
         await page.getByRole('button', { name: language === 'en' ? 'Print document' : 'Imprimir documento', exact: true }).waitFor()
         assert.equal(await page.getByLabel(language === 'en' ? 'Place of issue' : 'Lugar de expedición', { exact: true }).count(), 0)
         assert.equal(await page.getByLabel(language === 'en' ? 'Date' : 'Fecha', { exact: true }).count(), 1)
@@ -251,6 +260,7 @@ test('bilingual document defaults, clinic customization and confirmed generic re
         for (const format of ['Letter', 'A4']) {
           const pdf = await page.pdf({ format, margin: { top: '0.5in', right: '0.5in', bottom: '0.5in', left: '0.5in' } })
           const printed = await assertNumberedPages(pdf)
+          assert.ok(printed.some(text => text.includes(expectedSigner)), 'The selected signer must appear in the final PDF')
           assert.ok(printed[0].includes('Example Municipality'), 'Document PDF must include the clinic locality')
           assert.ok(printed.every(text => !text.includes(language === 'en'
             ? 'Generic template' : 'Plantilla genérica')), 'Generic-template editor guidance must not appear in the printed PDF')

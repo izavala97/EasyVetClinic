@@ -13,6 +13,7 @@ import { getDocumentTemplates, type DocumentTemplate } from '../communication'
 import { formattedAddress, phoneWithCountry } from '../contactDetails'
 import { ClinicalNotes } from '../components/ClinicalNotes'
 import { documentClauses } from '../documentTemplates'
+import { useAuthentication } from '../auth'
 
 export function DocumentDraftPage() {
   const { t } = useTranslation()
@@ -24,6 +25,7 @@ export function DocumentDraftPage() {
 
 function Draft({ patientId, formId, consultationId }: { patientId?: string; formId?: string; consultationId?: string }) {
   const { t, language } = useTranslation()
+  const { currentUser } = useAuthentication()
   const [data, setData] = useState<{ clinic: ClinicProfile; patient: Patient; visit?: Consultation; issued: Date; template?: DocumentTemplate }>()
   const [error, setError] = useState('')
   const [logo, setLogo] = useState<'loading' | 'failed' | 'ready'>('loading')
@@ -97,7 +99,7 @@ function Draft({ patientId, formId, consultationId }: { patientId?: string; form
       </div>}
       <div className="document-signature-block">
         <Field label={visit ? t("Veterinarian") : t("Clinic representative (name)")}
-          initial={[visit?.clinicianTitles, visit?.clinicianName].filter(Boolean).join(' ')} />
+          initial={visit ? [visit.clinicianTitles, visit.clinicianName].filter(Boolean).join(' ') : currentUser?.displayName ?? ''} />
         {visit && <Field label={t("Professional license")} initial={visit.clinicianLicenseNumber} />}
         <span className="signature-line">{visit ? t("Veterinarian signature") : t("Clinic representative signature")}</span>
       </div>

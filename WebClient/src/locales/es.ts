@@ -679,6 +679,8 @@ export const spanish: Record<string, string> = {
   "Creating clinic...": "Creando clínica...",
   "Date": "Fecha",
   "Date of birth": "Fecha de nacimiento",
+  "Age information": "Datos de edad",
+  "If the date of birth is unknown, enter an estimated age. It will advance from the date recorded.": "Si se desconoce la fecha de nacimiento, ingresa una edad estimada. La edad avanzará a partir de la fecha de registro.",
   "Description": "Descripción",
   "Diagnosis": "Diagnóstico",
   "Directions": "Indicaciones",

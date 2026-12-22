@@ -386,8 +386,20 @@ test('clinic lifecycle across four workspaces', { timeout: 180000 }, async t => 
     await field(staff, 'Clinic-local time').fill('11:30')
     await link(staff, 'Register patient and guardian').click()
     await field(staff, 'Patient name').fill('Comet')
+    await field(staff, 'Age information').selectOption('dateOfBirth')
+    await field(staff, 'Date of birth').fill('2024-01-15')
+    assert.deepEqual(await staff.locator('.registration-form').evaluate(form => {
+      const data = new FormData(form)
+      return { date: data.get('dateOfBirth'), hasEstimate: data.has('estimatedAgeYears') }
+    }), { date: '2024-01-15', hasEstimate: false })
+    await field(staff, 'Age information').selectOption('estimatedAge')
     await field(staff, 'Estimated age (years)').fill('2')
     await field(staff, 'Estimated age (months)').fill('3')
+    await field(staff, 'Age information').selectOption('dateOfBirth')
+    assert.equal(await field(staff, 'Date of birth').inputValue(), '2024-01-15')
+    await field(staff, 'Age information').selectOption('estimatedAge')
+    assert.equal(await field(staff, 'Estimated age (years)').inputValue(), '2')
+    assert.equal(await field(staff, 'Estimated age (months)').inputValue(), '3')
     await staff.getByRole('checkbox').check()
     await field(staff, 'Phone country code').waitFor()
     await staff.waitForFunction(() => document.querySelector('.intake-contact-form select')?.value === 'CA')
@@ -431,6 +443,7 @@ test('clinic lifecycle across four workspaces', { timeout: 180000 }, async t => 
     }, patientId)
     assert.equal(registered.matches, 1, 'Photo retry must not create another patient')
     assert.equal(registered.patient.estimatedAgeMonths, 27)
+    assert.equal(registered.patient.dateOfBirth, null, 'Estimated-age registration must not submit an inactive birth date')
     assert.ok(registered.patient.estimatedAgeRecordedOn)
     assert.equal(registered.patient.guardians[0].phoneCountry, 'MX')
     assert.equal(registered.patient.guardians[0].phoneCountryConfirmed, true)
@@ -963,6 +976,9 @@ test('clinic lifecycle across four workspaces', { timeout: 180000 }, async t => 
     for (const form of ['hospitalization', 'surgical-consent', 'grooming', 'euthanasia', 'boarding-contract', 'discharge']) {
       await staff.goto(`${record}/forms/${form}`)
       await button(staff, 'Print document').waitFor()
+      assert.equal(await field(staff, 'Clinic representative (name)').inputValue(), 'staff',
+        'Each consent must start with the current user, not the previous representative')
+      await field(staff, 'Clinic representative (name)').fill('Alternate representative')
       await staff.locator('article header img[src^="blob:"]').waitFor()
       if (form === 'surgical-consent') {
         const approved = staff.getByRole('region', { name: 'Approved clinic clauses' })
