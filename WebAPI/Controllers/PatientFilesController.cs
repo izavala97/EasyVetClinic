@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace EasyVetClinic.Api.Controllers;
 
-/// <summary>Photo name without its extension. Leave blank for the upload date.</summary>
+/// <summary>Attachment name without its extension. A blank name keeps a document's name or uses a photo's upload date.</summary>
 public sealed record RenamePhotoRequest(string? Name, string? Description);
 
 [ApiController, Authorize, RequireClinicAccess]
@@ -52,12 +52,12 @@ public sealed class PatientFilesController(IPatientFiles files) : ControllerBase
     private static bool InvalidName(string? name) =>
         name is not null && (name.Length > 195 || name.Any(char.IsControl) || name.IndexOfAny(['/', '\\', ':', '*', '?', '"', '<', '>', '|']) >= 0);
 
-    [HttpPut("{id:guid}/name"), EndpointSummary("Update a patient photo's name and description")]
+    [HttpPut("{id:guid}/name"), EndpointSummary("Update a patient attachment's name and description")]
     [RequireClinicRole(ClinicRoles.Veterinarian, ClinicRoles.ClinicAdmin)]
     public async Task<IActionResult> Rename(string patientId, Guid id, RenamePhotoRequest request, CancellationToken ct)
     {
-        if (InvalidName(request.Name)) return ValidationProblem("Choose a valid photo name up to 195 characters.");
-        if (request.Description?.Length > 1000) return ValidationProblem("Choose a photo description up to 1000 characters.");
+        if (InvalidName(request.Name)) return ValidationProblem("Choose a valid file name up to 195 characters.");
+        if (request.Description?.Length > 1000) return ValidationProblem("Choose a file description up to 1000 characters.");
         var photo = await files.UpdatePhoto(patientId, id, request.Name, request.Description, ct);
         return photo is null ? NotFound() : Ok(photo);
     }

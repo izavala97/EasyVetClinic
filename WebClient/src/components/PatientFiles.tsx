@@ -156,11 +156,11 @@ export function PatientFiles({ patientId, canUpload, canDelete, onPortrait, port
         setFiles(current => current?.map(item => item.id === file.id ? updated : item) ?? null)
         setOpened(current => current?.file.id === file.id ? { ...current, file: updated } : current)
         setPhotoEdits(photoDetails(updated))
-        showSuccess(t('Photo details saved.'))
+        showSuccess(t('File details saved.'))
       }
       if (!details && opened?.file.id === file.id) setOpened(null)
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Photo update failed.')
+      setError(cause instanceof Error ? cause.message : 'File update failed.')
     } finally { setBusy(false) }
   }
 
@@ -265,8 +265,8 @@ export function PatientFiles({ patientId, canUpload, canDelete, onPortrait, port
   }
 
   const { photos, index: photoIndex } = photoViewer(files, opened?.file ?? null)
-  const photoChanged = photoIndex >= 0 && !!opened && photoDetailsChanged(opened.file, photoEdits)
-  const confirmPhotoChanges = () => !photoChanged || window.confirm(t("Discard unsaved photo details?"))
+  const photoChanged = !!opened && photoDetailsChanged(opened.file, photoEdits)
+  const confirmPhotoChanges = () => !photoChanged || window.confirm(t("Discard unsaved file details?"))
   const closeFile = () => { if (!busy && confirmPhotoChanges()) setOpened(null) }
 
   return <section className="panel patient-files" aria-busy={busy}>
@@ -286,16 +286,17 @@ export function PatientFiles({ patientId, canUpload, canDelete, onPortrait, port
             <span aria-live="polite">{t("Photo {{current}} of {{total}}", { current: String(photoIndex + 1), total: String(photos.length) })}</span>
             <button type="button" className="secondary-action" disabled={busy || photoIndex === photos.length - 1} onClick={() => { if (confirmPhotoChanges()) void open(photos[photoIndex + 1]) }}>{t("Next photo")}<ChevronRight size={18} /></button>
           </div>
-          {canDelete ? <form key={opened.file.id} className="file-viewer-form" onSubmit={event => {
-            event.preventDefault()
-            const form = new FormData(event.currentTarget)
-            void changePhoto(opened.file, { name: String(form.get('name')), description: String(form.get('description')) })
-          }}>
-            <label>{t("Photo name (defaults to upload date)")}<input name="name" maxLength={195} value={photoEdits.name} onChange={event => setPhotoEdits(current => ({ ...current, name: event.target.value }))} disabled={busy} /></label>
-            <label>{t("Description")}<textarea aria-label={t("Description")} name="description" maxLength={1000} value={photoEdits.description} onChange={event => setPhotoEdits(current => ({ ...current, description: event.target.value }))} disabled={busy} /></label>
-            <button className="secondary-action" disabled={busy}>{t("Save changes")}</button>
-          </form> : opened.file.description && <p className="file-viewer-description">{opened.file.description}</p>}
         </> : <iframe className="file-viewer-document" src={opened.url} title={opened.file.fileName} />}
+        {canDelete ? <form key={opened.file.id} className="file-viewer-form" onSubmit={event => {
+          event.preventDefault()
+          const form = new FormData(event.currentTarget)
+          void changePhoto(opened.file, { name: String(form.get('name')), description: String(form.get('description')) })
+        }}>
+          <label>{photoIndex >= 0 ? t("Photo name (defaults to upload date)") : t("File name (without extension)")}<input name="name" maxLength={195} value={photoEdits.name} onChange={event => setPhotoEdits(current => ({ ...current, name: event.target.value }))} disabled={busy} /></label>
+          {photoIndex < 0 && <small>{t("Leave the name blank to keep the current file name.")}</small>}
+          <label>{t("Description")}<textarea aria-label={t("Description")} name="description" maxLength={1000} value={photoEdits.description} onChange={event => setPhotoEdits(current => ({ ...current, description: event.target.value }))} disabled={busy} /></label>
+          <button className="secondary-action" disabled={busy}>{t("Save changes")}</button>
+        </form> : opened.file.description && <p className="file-viewer-description">{opened.file.description}</p>}
         {error && <div className="notice error" role="alert">{t(error)}</div>}
         <div className="form-actions">
           <a className="secondary-action" href={opened.url} download={opened.file.fileName}><Download size={18} />{t("Download")}</a>

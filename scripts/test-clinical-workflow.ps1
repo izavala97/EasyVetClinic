@@ -320,6 +320,30 @@ try {
     $pdfFile = ConvertFrom-Json $pdfUpload.Content
     $pdfDownload = Invoke-WebRequest "$staff/api/$path/$($pdfFile.id)"
     Check (($pdfDownload.Headers['Cache-Control'] -join ',') -match 'no-store' -and !$pdfDownload.Headers['ETag']) 'PDF attachments must remain uncached.'
+    $pdfUrl = "$path/$($pdfFile.id)"
+    $null = Request $staff "$pdfUrl/name" 'PUT' @{ name = 'Not allowed'; description = 'Reception edit' } 403
+    $null = Request $owner "$pdfUrl/name" 'PUT' @{ name = 'Other clinic' } 404 $other.id
+    $editedPdf = Request $admin "$pdfUrl/name" 'PUT' @{ name = '  Lab results  '; description = '  Preoperative blood work  ' }
+    Check ($editedPdf.id -eq $pdfFile.id -and $editedPdf.fileName -eq 'Lab results.pdf' -and
+        $editedPdf.description -eq 'Preoperative blood work' -and $editedPdf.size -eq $pdfFile.size -and
+        $editedPdf.contentType -eq 'application/pdf' -and $editedPdf.uploadedAt -eq $pdfFile.uploadedAt) 'PDF metadata edits must trim text and preserve the extension, attachment identity and upload metadata.'
+    $reloadedPdf = @(Request $staff $path) | Where-Object id -eq $pdfFile.id
+    Check ($reloadedPdf.fileName -eq $editedPdf.fileName -and $reloadedPdf.description -eq $editedPdf.description) 'PDF names and descriptions must persist for other clinic members.'
+    $renamedPdfDownload = Invoke-WebRequest "$staff/api/$pdfUrl"
+    Check (($renamedPdfDownload.Headers['Content-Disposition'] -join ',') -match 'Lab results.pdf' -and
+        [Convert]::ToBase64String($renamedPdfDownload.Content) -eq [Convert]::ToBase64String($pdfDownload.Content)) 'Existing PDF links must download unchanged bytes with the new file name.'
+    $null = Request $vet "$pdfUrl/name" 'PUT' @{ name = '../escape' } 400
+    $null = Request $vet "$pdfUrl/name" 'PUT' @{ name = ('x' * 196) } 400
+    $null = Request $vet "$pdfUrl/name" 'PUT' @{ name = 'Invalid edit'; description = ('x' * 1001) } 400
+    $afterInvalidEdit = @(Request $staff $path) | Where-Object id -eq $pdfFile.id
+    Check ($afterInvalidEdit.fileName -eq $editedPdf.fileName -and $afterInvalidEdit.description -eq $editedPdf.description) 'Rejected PDF edits must not change saved metadata.'
+    $renamedPdf = Request $vet "$pdfUrl/name" 'PUT' @{ name = 'Follow.up' }
+    Check ($renamedPdf.fileName -eq 'Follow.up.pdf' -and $renamedPdf.description -eq $editedPdf.description) 'Veterinarians can rename PDFs without erasing omitted descriptions.'
+    $clearedPdf = Request $vet "$pdfUrl/name" 'PUT' @{ description = '' }
+    Check ($clearedPdf.fileName -eq $renamedPdf.fileName -and $clearedPdf.description -eq '') 'Clearing a PDF description without a name must preserve its file name.'
+    $blankPdf = Request $admin "$pdfUrl/name" 'PUT' @{ name = '  '; description = 'Reviewed' }
+    Check ($blankPdf.fileName -eq $renamedPdf.fileName -and $blankPdf.description -eq 'Reviewed') 'A blank PDF name must preserve the current name while updating its description.'
+    $null = Request $vet "$pdfUrl/portrait" 'PUT' $null 404
     $null = Request $staff "$path/$($pdfFile.id)" 'DELETE' $null 403
     $null = Request $vet "$path/$($pdfFile.id)" 'DELETE' $null 204
     $pdfUpload = Invoke-WebRequest "$vet/api/$path" -Method Post -Form @{ file = Get-Item $pdf }

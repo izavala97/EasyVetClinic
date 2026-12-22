@@ -65,10 +65,12 @@ public sealed class PatientFiles(ClinicDbContext db, CurrentClinic clinic, IPati
 
     public async Task<PatientFileResponse?> UpdatePhoto(string patientId, Guid id, string? name, string? description, CancellationToken ct)
     {
-        var photo = ForPatient(patientId).Where(f => f.Id == id && f.ContentType.StartsWith("image/"));
-        var info = await photo.Select(f => new { f.FileName, f.UploadedAt }).SingleOrDefaultAsync(ct);
+        var photo = ForPatient(patientId).Where(f => f.Id == id);
+        var info = await photo.Select(f => new { f.FileName, f.UploadedAt, f.ContentType }).SingleOrDefaultAsync(ct);
         if (info is null) return null;
-        var fileName = PhotoName(name, info.UploadedAt, info.FileName);
+        var fileName = string.IsNullOrWhiteSpace(name) && !info.ContentType.StartsWith("image/", StringComparison.Ordinal)
+            ? info.FileName
+            : PhotoName(name, info.UploadedAt, info.FileName);
         var updated = description is null
             ? await photo.ExecuteUpdateAsync(set => set.SetProperty(f => f.FileName, fileName), ct)
             : await photo.ExecuteUpdateAsync(set => set.SetProperty(f => f.FileName, fileName)
