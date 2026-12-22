@@ -20,7 +20,7 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.x'
       - run: dotnet restore WebAPI\WebAPI.csproj
@@ -58,7 +58,7 @@ jobs:
         working-directory: WebClient
         timeout-minutes: 2
         run: npm run test:printing
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.x'
       - name: Build local API for browser tests
