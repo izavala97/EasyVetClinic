@@ -63,7 +63,7 @@ test('formatting follows clinic language without changing dates or currencies', 
 
 test('every literal translation key used by the UI has a Spanish resource', () => {
   const root = fileURLToPath(new URL('../src/', import.meta.url))
-  const files = ['App.tsx', 'ClinicLanguage.tsx', 'printing.ts', ...['pages', 'components'].flatMap(dir =>
+  const files = ['App.tsx', 'ClinicLanguage.tsx', 'printing.ts', 'main.tsx', ...['pages', 'components'].flatMap(dir =>
     readdirSync(path.join(root, dir)).filter(file => file.endsWith('.tsx')).map(file => path.join(dir, file)))]
   const missing = new Set()
   for (const file of files) {

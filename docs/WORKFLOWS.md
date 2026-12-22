@@ -22,6 +22,8 @@ An administrator privately shares an invitation link. The recipient signs in, re
 
 If the clinic service is temporarily unavailable while verifying an existing session, the current workspace remains open and displays an error with **Retry**. If the service rejects access, the workspace is blocked until verification succeeds.
 
+After the browser is closed or the identity session expires, the app first attempts silent token renewal. If Entra requires sign-in again, it switches to interactive sign-in and returns to the original route, including direct links such as `/patients`. A cached account alone does not mean the identity session is still valid.
+
 ## Patient workspace
 
 The patient directory searches across the clinic by patient name, guardian name or phone, and shows up to 50 results per page. Use **Next page** and **Previous page** to browse all matching patients; changing the search starts again on the first page.

@@ -50,6 +50,10 @@ jobs:
         working-directory: WebClient
       - run: npm test
         working-directory: WebClient
+      - name: Returning authentication sessions in Edge
+        working-directory: WebClient
+        timeout-minutes: 2
+        run: npm run test:auth
       - name: Compact prescription printing in Edge
         working-directory: WebClient
         timeout-minutes: 2

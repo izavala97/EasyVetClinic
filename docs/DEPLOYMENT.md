@@ -48,6 +48,7 @@ The [Bicep infrastructure guide](infrastructure.md) provisions supporting Azure 
 - An API application registration for EasyVetClinic API.
 - An API scope, such as `api://<api-application-id>/access`.
 - SPA redirect URIs for the production domain and local development.
+- The SPA keeps the origin root as its redirect URI. Its entry point handles authentication responses with the MSAL v5 redirect bridge before loading React, the router or the account provider. Keep this URI registered; no additional callback path is required. Do not serve it with `Cross-Origin-Opener-Policy` headers, which break bridge communication. An iframe `login_required` response must reach the initiating window so it can start interactive sign-in, rather than time out and repeat silent sign-in on **Retry**.
 - Production sign-out redirect URI.
 - Authentication policy with MFA and approved user flows.
 - The External ID tenant ID, SPA client ID, API client ID, and API scope value.

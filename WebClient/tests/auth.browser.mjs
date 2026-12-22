@@ -4,6 +4,118 @@ import { createServer } from 'vite'
 import { chromium } from 'playwright-core'
 import react from '@vitejs/plugin-react'
 
+for (const outcome of ['cancelled', 'successful']) test(`real MSAL recovers an expired session through the root bridge with ${outcome} sign-in`,
+  { timeout: 30000 }, async t => {
+    const plugin = {
+      name: 'real-msal-auth-fixture',
+      enforce: 'pre',
+      resolveId(id, importer) {
+        if (id === './application' && /[\\/]src[\\/]main\.tsx$/.test(importer || ''))
+          return '\0real-msal-app'
+      },
+      load(id) {
+        if (id !== '\0real-msal-app') return
+        return `
+          import { PublicClientApplication } from '@azure/msal-browser'
+          import { createAccessTokenProvider } from '/src/authSession.ts'
+          window.applicationLoads = (window.applicationLoads || 0) + 1
+          const paths = JSON.parse(sessionStorage.getItem('testAppPaths') || '[]')
+          sessionStorage.setItem('testAppPaths', JSON.stringify([...paths, window.location.pathname]))
+          const authority = 'https://identity.example.test/tenant'
+          const instance = new PublicClientApplication({
+            auth: {
+              clientId: 'test-client',
+              authority,
+              knownAuthorities: ['identity.example.test'],
+              redirectUri: window.location.origin,
+              authorityMetadata: JSON.stringify({
+                authorization_endpoint: authority + '/authorize',
+                token_endpoint: authority + '/token',
+                end_session_endpoint: authority + '/logout',
+                issuer: authority + '/v2.0',
+                jwks_uri: authority + '/keys',
+              }),
+            },
+            system: { iframeHashTimeout: 2000 },
+          })
+          await instance.initialize()
+          try { window.redirectToken = (await instance.handleRedirectPromise())?.accessToken }
+          catch (error) { window.redirectError = error.errorCode }
+          window.renewSession = async () => {
+            const token = createAccessTokenProvider(instance, {
+              homeAccountId: 'test-account', localAccountId: 'test-account',
+              environment: 'identity.example.test', tenantId: 'tenant', username: 'test@example.test',
+            }, 'test-scope')
+            try { await token() }
+            catch (error) { window.renewalError = error.errorCode }
+          }
+          window.authReady = true
+        `
+      },
+    }
+    const server = await createServer({
+      configFile: false, envDir: false, plugins: [plugin, react()],
+      optimizeDeps: { include: ['@azure/msal-browser', '@azure/msal-browser/redirect-bridge'] },
+      server: { host: '127.0.0.1', port: 0, hmr: false },
+    })
+    t.after(() => server.close())
+    await server.listen()
+    const browser = await chromium.launch({ channel: process.env.EASYVET_BROWSER || 'msedge' })
+    t.after(() => browser.close())
+    const page = await browser.newPage()
+    page.setDefaultTimeout(5000)
+    const errors = []
+    page.on('pageerror', error => errors.push(error.message))
+    page.on('console', message => { if (message.type() === 'error') t.diagnostic(message.text()) })
+    const authorizations = []
+    let nonce
+    await page.route('https://identity.example.test/**', async route => {
+      const request = new URL(route.request().url())
+      if (request.pathname === '/tenant/token') {
+        assert.equal(outcome, 'successful')
+        const now = Math.floor(Date.now() / 1000)
+        const encoded = value => Buffer.from(JSON.stringify(value)).toString('base64url')
+        return route.fulfill({ json: {
+          token_type: 'Bearer', scope: 'test-scope', expires_in: 3600, access_token: 'test-access-token',
+          client_info: encoded({ uid: 'test-account', utid: 'tenant' }),
+          id_token: `${encoded({ alg: 'none' })}.${encoded({
+            iss: 'https://identity.example.test/tenant/v2.0', aud: 'test-client',
+            sub: 'test-account', oid: 'test-account', tid: 'tenant',
+            preferred_username: 'test@example.test', nonce, iat: now, exp: now + 3600,
+          })}.`,
+        } })
+      }
+      assert.equal(request.pathname, '/tenant/authorize')
+      const silent = request.searchParams.get('prompt') === 'none'
+      authorizations.push({ silent, frame: route.request().frame() === page.mainFrame() })
+      nonce = request.searchParams.get('nonce')
+      const response = new URL(request.searchParams.get('redirect_uri'))
+      response.hash = new URLSearchParams({
+        ...(!silent && outcome === 'successful' ? { code: 'test-authorization-code' } : {
+          error: silent ? 'login_required' : 'access_denied',
+          error_description: silent ? 'AADSTS50058: No user is signed in.' : 'The user cancelled sign-in.',
+        }),
+        state: request.searchParams.get('state'),
+      }).toString()
+      await route.fulfill({ status: 302, headers: { location: response.toString() } })
+    })
+    const originalUrl = `${server.resolvedUrls.local[0]}patients?view=returning`
+    await page.goto(originalUrl)
+    await page.waitForFunction(() => window.authReady)
+    await page.evaluate(() => { void window.renewSession() })
+    if (outcome === 'successful')
+      await page.waitForFunction(() => window.redirectToken === 'test-access-token')
+    else
+      await page.waitForFunction(() => window.redirectError === 'access_denied')
+    assert.equal(page.url(), originalUrl, 'The bridge must restore the route and query after a full redirect')
+    assert.equal(await page.evaluate(() => window.applicationLoads), 1,
+      'The callback must not initialize the application before forwarding the response')
+    assert.deepEqual(await page.evaluate(() => JSON.parse(sessionStorage.getItem('testAppPaths'))),
+      ['/patients', '/patients'])
+    assert.deepEqual(authorizations, [{ silent: true, frame: false }, { silent: false, frame: true }])
+    assert.deepEqual(errors, [])
+  })
+
 test('a returning session waits for redirect processing and retries clinic verification on the same route', { timeout: 30000 }, async t => {
   const modules = {
     'test-browser-msal': `

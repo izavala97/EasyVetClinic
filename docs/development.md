@@ -47,10 +47,13 @@ Set-Location WebClient
 npm run build
 npm run lint
 npm test
+npm run test:auth
 npm run test:roles
 ```
 
 The browser test uses an installed Edge browser by default (`EASYVET_BROWSER=chrome` selects Chrome), a temporary Vite server and disposable API processes. It verifies four roles, including invitations, clinical care, files, documents, checkout and suspension. It does not require running servers or an Entra sign-in.
+
+The authentication browser tests also exercise the real MSAL library with a simulated identity endpoint: an expired session returns `login_required` through the root redirect bridge, triggers interactive sign-in, and full redirects return to the original route. No real accounts or identity-provider requests are used. Separate provider tests cover transient API failures without discarding unsaved clinical notes.
 
 Run the API checks from the root (PowerShell 7; isolated temporary databases and files):
 
