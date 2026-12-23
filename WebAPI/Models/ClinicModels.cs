@@ -221,7 +221,8 @@ public sealed record ConsultationDetail(
     string ClinicianTitles,
     string ClinicianLicenseNumber,
     string? ClinicianPhone,
-    string CancellationReason);
+    string CancellationReason,
+    ClinicalDraftSummary? Draft = null);
 
 public sealed record CancelConsultationRequest(string Reason, int ExpectedVersion);
 public sealed record ClinicianSummary(string ObjectId, string DisplayName, string ProfessionalTitles, string LicenseNumber,
@@ -239,7 +240,8 @@ public sealed record UpdateConsultationRequest(
     string Status,
     IReadOnlyList<PrescriptionItemRequest> PrescriptionItems,
     int? ExpectedVersion = null,
-    int? ExpectedDraftVersion = null);
+    int? ExpectedDraftVersion = null,
+    bool PreserveIncompletePrescriptionDraft = false);
 
 public sealed record PrescriptionItemRequest(string MedicationName, string Presentation, string Concentration, string DosageDirections, int SortOrder, string? Id = null, string? ClientKey = null);
 

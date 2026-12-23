@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { apiFetch, ensureSuccess, getJson, type Patient, type ScheduleAppointment, type Clinician, type ClinicProfile } from '../api'
 import { appointmentReasons, clinicDateTime, schedulePatients, type VisitSlot } from '../schedule'
+import { formatDate } from '../format'
 import { useSuccessBanner } from '../successBanner'
 
 export function SchedulePage() {
@@ -78,9 +79,14 @@ export function SchedulePage() {
           startsAt: new Date(`${date}T${time}`).toISOString(), localStartsAt: `${date}T${time}` }),
       }))
       const [year, number] = date.slice(0, 7).split('-')
-      const updated = await getJson<ScheduleAppointment[]>(`/api/appointments?year=${year}&month=${number}`)
-      setMonth(date.slice(0, 7)); setAppointments(updated); showSuccess(t('Appointment scheduled.'))
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Appointment could not be scheduled.') }
+      showSuccess(t('Appointment scheduled.'))
+      const updated = await refreshAppointments(() => getJson<ScheduleAppointment[]>(`/api/appointments?year=${year}&month=${number}`))
+      setMonth(date.slice(0, 7)); setAppointments(updated)
+    } catch (cause) {
+      setError(cause instanceof AppointmentRefreshError
+        ? t('Appointment was scheduled, but the calendar could not be refreshed. Reload to verify it.')
+        : cause instanceof Error ? cause.message : 'Appointment could not be scheduled.')
+    }
     finally { setPending(false) }
   }
 
@@ -93,7 +99,7 @@ export function SchedulePage() {
     <header className="page-header"><h1>{t("Schedule")}</h1><p>{t("Clinic time zone:")} {zone ?? t("Loading...")}</p></header>
     {error && <div className="notice error" role="alert">{t(error)}</div>}
     <section className="schedule-layout"><section className="panel">
-      <label>{t("Month")}<input type="month" value={month} onChange={event => { setMonth(event.target.value); setDate(`${event.target.value}-01`) }} /></label>
+      <label>{t("Month")}<input type="month" value={month} onChange={event => { setMonth(event.target.value); setDate(preserveDateWithinMonth(date, event.target.value)) }} /></label>
       <div className="month-calendar" role="grid" aria-label={t("Appointment calendar")}>
         {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(day => <span key={day}>{t(day)}</span>)}
         {cells.map((day, index) => day ? <button type="button" className={`calendar-day ${date === `${month}-${String(day).padStart(2, '0')}` ? 'selected' : ''}`}
@@ -101,7 +107,7 @@ export function SchedulePage() {
           {zone && appointments.some(item => clinicDateTime(item.startsAt, zone).date === `${month}-${String(day).padStart(2, '0')}`) && <i />}</button> :
           <span key={`blank-${index}`} className="calendar-day empty" />)}
       </div>
-      <h2>{date}</h2>
+      {date && <h2>{formatDate(date)}</h2>}
       {daily.map(item => <Link className="schedule-item" key={item.id} to={`/appointments?appointmentId=${item.id}&month=${month}`}>
         <time>{zone && clinicDateTime(item.startsAt, zone).time}</time><div><strong>{item.patientName}</strong>
           <span>{t(item.reason)} · {item.durationMinutes} {t("min ·")} {t(item.status)}</span></div><small>{item.clinicianName}</small></Link>)}
@@ -128,3 +134,5 @@ export function SchedulePage() {
     </section>
   </>
 }
+import { AppointmentRefreshError, refreshAppointments } from '../appointmentRefresh'
+import { preserveDateWithinMonth } from '../calendarNavigation'

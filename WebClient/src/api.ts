@@ -134,6 +134,7 @@ export type Consultation = {
   clinicianLicenseNumber: string
   clinicianPhone: string | null
   cancellationReason: string
+  draft?: ConsultationDraftSummary | null
 }
 
 export type PrescriptionItem = {
@@ -144,6 +145,19 @@ export type PrescriptionItem = {
   concentration: string
   dosageDirections: string
   sortOrder: number
+}
+
+export type ConsultationDraftSummary = {
+  content: {
+    chiefComplaint: string
+    clinicalNotes: string
+    diagnosis: string
+    instructions: string
+    prescriptionItems: PrescriptionItem[]
+  }
+  baseVersion: number
+  version: number
+  updatedAt: string
 }
 
 export type ScheduleAppointment = {

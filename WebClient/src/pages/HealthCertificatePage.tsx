@@ -86,17 +86,17 @@ function Certificate({ id }: { id: string }) {
   return <article className="prescription-print certificate">
     <div className="print-toolbar">{back}
       <button className="primary-action" disabled={!!header.logo && logo === 'loading'} onClick={() => window.print()}>
-        <Printer size={18} />{reviewed ? t("Print certificate") : t("Print draft")}
+        <Printer size={18} />{reviewed ? t("Print final certificate") : t("Print review copy")}
       </button>
       {clinic.logoUrl && (!header.logo || logo === 'failed') && <span role="status">{t("Clinic logo unavailable")}</span>}
-      <small>{t("Edits apply only to this printout. Review the details before signing.")}</small>
+      <small>{t("Edits apply only to this printout. Confirm the examination below to print a final certificate.")}</small>
     </div>
     <header>
       {header.logo && logo !== 'failed' && <ClinicLogo path={header.logo} onStatus={setLogo} />}
       <ClinicHeading header={header} />
     </header>
     <h1>{t("Health certificate")}</h1>
-    {!reviewed && <strong>{t("Draft — review before signing")}</strong>}
+    {!reviewed && <strong>{t("Review copy — not final")}</strong>}
     <div onChange={() => setReviewed(false)}>
       <div className="certificate-grid">
         <Field label={t("Place of issue")} />
@@ -143,7 +143,7 @@ function Certificate({ id }: { id: string }) {
     {canSign && <div className="print-toolbar">
       <label><input type="checkbox" checked={reviewed} onChange={event => setReviewed(event.target.checked)} />
         {t("I examined the patient and confirm the declaration and details above.")}</label>
-      {reviewed && <button className="primary-action" disabled={!!header.logo && logo === 'loading'} onClick={() => window.print()}>{t("Print certificate")}</button>}
+      {reviewed && <button className="primary-action" disabled={!!header.logo && logo === 'loading'} onClick={() => window.print()}>{t("Print final certificate")}</button>}
     </div>}
   </article>
 }

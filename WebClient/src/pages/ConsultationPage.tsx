@@ -18,7 +18,7 @@ import { formatAllergies, formatDateTime } from '../format'
 import { usePatientRecord } from '../usePatientRecord'
 import { primaryGuardianPhone } from '../contactDetails'
 import { PrescriptionInputs } from '../components/PrescriptionInputs'
-import { completeClinicalDraft, fetchClinicalDraft, sameClinicalContent, toClinicalDraft, useClinicalDraft } from '../useClinicalDraft'
+import { completeClinicalDraft, fetchClinicalDraft, sameClinicalContent, sameClinicalRecordFields, toClinicalDraft, useClinicalDraft } from '../useClinicalDraft'
 import { useSuccessBanner } from '../successBanner'
 
 const RichField = lazy(() => import('../components/RichField'))
@@ -48,10 +48,12 @@ function VisitWorkspace({ consultationId }: { consultationId?: string }) {
   const clinicalAccess = canRecordCare(currentUser?.role)
   const editable = (clinicalAccess && consultation?.status === 'InProgress') ||
     (canEditCompletedConsultation(currentUser?.role) && consultation?.status === 'Completed' && editingCompleted)
-  const autosave = useClinicalDraft(editable && !pending, setConsultation, draftOnly =>
-    showSuccess(t(draftOnly ? 'Clinical draft saved.' : 'All clinical changes saved.')))
+  const autosave = useClinicalDraft(editable && !pending, setConsultation, kind =>
+    showSuccess(t(kind === 'draft' ? 'Clinical draft saved.' : kind === 'clinical-progress'
+      ? 'Clinical progress saved. Incomplete prescription remains in private draft.' : 'All clinical changes saved.')))
   const { draft, setDraft, initialize } = autosave
   const dirty = editable && !!consultation && !!draft && !sameClinicalContent(draft, toClinicalDraft(consultation))
+  const recordFieldsSaved = !!consultation && !!draft && sameClinicalRecordFields(draft, toClinicalDraft(consultation))
   const unsafe = autosave.unsaved || autosave.busy || pending
   const blocker = useBlocker(unsafe)
 
@@ -87,6 +89,11 @@ function VisitWorkspace({ consultationId }: { consultationId?: string }) {
 
   async function save(status: 'InProgress' | 'Completed', showPrescription = false) {
     if (!consultation || !draft || pending || !editable) return
+    if (status === 'Completed' && !completeClinicalDraft(draft)) {
+      setError('Complete each medication before updating the clinical record. The draft is saved.')
+      focusInvalidMedication()
+      return
+    }
     if (status === 'Completed' && consultation.status === 'InProgress' &&
       !window.confirm(t("Complete clinical care? The record can be edited later. Payment can remain pending."))) return
     setPending(true); setError(''); setNotice('')
@@ -94,13 +101,24 @@ function VisitWorkspace({ consultationId }: { consultationId?: string }) {
       const saved = await autosave.persist(status)
       if (!saved) return
       if (!completeClinicalDraft(draft)) {
-        setError('Complete each medication before updating the clinical record. The draft is saved.')
+        if (status !== 'InProgress' || consultation.status !== 'InProgress')
+          setError('Complete each medication before updating the clinical record. The draft is saved.')
         return
       }
       setOpenPrescription(showPrescription)
       if (status === 'Completed') window.scrollTo(0, 0)
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'The record could not be saved.') }
     finally { setPending(false) }
+  }
+
+  function focusInvalidMedication() {
+    setSection('Clinical notes')
+    requestAnimationFrame(() => {
+      const target = prescription.current?.querySelector<HTMLInputElement>('input:invalid')
+      target?.reportValidity()
+      target?.focus({ preventScroll: true })
+      target?.scrollIntoView({ block: 'center' })
+    })
   }
 
   async function cancelVisit() {
@@ -141,7 +159,7 @@ function VisitWorkspace({ consultationId }: { consultationId?: string }) {
     <Link className="back-link" to={`/patients/${consultation.patientId}`}><ArrowLeft size={16} />{t("Back to")} {consultation.patientName}</Link>
     <header className="page-header visit-header">{patient && <PetPortrait patient={patient} />}<div><p className="eyebrow">{t(consultation.status === 'InProgress' ? 'In progress' : consultation.status)}</p><h1>{consultation.patientName}</h1>
       <p>{t("Guardian:")} {consultation.guardianName} {t("· Clinician:")} {consultation.clinicianName}</p>
-      <p>{t("Last saved:")} {consultation.prescriptionLastUpdatedAt ? formatDateTime(new Date(consultation.prescriptionLastUpdatedAt)) : t("Not recorded")}</p></div><Stethoscope size={26} /></header>
+      <p>{t("Last saved:")} {autosave.lastSavedAt ? formatDateTime(new Date(autosave.lastSavedAt)) : t("Not recorded")}</p></div><Stethoscope size={26} /></header>
     {refreshError && <div className="notice error" role="alert">{t(refreshError)}</div>}
     {patient && <section className="patient-summary"><strong>{t("Allergies:")} {formatAllergies(patient.allergies)}</strong>
       <span>{t("Latest weight:")} {patient.weight || t("Not recorded")} · {t(patient.species)} {t("· Last visit:")} {patient.lastVisit || t("Not recorded")}</span>
@@ -156,6 +174,10 @@ function VisitWorkspace({ consultationId }: { consultationId?: string }) {
           <button type="button" className="primary-action" disabled={!editable || pending} onClick={() => {
             setSection('Clinical notes')
             if (hasContent) {
+              if (!completeClinicalDraft(draft)) {
+                focusInvalidMedication()
+                return
+              }
               void save(consultation.status === 'Completed' ? 'Completed' : 'InProgress', true)
               return
             }
@@ -218,9 +240,13 @@ function VisitWorkspace({ consultationId }: { consultationId?: string }) {
     </div>
     <div hidden={section !== 'Clinical notes'}>
     <div className="clinical-workspace visit-editor">
-      <form className="panel consultation-form" onSubmit={event => { event.preventDefault(); void save(consultation.status === 'Completed' ? 'Completed' : 'InProgress') }}>
+      <form noValidate className="panel consultation-form" onSubmit={event => { event.preventDefault(); void save(consultation.status === 'Completed' ? 'Completed' : 'InProgress') }}>
         <p role="status">{!editable ? t("Read-only clinical record") : pending || autosave.busy ? t("Saving...") :
-          autosave.unsaved ? t("Unsaved changes") : autosave.hasSavedDraft ? t("Draft saved; complete medication fields to update the record.") : t("Clinical record saved")}</p>
+          autosave.conflict ? t("Review unsaved clinical changes") : autosave.unsaved ? t("Unsaved changes") :
+            autosave.hasSavedDraft ? recordFieldsSaved
+              ? t("Clinical progress saved. Incomplete prescription remains in private draft.")
+              : t("Incomplete prescription saved privately. Select Save progress to update the clinical record.")
+              : t("Clinical record saved")}</p>
         {consultation.status === 'Completed' && canEditCompletedConsultation(currentUser?.role) && !editingCompleted &&
           <button type="button" className="secondary-action" onClick={() => { setEditingCompleted(true); setNotice('') }}>{t("Edit clinical record")}</button>}
         <fieldset disabled={!editable || pending}>

@@ -1,5 +1,6 @@
 import { useTranslation } from '../useTranslation'
 import { useEffect, useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { apiFetch, ensureSuccess, type ClinicProfile, type Clinician, getJson } from '../api'
 import i18n, { languages } from '../i18n'
 import { applyTheme, themes } from '../themes'
@@ -168,12 +169,19 @@ export function ClinicProfilePage() {
     </form>
     {section === 'documents' && <ClinicDocumentSettings />}
     {section === 'whatsapp' && <ClinicWhatsAppSettings />}
-    {section === 'professionals' && editableClinicians.length > 0 && <section className="panel clinician-credentials"><h2>{t("Clinician credentials")}</h2><p>{t("Set credentials before starting care. Prescriptions retain the treating clinician's snapshot.")}</p>
-      {editableClinicians.map(clinician => <form className="clinical-entry-form" key={clinician.objectId} onSubmit={event => void save(event, clinician.objectId)}>
-        <h3>{clinician.displayName}</h3>
-        <ClinicianCredentialsFields clinician={clinician} />
-        <button className="secondary-action" type="submit" disabled={pending}>{t("Save credentials")}</button>
-      </form>)}
+    {section === 'professionals' && <section className="panel clinician-credentials"><h2>{t("Clinician credentials")}</h2>
+      {editableClinicians.length > 0 ? <>
+        <p>{t("Set credentials before starting care. Prescriptions retain the treating clinician's snapshot.")}</p>
+        {editableClinicians.map(clinician => <form className="clinical-entry-form" key={clinician.objectId} onSubmit={event => void save(event, clinician.objectId)}>
+          <h3>{clinician.displayName}</h3>
+          <ClinicianCredentialsFields clinician={clinician} />
+          <button className="secondary-action" type="submit" disabled={pending}>{t("Save credentials")}</button>
+        </form>)}
+      </> : <div className="clinic-credentials-empty">
+        <p>{t("No clinician profiles are available to configure yet.")}</p>
+        <p>{t("Invite a veterinarian from Clinic administration, then return to configure their credentials.")}</p>
+        <Link className="secondary-action" to="/clinic-admin">{t("Manage clinic team")}</Link>
+      </div>}
     </section>}
   </>
 }

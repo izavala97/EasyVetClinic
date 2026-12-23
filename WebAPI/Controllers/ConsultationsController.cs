@@ -235,7 +235,9 @@ public sealed class ConsultationsController(ClinicDbContext dbContext, CurrentCl
         {
             return ValidationProblem("Status must be InProgress or Completed.");
         }
-        if (request.PrescriptionItems.Any(item => string.IsNullOrWhiteSpace(item.MedicationName) ||
+        if (request.PreserveIncompletePrescriptionDraft && request.Status != "InProgress")
+            return ValidationProblem("An incomplete prescription draft can only be preserved while saving in-progress clinical notes.");
+        if (!request.PreserveIncompletePrescriptionDraft && request.PrescriptionItems.Any(item => string.IsNullOrWhiteSpace(item.MedicationName) ||
             string.IsNullOrWhiteSpace(item.Presentation) || string.IsNullOrWhiteSpace(item.DosageDirections)))
             return ValidationProblem("Each prescription item requires medication, presentation, and dosage directions.");
 
@@ -257,7 +259,28 @@ public sealed class ConsultationsController(ClinicDbContext dbContext, CurrentCl
         if (request.ExpectedVersion != consultation.Version)
             return Conflict(new ProblemDetails { Title = "The consultation changed. Reload it before saving." });
 
-        if (request.ExpectedDraftVersion is not null)
+        ConsultationDraft? retainedDraft = null;
+        if (request.PreserveIncompletePrescriptionDraft)
+        {
+            if (consultation.Status != "InProgress" || request.ExpectedDraftVersion is null)
+                return Conflict(new ProblemDetails { Title = "Only the current in-progress draft can be preserved." });
+            retainedDraft = await dbContext.ConsultationDrafts.SingleOrDefaultAsync(item =>
+                item.ClinicId == ClinicId && item.ConsultationId == consultationId && item.AuthorObjectId == User.FindFirstValue("oid"));
+            if (retainedDraft is null || retainedDraft.Version != request.ExpectedDraftVersion || retainedDraft.BaseVersion != consultation.Version)
+                return Conflict(new ProblemDetails { Title = "The consultation or draft changed. Reload it before saving." });
+            var content = JsonSerializer.Deserialize<ClinicalDraftContent>(retainedDraft.Content)
+                ?? throw new InvalidOperationException("The saved clinical draft has invalid content.");
+            if (content.PrescriptionItems is null || !content.PrescriptionItems.Any(item =>
+                string.IsNullOrWhiteSpace(item.MedicationName) || string.IsNullOrWhiteSpace(item.Presentation) ||
+                string.IsNullOrWhiteSpace(item.DosageDirections)))
+                return ValidationProblem("This save mode requires an incomplete medication in the private draft.");
+            if (!string.Equals(content.ChiefComplaint.Trim(), request.ChiefComplaint.Trim(), StringComparison.Ordinal) ||
+                !string.Equals(content.ClinicalNotes.Trim(), request.ClinicalNotes.Trim(), StringComparison.Ordinal) ||
+                !string.Equals(content.Diagnosis.Trim(), request.Diagnosis.Trim(), StringComparison.Ordinal) ||
+                !string.Equals(content.Instructions.Trim(), request.Instructions.Trim(), StringComparison.Ordinal))
+                return Conflict(new ProblemDetails { Title = "Save the current draft before updating the clinical record." });
+        }
+        else if (request.ExpectedDraftVersion is not null)
         {
             var draft = await dbContext.ConsultationDrafts.SingleOrDefaultAsync(item =>
                 item.ClinicId == ClinicId && item.ConsultationId == consultationId && item.AuthorObjectId == User.FindFirstValue("oid"));
@@ -273,47 +296,56 @@ public sealed class ConsultationsController(ClinicDbContext dbContext, CurrentCl
         consultation.Instructions = request.Instructions.Trim();
         consultation.Status = request.Status;
         consultation.Version++;
-        var prescription = consultation.Prescription;
-        if (prescription is null)
+        if (retainedDraft is not null)
         {
-            prescription = new Prescription
-            {
-                Id = Guid.NewGuid().ToString(),
-                ClinicId = ClinicId,
-                ConsultationId = consultation.Id
-            };
-            consultation.Prescription = prescription;
+            retainedDraft.BaseVersion = consultation.Version;
+            retainedDraft.Version++;
+            retainedDraft.UpdatedAt = DateTimeOffset.UtcNow;
         }
-
-        var retainedIds = request.PrescriptionItems.Where(item => item.Id is not null).Select(item => item.Id).ToHashSet();
-        if (retainedIds.Count != request.PrescriptionItems.Count(item => item.Id is not null) ||
-            retainedIds.Any(id => !prescription.Items.Any(item => item.Id == id)))
-            return ValidationProblem("Prescription item identifiers must belong to this consultation and cannot be repeated.");
-        foreach (var removed in prescription.Items.Where(item => !retainedIds.Contains(item.Id)).ToList())
+        else
         {
-            dbContext.PrescriptionItems.Remove(removed);
-            prescription.Items.Remove(removed);
-        }
-        foreach (var item in request.PrescriptionItems.OrderBy(item => item.SortOrder))
-        {
-            var existingItem = prescription.Items.SingleOrDefault(candidate => candidate.Id == item.Id);
-            if (existingItem is null)
+            var prescription = consultation.Prescription;
+            if (prescription is null)
             {
-                existingItem = new PrescriptionItem { Id = Guid.NewGuid().ToString() };
-                prescription.Items.Add(existingItem);
+                prescription = new Prescription
+                {
+                    Id = Guid.NewGuid().ToString(),
+                    ClinicId = ClinicId,
+                    ConsultationId = consultation.Id
+                };
+                consultation.Prescription = prescription;
             }
-            existingItem.MedicationName = item.MedicationName.Trim();
-            existingItem.Presentation = item.Presentation.Trim();
-            existingItem.Concentration = item.Concentration.Trim();
-            existingItem.DosageDirections = item.DosageDirections.Trim();
-            existingItem.SortOrder = item.SortOrder;
-        }
 
-        prescription.DiagnosisSnapshot = consultation.Diagnosis;
-        prescription.Instructions = consultation.Instructions;
-        prescription.IsFinalized = request.Status == "Completed";
-        prescription.FinalizedAt = isCompleting ? DateTimeOffset.UtcNow : prescription.FinalizedAt;
-        prescription.LastUpdatedAt = DateTimeOffset.UtcNow;
+            var retainedIds = request.PrescriptionItems.Where(item => item.Id is not null).Select(item => item.Id).ToHashSet();
+            if (retainedIds.Count != request.PrescriptionItems.Count(item => item.Id is not null) ||
+                retainedIds.Any(id => !prescription.Items.Any(item => item.Id == id)))
+                return ValidationProblem("Prescription item identifiers must belong to this consultation and cannot be repeated.");
+            foreach (var removed in prescription.Items.Where(item => !retainedIds.Contains(item.Id)).ToList())
+            {
+                dbContext.PrescriptionItems.Remove(removed);
+                prescription.Items.Remove(removed);
+            }
+            foreach (var item in request.PrescriptionItems.OrderBy(item => item.SortOrder))
+            {
+                var existingItem = prescription.Items.SingleOrDefault(candidate => candidate.Id == item.Id);
+                if (existingItem is null)
+                {
+                    existingItem = new PrescriptionItem { Id = Guid.NewGuid().ToString() };
+                    prescription.Items.Add(existingItem);
+                }
+                existingItem.MedicationName = item.MedicationName.Trim();
+                existingItem.Presentation = item.Presentation.Trim();
+                existingItem.Concentration = item.Concentration.Trim();
+                existingItem.DosageDirections = item.DosageDirections.Trim();
+                existingItem.SortOrder = item.SortOrder;
+            }
+
+            prescription.DiagnosisSnapshot = consultation.Diagnosis;
+            prescription.Instructions = consultation.Instructions;
+            prescription.IsFinalized = request.Status == "Completed";
+            prescription.FinalizedAt = isCompleting ? DateTimeOffset.UtcNow : prescription.FinalizedAt;
+            prescription.LastUpdatedAt = DateTimeOffset.UtcNow;
+        }
         if (isCompleting)
         {
             var visitDate = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(consultation.StartedAt,
@@ -326,7 +358,7 @@ public sealed class ConsultationsController(ClinicDbContext dbContext, CurrentCl
         }
         try { await dbContext.SaveChangesAsync(); }
         catch (DbUpdateConcurrencyException) { return Conflict(new ProblemDetails { Title = "The consultation changed. Reload it before saving." }); }
-        return Ok(MapConsultation(consultation));
+        return Ok(MapConsultation(consultation, retainedDraft is null ? null : MapDraft(retainedDraft)));
     }
 
     [HttpDelete("consultations/{consultationId}")]
@@ -365,7 +397,7 @@ public sealed class ConsultationsController(ClinicDbContext dbContext, CurrentCl
         return NoContent();
     }
 
-    private static ConsultationDetail MapConsultation(Consultation consultation) => new(
+    private static ConsultationDetail MapConsultation(Consultation consultation, ClinicalDraftSummary? draft = null) => new(
         consultation.Id,
         consultation.PatientId,
         consultation.Patient.Name,
@@ -386,7 +418,8 @@ public sealed class ConsultationsController(ClinicDbContext dbContext, CurrentCl
         consultation.ClinicianTitles,
         consultation.ClinicianLicenseNumber,
         consultation.ClinicianPhone,
-        consultation.CancellationReason);
+        consultation.CancellationReason,
+        draft);
 
     private static ClinicalDraftSummary MapDraft(ConsultationDraft draft) => new(
         JsonSerializer.Deserialize<ClinicalDraftContent>(draft.Content)

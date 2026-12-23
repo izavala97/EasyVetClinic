@@ -56,6 +56,8 @@ test('formatting follows clinic language without changing dates or currencies', 
     i18n.changeLanguage(language)
     assert.equal(formatMoney(1234.5, 'MXN'), new Intl.NumberFormat(language, { style: 'currency', currency: 'MXN' }).format(1234.5))
     assert.equal(formatDateTime(date), new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }).format(date))
+    assert.equal(formatDateTime(date, 'America/Mexico_City'),
+      new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Mexico_City' }).format(date))
     assert.equal(formatDate('2026-10-09'), new Intl.DateTimeFormat(language, { dateStyle: 'medium' }).format(new Date('2026-10-09T12:00:00')))
   }
   i18n.changeLanguage('en')

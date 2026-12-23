@@ -5,6 +5,13 @@ export type Language = typeof languages[number]['code']
 type Variables = Record<string, string | number>
 const resources: Record<Language, Record<string, string>> = {
   en: {
+    CheckedIn: 'Checked in',
+    Completed: 'Completed',
+    Cancelled: 'Cancelled',
+    Draft: 'Draft',
+    InProgress: 'In progress',
+    NoShow: 'No-show',
+    Scheduled: 'Scheduled',
     '{{count}} matching contacts._one': '{{count}} matching contact.',
     '{{count}} matching contacts._other': '{{count}} matching contacts.',
     '{{count}} lines_one': '{{count}} line',

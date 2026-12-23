@@ -1,6 +1,7 @@
 import { formatDateTime } from '../format'
 import { useTranslation } from '../useTranslation'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { AlertTriangle, ArrowDownToLine, ClipboardList, Package, Plus, RefreshCw } from 'lucide-react'
 import { canManageCommerce } from '../roles'
 import { useAuthentication } from '../auth'
@@ -140,11 +141,16 @@ export function InventoryPage() {
     <section className="inventory-layout">
       <form className="panel commerce-form" onSubmit={event => void submit(event)}>
         <div className="panel-heading"><div><p className="eyebrow">{t("Stock operations")}</p><h2>{t("Receive or adjust")}</h2></div><ArrowDownToLine size={22} /></div>
-        {canAdjust ? <fieldset className="commerce-fields" disabled={busy || !!pendingAdjustment}><label>{t("Operation")}<select value={operation} onChange={event => setOperation(event.target.value as 'receive' | 'adjust')}><option value="receive">{t("Receive stock")}</option><option value="adjust">{t("Adjust stock")}</option></select></label>
+        {canAdjust && loading ? <p className="loading-state">{t("Loading inventory...")}</p> :
+          canAdjust && trackedItems.length > 0 ? <fieldset className="commerce-fields" disabled={busy || !!pendingAdjustment}><label>{t("Operation")}<select value={operation} onChange={event => setOperation(event.target.value as 'receive' | 'adjust')}><option value="receive">{t("Receive stock")}</option><option value="adjust">{t("Adjust stock")}</option></select></label>
         <label>{t("Product")}<select required value={productId} onChange={event => setProductId(event.target.value)}><option value="">{t("Select a product")}</option>{trackedItems.map(item => <option key={item.id} value={item.id}>{item.name} · {item.stockOnHand} {t("in stock")}</option>)}</select></label>
         <label>{operation === 'receive' ? t("Quantity received") : t("Adjustment (+/-)")}<input type="number" step="0.001" min={operation === 'receive' ? '0.001' : undefined} required value={quantity} onChange={event => setQuantity(event.target.value)} placeholder={operation === 'receive' ? t("e.g. 12") : t("e.g. 3 or -2")} /></label>
         <label>{t("Reason")}<input required maxLength={250} value={reason} onChange={event => setReason(event.target.value)} placeholder={operation === 'receive' ? t("Supplier delivery, invoice, or reference") : t("Count correction or damaged stock")} /></label>
-        <button className="primary-action" type="submit" disabled={busy || loading || reviewRequired || trackedItems.length === 0}><Plus size={17} />{busy ? t("Saving...") : operation === 'receive' ? t("Record received stock") : t("Save adjustment")}</button></fieldset> : <p className="empty-state">{t("Only clinic administrators can receive or adjust stock.")}</p>}
+        <button className="primary-action" type="submit" disabled={busy || reviewRequired}><Plus size={17} />{busy ? t("Saving...") : operation === 'receive' ? t("Record received stock") : t("Save adjustment")}</button></fieldset> :
+          canAdjust ? <div className="inventory-prerequisite">
+            <p>{t("Add a product in Catalog and enable stock tracking before receiving or adjusting inventory.")}</p>
+            <Link className="secondary-action" to="/catalog">{t("Open catalog")}</Link>
+          </div> : <p className="empty-state">{t("Only clinic administrators can receive or adjust stock.")}</p>}
       </form>
       <section className="panel">
         <div className="panel-heading"><div><p className="eyebrow">{t("On hand")}</p><h2>{t("Stock levels")}</h2></div><button className="icon-button" type="button" disabled={busy || loading} onClick={() => { setLoading(true); setError(''); void load().catch((failure: unknown) => setError(failure instanceof Error ? failure.message : 'Inventory could not be refreshed.')).finally(() => setLoading(false)) }} aria-label={t("Refresh inventory")}><RefreshCw size={16} /></button></div>

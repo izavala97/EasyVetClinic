@@ -438,7 +438,13 @@ try {
         ); expectedVersion = $visit.version }
     $null = Request $staff "consultations/$($visit.id)" 'PUT' $save 403
     $null = Request $admin "consultations/$($visit.id)" 'PUT' $save 403
-    $draftInput = @{ content = @{ chiefComplaint = 'Draft'; clinicalNotes = ''; diagnosis = ''; instructions = ''
+    $published = Request $vet "consultations/$($visit.id)" 'PUT' $save
+    Check ($null -ne $published.prescriptionLastUpdatedAt -and $published.prescriptionItems.Count -eq 2) 'The first clinical save must publish complete medication and record its timestamp.'
+    $save.expectedVersion = $published.version
+    $save.prescriptionItems[0].id = $published.prescriptionItems[0].id
+    $save.prescriptionItems[1].id = $published.prescriptionItems[1].id
+    $visit = $published
+    $draftInput = @{ content = @{ chiefComplaint = 'Draft'; clinicalNotes = 'Exam findings'; diagnosis = 'Working assessment'; instructions = 'Review tomorrow'
         prescriptionItems = @(@{ medicationName = ''; presentation = ''; concentration = ''; dosageDirections = ''; sortOrder = 0 }) }
         baseVersion = $visit.version; expectedDraftVersion = 0 }
     $draft = Request $vet "consultations/$($visit.id)/draft" 'PUT' $draftInput
@@ -449,13 +455,47 @@ try {
     $null = Request $vet "consultations/$($visit.id)/draft" 'PUT' $draftInput 409
     $reloadedDraft = Request $vet "consultations/$($visit.id)/draft"
     Check ($reloadedDraft.content.chiefComplaint -eq 'Draft' -and $reloadedDraft.version -eq 1) 'A saved draft must be recoverable.'
+    $progressSave = @{ chiefComplaint = 'Draft'; clinicalNotes = 'Exam findings'; diagnosis = 'Working assessment'
+        instructions = 'Review tomorrow'; status = 'InProgress'; prescriptionItems = @()
+        expectedVersion = $visit.version; expectedDraftVersion = $draft.version; preserveIncompletePrescriptionDraft = $true }
+    $mismatchedProgress = $progressSave.Clone()
+    $mismatchedProgress.clinicalNotes = 'Not present in the saved draft'
+    $null = Request $vet "consultations/$($visit.id)" 'PUT' $mismatchedProgress 409
+    $progressed = Request $vet "consultations/$($visit.id)" 'PUT' $progressSave
+    Check ($progressed.status -eq 'InProgress' -and $progressed.chiefComplaint -eq 'Draft' -and
+        $progressed.clinicalNotes -eq 'Exam findings' -and $progressed.diagnosis -eq 'Working assessment' -and
+        $progressed.instructions -eq 'Review tomorrow') 'Saving progress must publish clinical narrative fields while a prescription is incomplete.'
+    Check ($progressed.prescriptionItems.Count -eq 2 -and
+        $progressed.prescriptionItems[0].id -eq $published.prescriptionItems[0].id -and
+        $progressed.prescriptionItems[0].medicationName -eq $published.prescriptionItems[0].medicationName -and
+        $progressed.prescriptionItems[1].id -eq $published.prescriptionItems[1].id -and
+        $progressed.prescriptionItems[1].dosageDirections -eq $published.prescriptionItems[1].dosageDirections -and
+        $progressed.prescriptionLastUpdatedAt -eq $published.prescriptionLastUpdatedAt) 'Saving progress must leave the official prescription and its timestamp unchanged.'
+    $preservedDraft = Request $vet "consultations/$($visit.id)/draft"
+    Check ($preservedDraft.version -eq $draft.version + 1 -and $preservedDraft.baseVersion -eq $progressed.version -and
+        $preservedDraft.content.prescriptionItems[0].medicationName -eq '') 'Saving progress must retain and rebase the incomplete private prescription atomically.'
+    Check ($progressed.draft.version -eq $preservedDraft.version -and $progressed.draft.baseVersion -eq $progressed.version) 'The update response must return the rebased draft needed for client recovery.'
+    $staleProgress = $progressSave.Clone()
+    $staleProgress.expectedVersion = $progressed.version
+    $null = Request $vet "consultations/$($visit.id)" 'PUT' $staleProgress 409
+    $invalidCompletion = $progressSave.Clone()
+    $invalidCompletion.status = 'Completed'
+    $invalidCompletion.expectedVersion = $progressed.version
+    $invalidCompletion.expectedDraftVersion = $preservedDraft.version
+    $null = Request $vet "consultations/$($visit.id)" 'PUT' $invalidCompletion 400
+    $afterInvalidCompletion = Request $vet "consultations/$($visit.id)"
+    Check ($afterInvalidCompletion.status -eq 'InProgress' -and $afterInvalidCompletion.version -eq $progressed.version) 'A rejected incomplete completion must not change the clinical record.'
+    $visit = $progressed
+    $draft = $preservedDraft
+    $draftInput.baseVersion = $progressed.version
     $draftInput.content = $save; $draftInput.expectedDraftVersion = $draft.version
     $draft = Request $vet "consultations/$($visit.id)/draft" 'PUT' $draftInput
     $save.expectedDraftVersion = $draft.version
+    $save.expectedVersion = $progressed.version
     $saved = Request $vet "consultations/$($visit.id)" 'PUT' $save
     $null = Request $vet "consultations/$($visit.id)/draft" 'GET' $null 204
     $save.Remove('expectedDraftVersion')
-    Check ($null -ne $saved.prescriptionLastUpdatedAt) 'The first clinical save must record its timestamp.'
+    Check ($null -ne $saved.prescriptionLastUpdatedAt) 'Publishing the completed prescription must record its timestamp.'
     $null = Request $vet "consultations/$($visit.id)" 'PUT' $save 409
     $save.expectedVersion = $saved.version
     $save.prescriptionItems[0].id = $saved.prescriptionItems[0].id

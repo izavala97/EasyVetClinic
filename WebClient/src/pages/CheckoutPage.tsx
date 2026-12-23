@@ -217,6 +217,7 @@ function AccountWorkspace({ account, setAccount, disabled = false, showPayments 
   const canOverridePrice = canManageCommerce(currentUser)
   const canVoidAccount = canManageCommerce(currentUser) || currentUser?.role === 'Veterinarian'
   const [catalog, setCatalog] = useState<CatalogItem[]>([])
+  const [catalogLoaded, setCatalogLoaded] = useState(false)
   const [catalogQuery, setCatalogQuery] = useState('')
   const [selectedItemId, setSelectedItemId] = useState('')
   const [quantity, setQuantity] = useState('1')
@@ -240,7 +241,10 @@ function AccountWorkspace({ account, setAccount, disabled = false, showPayments 
 
   useEffect(() => {
     void Promise.all([commerceApi.listCatalog('Product'), commerceApi.listCatalog('Service')])
-      .then(([products, services]) => setCatalog([...products, ...services].filter(item => !item.isArchived)))
+      .then(([products, services]) => {
+        setCatalog([...products, ...services].filter(item => !item.isArchived))
+        setCatalogLoaded(true)
+      })
       .catch((failure: unknown) => setError(failure instanceof Error ? failure.message : 'The catalog could not be loaded.'))
   }, [])
 
@@ -450,6 +454,12 @@ function AccountWorkspace({ account, setAccount, disabled = false, showPayments 
       <label className="commerce-field quantity-field">{t("Quantity")}<input type="number" min="0.001" step="0.001" value={quantity} onChange={event => setQuantity(event.target.value)} /></label>
       <button className="primary-action" type="submit" disabled={busy || needsRefresh || !selectedItemId}><ShoppingBag size={16} />{t("Add line")}</button>
     </form>}
+    {account.status === 'Draft' && !disabled && catalogLoaded && matchingCatalog.length === 0 && <div className="catalog-prerequisite" role="status">
+      <p>{catalog.length === 0 ? t("No products or services are available in the catalog.") : t("No catalog items match this search.")}</p>
+      {catalog.length === 0 && (canOverridePrice
+        ? <Link className="secondary-action" to="/catalog">{t("Open catalog")}</Link>
+        : <p>{t("Ask a clinic administrator to add catalog items before checkout.")}</p>)}
+    </div>}
     {account.status === 'Draft' && !disabled && catalog.some(item => item.isFavorite) && <section className="favorite-quick-add" aria-label={t("Favorite catalog quick-add")}>
       <h3>{t("Favorite quick-add")}</h3><p>{t("Uses the quantity above (default 1). Click a favorite to add it immediately.")}</p>
       <div>{catalog.filter(item => item.isFavorite).map(item => <button className="secondary-action" type="button" key={item.id} disabled={busy || needsRefresh || !!pendingPayment} onClick={() => void addCatalogItem(item)}><Plus size={16} />{item.name} · {currency.format(item.unitPrice)}</button>)}</div>

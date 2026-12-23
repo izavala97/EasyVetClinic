@@ -229,12 +229,11 @@ nav { display: grid; gap: 5px; } nav a { color: var(--muted); text-decoration: n
 .appointment, .schedule-item { color: var(--ink); text-decoration: none; cursor: pointer; }
 .appointment:hover, .schedule-item:hover { color: var(--clinic-accent); background: var(--clinic-soft); }
 .appointment-management-list { border-top: 1px solid var(--line); }
-.appointment-management-row { width: 100%; display: grid; grid-template-columns: 68px minmax(0, 1fr) auto; gap: 12px; align-items: center; text-align: left; color: var(--ink); background: transparent; border: 0; border-bottom: 1px solid var(--line); padding: 14px 0; cursor: pointer; }
+.appointment-management-row { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) max-content; gap: 4px 12px; align-items: center; text-align: left; color: var(--ink); background: transparent; border: 0; border-bottom: 1px solid var(--line); padding: 14px 0; cursor: pointer; }
 .appointment-management-row:hover, .appointment-management-row.selected { color: var(--clinic-accent); background: var(--clinic-soft); }
-.appointment-management-row time { font-family: 'DM Mono', monospace; color: var(--clinic-accent); font-size: 12px; }
-.appointment-management-row time span, .appointment-management-row strong, .appointment-management-row span, .appointment-management-row small { display: block; }
-.appointment-management-row > div span, .appointment-management-row small, .appointment-management-row time span { color: var(--muted); font-size: 12px; margin-top: 3px; }
-.appointment-management-row small { text-align: right; }
+.appointment-management-row strong { min-width: 0; overflow-wrap: anywhere; }
+.appointment-management-row .appointment-management-time { grid-column: 2; grid-row: 1; white-space: nowrap; font-family: 'DM Mono', monospace; color: var(--clinic-accent); font-size: 12px; }
+.appointment-management-row .appointment-management-status { grid-column: 1 / -1; color: var(--muted); font-size: 12px; text-align: left; overflow-wrap: anywhere; }
 .manual-service { display: grid; grid-template-columns: minmax(0, 1fr) 110px auto; gap: 8px; align-items: end; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 14px 0; }
 .manual-service input { width: 100%; background: var(--surface); color: var(--clinic-primary); border: 1px solid var(--control-line); border-radius: 5px; padding: 10px; }
 .prescription-editor { display: grid; gap: 10px; border-top: 1px solid var(--line); padding-top: 18px; }
@@ -574,11 +573,14 @@ nav { display: grid; gap: 5px; } nav a { color: var(--muted); text-decoration: n
   .workspace .primary-action { justify-content: center; }
   .workspace .record-details { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .workspace .admin-member:not(.team-member), .workspace .document-actions { display: grid; grid-template-columns: minmax(0, 1fr); }
-  .record-tabs button { font-size: 13px; padding: 8px 5px; }
+  .record-tabs { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; }
+  .record-tabs button { flex: 0 0 auto; font-size: 13px; padding: 8px 10px; white-space: nowrap; }
   .patient-summary .secondary-action { width: 100%; }
 }
 
 .clinician-credentials { max-width: 840px; }
+.clinic-credentials-empty, .inventory-prerequisite, .catalog-prerequisite { display: grid; justify-items: start; gap: 10px; }
+.clinic-credentials-empty p, .inventory-prerequisite p, .catalog-prerequisite p { margin: 0; color: var(--muted); line-height: 1.5; }
 .clinic-profile-form > fieldset { grid-template-columns: minmax(0, 1fr); }
 .clinic-profile-form select { min-width: 0; }
 .clinic-logo { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--control-line); border-radius: 10px; }

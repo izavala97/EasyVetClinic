@@ -2,7 +2,7 @@ import { Suspense, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Printer } from 'lucide-react'
 import { getJson, type ClinicProfile, type Consultation, type Patient } from '../api'
-import { boardingNights, documentTypes } from '../forms'
+import { boardingDatesAreComplete, boardingNights, documentTypes } from '../forms'
 import { ClinicHeading, ClinicLogo } from '../components/ClinicLogo'
 import { patientAge, documentHeader } from '../printing'
 import { clinicDateTime } from '../schedule'
@@ -34,6 +34,7 @@ function Draft({ patientId, formId, consultationId }: { patientId?: string; form
   const form = documentTypes.find(item => item.id === formId && item.fields.length)
   const nights = boardingNights(admission, departure)
   const invalidPeriod = formId === 'boarding-contract' && !!admission && !!departure && nights === null
+  const missingBoardingDates = formId === 'boarding-contract' && !boardingDatesAreComplete(admission, departure)
   useEffect(() => {
     let active = true
     async function load() {
@@ -59,7 +60,7 @@ function Draft({ patientId, formId, consultationId }: { patientId?: string; form
     <div className="print-toolbar">
       {visit ? <Link to={`/consultations/${visit.id}`}>{t("Back to consultation")}</Link>
         : <Link to={`/patients/${patient.id}`}>{t("Back to patient")}</Link>}
-      <button className="primary-action" disabled={(!!header.logo && logo === 'loading') || invalidPeriod} onClick={() => window.print()}>
+      <button className="primary-action" disabled={(!!header.logo && logo === 'loading') || invalidPeriod || missingBoardingDates} onClick={() => window.print()}>
         <Printer size={18} />{t("Print document")}</button>
       {invalidPeriod && <span role="alert">{t("Departure date must be on or after admission date.")}</span>}
       {logo === 'failed' && <span role="status">{t("Clinic logo unavailable")}</span>}

@@ -9,6 +9,7 @@
     "lint": "oxlint",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "test:auth": "node --test tests/auth.browser.mjs",
+    "test:guardian-link": "node --test tests/guardianLink.browser.mjs",
     "test:printing": "node --test tests/printing.browser.mjs",
     "test:roles": "node --test tests/roles.browser.mjs",
     "preview": "vite preview"

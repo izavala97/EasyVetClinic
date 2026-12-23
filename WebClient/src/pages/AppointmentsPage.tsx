@@ -5,6 +5,7 @@ import { useAuthentication } from '../auth'
 import { canRecordCare } from '../roles'
 import { apiFetch, ensureSuccess, getJson, type ScheduleAppointment, type Clinician, type ClinicProfile } from '../api'
 import { appointmentReasons, clinicDateTime } from '../schedule'
+import { formatDateTime } from '../format'
 import { useSuccessBanner } from '../successBanner'
 
 export function AppointmentsPage() {
@@ -94,8 +95,12 @@ export function AppointmentsPage() {
     <section className="schedule-layout">
       <section className="panel"><label>{t("Month")}<input type="month" value={month} onChange={event => { setMonth(event.target.value); setSelected(null) }} /></label>
         {appointments.map(item => <button className="appointment-management-row" type="button" key={item.id} onClick={() => select(item)}>
-          <strong>{item.patientName}</strong><span>{zone && `${clinicDateTime(item.startsAt, zone).date} ${clinicDateTime(item.startsAt, zone).time}`}</span>
-          <span>{item.clinicianName} · {t(item.status)}</span></button>)}
+          <strong>{item.patientName}</strong>
+          <time className="appointment-management-time" dateTime={item.startsAt}>
+            {formatDateTime(new Date(item.startsAt), zone ?? undefined)}
+          </time>
+          <small className="appointment-management-status">{item.clinicianName} · {t(item.status)}</small>
+        </button>)}
         {!appointments.length && <p>{t("No appointments this month.")}</p>}
       </section>
       {selected ? <section className="panel"><h2>{selected.patientName}</h2>

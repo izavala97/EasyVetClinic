@@ -10,8 +10,12 @@ export function formatMoney(value: number, currency = 'MXN') {
   return new Intl.NumberFormat(i18n.language, { style: 'currency', currency }).format(value)
 }
 
-export function formatDateTime(value: Date) {
-  return new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' }).format(value)
+export function formatDateTime(value: Date, timeZone?: string) {
+  return new Intl.DateTimeFormat(i18n.language, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    ...(timeZone ? { timeZone } : {}),
+  }).format(value)
 }
 
 export function formatDate(value: string) {

@@ -327,7 +327,9 @@ test('bilingual document defaults, clinic customization and confirmed generic re
         assert.ok(printed.every(text => !text.includes(language === 'en' ? 'Generic template' : 'Plantilla genérica')))
         await page.emulateMedia({ media: 'screen' })
         await page.getByRole('checkbox').check()
-        await page.getByRole('button', { name: language === 'en' ? 'Print certificate' : 'Imprimir certificado', exact: true }).first().waitFor()
+        await page.getByRole('button', {
+          name: language === 'en' ? 'Print final certificate' : 'Imprimir certificado final', exact: true,
+        }).first().waitFor()
         await page.emulateMedia({ media: 'print' })
         const finalCertificate = await assertNumberedPages(await page.pdf({ format: 'Letter' }))
         assert.ok(finalCertificate[0].includes('Example Municipality'), 'Health certificate must include the clinic locality')

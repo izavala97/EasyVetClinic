@@ -21,6 +21,14 @@ export function RegistrationPage({ mode }: { mode: 'guardian' | 'patient' }) {
   const params = new URLSearchParams(location.search)
   const requestedReturn = params.get('returnTo')
   const returnTo = requestedReturn?.startsWith('/') && !requestedReturn.startsWith('//') ? requestedReturn : null
+  const patientId = mode === 'guardian' ? params.get('patientId') : null
+  const pendingGuardianKey = patientId ? `pendingGuardianLink:${JSON.stringify([currentUser?.clinicId ?? null, patientId])}` : null
+  let storedGuardianId: string | null = null
+  let storageUnavailable = false
+  if (pendingGuardianKey) {
+    try { storedGuardianId = sessionStorage.getItem(pendingGuardianKey) }
+    catch { storageUnavailable = true }
+  }
   const [guardians, setGuardians] = useState<Guardian[]>([])
   const [query, setQuery] = useState('')
   const registeredGuardian = mode === 'patient' ? params.get('guardianId') : null
@@ -35,9 +43,12 @@ export function RegistrationPage({ mode }: { mode: 'guardian' | 'patient' }) {
   const [preview, setPreview] = useState('')
   const [photoError, setPhotoError] = useState('')
   const [createdPatient, setCreatedPatient] = useState<Patient | null>(null)
+  const [createdGuardian, setCreatedGuardian] = useState<{ key: string; id: string } | null>(null)
+  const [guardianStorageFailed, setGuardianStorageFailed] = useState(false)
   const [pending, setPending] = useState(false)
   const [countryReady, setCountryReady] = useState(false)
   const [error, setError] = useState('')
+  const createdGuardianId = createdGuardian?.key === pendingGuardianKey ? createdGuardian.id : storedGuardianId
 
   function updateContact(update: Partial<typeof contact>) {
     setContact(current => ({ ...current, ...update }))
@@ -83,9 +94,24 @@ export function RegistrationPage({ mode }: { mode: 'guardian' | 'patient' }) {
     [item.name, item.phone, item.alternatePhone].some(value => value.toLowerCase().includes(search))) : []
   const duplicate = guardians.some(item => item.phoneCountry === contact.phoneCountry && item.phone.replace(/\D/g, '') === contact.phone.replace(/\D/g, '') && contact.phone !== '')
 
+  async function linkCreatedGuardian(guardianId: string, patientId: string) {
+    await ensureSuccess(await apiFetch(`/api/patients/${patientId}/guardians/${guardianId}`, { method: 'POST' }))
+    if (pendingGuardianKey) sessionStorage.removeItem(pendingGuardianKey)
+    showSuccess(t('Guardian registered.'))
+    navigate(returnTo ?? `/patients/new?guardianId=${encodeURIComponent(guardianId)}`)
+  }
+
+  async function retryGuardianLink() {
+    if (!createdGuardianId || !patientId || pending) return
+    setPending(true); setError('')
+    try { await linkCreatedGuardian(createdGuardianId, patientId) }
+    catch (cause) { setError(cause instanceof Error ? cause.message : 'Registration could not be completed.') }
+    finally { setPending(false) }
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (pending) return
+    if (pending || storageUnavailable) return
     const form = new FormData(event.currentTarget)
     setPending(true); setError('')
     try {
@@ -99,12 +125,19 @@ export function RegistrationPage({ mode }: { mode: 'guardian' | 'patient' }) {
       await ensureSuccess(response)
       if (isGuardian) {
         const guardian = await response.json() as Guardian
-        const patientId = params.get('patientId')
-        if (patientId) {
-          await ensureSuccess(await apiFetch(`/api/patients/${patientId}/guardians/${guardian.id}`, { method: 'POST' }))
+        if (patientId && pendingGuardianKey) {
+          if (typeof guardian.id !== 'string' || !guardian.id.trim()) throw new Error('Registration could not be completed.')
+          setCreatedGuardian({ key: pendingGuardianKey, id: guardian.id })
+          try { sessionStorage.setItem(pendingGuardianKey, guardian.id) }
+          catch {
+            setGuardianStorageFailed(true)
+            return
+          }
+          await linkCreatedGuardian(guardian.id, patientId)
+        } else {
+          showSuccess(t('Guardian registered.'))
+          navigate(returnTo ?? `/patients/new?guardianId=${encodeURIComponent(guardian.id)}`)
         }
-        showSuccess(t('Guardian registered.'))
-        navigate(returnTo ?? `/patients/new?guardianId=${encodeURIComponent(guardian.id)}`)
       } else {
         const created = await response.json() as Patient
         if (photo) {
@@ -136,8 +169,13 @@ export function RegistrationPage({ mode }: { mode: 'guardian' | 'patient' }) {
     <Link className="back-link" to={returnTo ?? '/patients'} state={location.state}>{returnTo === '/schedule' ? t("Back to schedule") : t("Back to patients")}</Link>
     <header className="page-header"><div><p className="eyebrow">{t("Quick intake")}</p><h1>{mode === 'guardian' ? t("Register guardian") : t("Register patient and guardian")}</h1></div></header>
     {createdPatient && <div className="notice">{t("The patient was registered, but the photo was not saved. Retry or continue without the photo.")}</div>}
+    {createdGuardianId && !pending && <div className="notice">{t("The guardian was registered, but could not be linked to the patient.")}</div>}
+    {storageUnavailable && <div className="notice error" role="alert">{t("Guardian recovery is unavailable in this tab.")}</div>}
+    {guardianStorageFailed && createdGuardian?.key === pendingGuardianKey && <div className="notice error">{t("The guardian was registered, but recovery is unavailable in this tab. Retry linking without reloading.")}</div>}
     {error && <div className="notice error" role="alert">{t(error)}</div>}
-    {createdPatient ? <div className="form-actions">
+    {createdGuardianId ? <div className="form-actions">
+      <button className="primary-action" type="button" disabled={pending} onClick={() => void retryGuardianLink()}>{t("Retry linking guardian")}</button>
+    </div> : createdPatient ? <div className="form-actions">
       <button className="primary-action" type="button" disabled={pending} onClick={() => void retryPhoto()}>{t("Retry photo upload")}</button>
       <button className="secondary-action" type="button" disabled={pending} onClick={() => finishPatient(createdPatient)}>{t("Continue without photo")}</button>
     </div> :
@@ -225,7 +263,7 @@ export function RegistrationPage({ mode }: { mode: 'guardian' | 'patient' }) {
             </label>)}
           </details>
         </section>}
-        <button className="primary-action" type="submit" disabled={newContact && !countryReady || mode === 'patient' && (!!photoError || (!guardianIds.length && !newContact) || (newContact && duplicate))}>
+        <button className="primary-action" type="submit" disabled={storageUnavailable || newContact && !countryReady || mode === 'patient' && (!!photoError || (!guardianIds.length && !newContact) || (newContact && duplicate))}>
           {pending ? t("Registering...") : mode === 'guardian' ? t("Register guardian") : t("Register patient")}
         </button>
       </fieldset>

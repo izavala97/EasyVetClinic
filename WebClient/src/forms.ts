@@ -18,3 +18,7 @@ export function boardingNights(admission: string, departure: string) {
   if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return null
   return (end - start) / 86400000
 }
+
+export function boardingDatesAreComplete(admission: string, departure: string) {
+  return !!admission && !!departure && boardingNights(admission, departure) !== null
+}

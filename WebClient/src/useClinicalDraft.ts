@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
-import { apiFetch, ensureSuccess, getJson, type Consultation, type PrescriptionItem } from './api.ts'
+import { apiFetch, ensureSuccess, getJson, type Consultation, type ConsultationDraftSummary, type PrescriptionItem } from './api.ts'
 
 export type ClinicalDraft = {
   chiefComplaint: string
@@ -9,7 +9,13 @@ export type ClinicalDraft = {
   prescriptionItems: PrescriptionItem[]
 }
 
-export type SavedClinicalDraft = { content: ClinicalDraft; baseVersion: number; version: number; updatedAt: string }
+export type SavedClinicalDraft = ConsultationDraftSummary
+export type ClinicalSaveKind = 'draft' | 'clinical-progress' | 'record'
+
+export function clinicalLastSavedAt(record: Pick<Consultation, 'prescriptionLastUpdatedAt'>,
+  saved: Pick<SavedClinicalDraft, 'updatedAt'> | null) {
+  return saved?.updatedAt ?? record.prescriptionLastUpdatedAt
+}
 
 export function toClinicalDraft(record: Consultation): ClinicalDraft {
   return {
@@ -43,6 +49,13 @@ function clinicalKey(draft: ClinicalDraft) {
 
 export function sameClinicalContent(first: ClinicalDraft, second: ClinicalDraft) {
   return clinicalKey(first) === clinicalKey(second)
+}
+
+export function sameClinicalRecordFields(first: ClinicalDraft, second: ClinicalDraft) {
+  return first.chiefComplaint.trim() === second.chiefComplaint.trim() &&
+    first.clinicalNotes.trim() === second.clinicalNotes.trim() &&
+    first.diagnosis.trim() === second.diagnosis.trim() &&
+    first.instructions.trim() === second.instructions.trim()
 }
 
 function publishedMatches(snapshot: ClinicalDraft, record: Consultation) {
@@ -88,13 +101,14 @@ export async function fetchClinicalDraft(id: string): Promise<SavedClinicalDraft
 export function useClinicalDraft(
   editable: boolean,
   setConsultation: Dispatch<SetStateAction<Consultation | null>>,
-  onSaved: (draftOnly: boolean) => void,
+  onSaved: (kind: ClinicalSaveKind) => void,
 ) {
   const [draft, setDraftState] = useState<ClinicalDraft | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [conflict, setConflict] = useState(false)
   const [tick, setTick] = useState(0)
+  const [lastSavedAt, setLastSavedAt] = useState<string | null>(null)
   const [safeKey, setSafeKey] = useState('')
   const [hasSavedDraft, setHasSavedDraft] = useState(false)
   const state = useRef<{
@@ -118,6 +132,7 @@ export function useClinicalDraft(
     setDraftState(content)
     setSafeKey(draftKey(content))
     setHasSavedDraft(!!saved)
+    setLastSavedAt(clinicalLastSavedAt(record, saved))
     setConflict(state.current.conflict)
     setError('')
   }, [])
@@ -155,11 +170,53 @@ export function useClinicalDraft(
           await ensureSuccess(response)
           current.saved = await response.json() as SavedClinicalDraft
         }
+        setLastSavedAt(clinicalLastSavedAt(record, current.saved))
         current.safeKey = snapshotKey
       }
       if (draftKey(current.draft!) !== snapshotKey) return true
+      if (!current.conflict && status === 'InProgress' && record.status === 'InProgress' &&
+          !completeClinicalDraft(snapshot) && !sameClinicalRecordFields(snapshot, toClinicalDraft(record))) {
+        const previousDraft = current.saved
+        if (!previousDraft) throw new Error('The private draft must be saved before updating clinical progress.')
+        let updated: Consultation
+        let preservedDraft: SavedClinicalDraft
+        try {
+          const response = await apiFetch(path, {
+            method: 'PUT', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ...snapshot, status: 'InProgress', expectedVersion: record.version,
+              expectedDraftVersion: previousDraft.version, preserveIncompletePrescriptionDraft: true }),
+          })
+          if (response.status === 409) { current.conflict = true; setConflict(true) }
+          await ensureSuccess(response)
+          updated = await response.json() as Consultation
+          if (!updated.draft) throw new Error('The server did not return the preserved clinical draft.')
+          preservedDraft = updated.draft
+        } catch (cause) {
+          const latest = await getJson<Consultation>(path)
+          const remote = await fetchClinicalDraft(record.id)
+          if (!remote || latest.version !== record.version + 1 || latest.status !== 'InProgress' ||
+              remote.baseVersion !== latest.version || remote.version !== previousDraft.version + 1 ||
+              !sameClinicalRecordFields(snapshot, toClinicalDraft(latest)) ||
+              !sameClinicalContent(snapshot, remote.content)) throw cause
+          updated = latest
+          preservedDraft = remote
+        }
+        if (preservedDraft.baseVersion !== updated.version || preservedDraft.version !== previousDraft.version + 1 ||
+            !sameClinicalContent(snapshot, preservedDraft.content))
+          throw new Error('The saved clinical draft could not be reconciled with the updated record.')
+        current.conflict = false
+        current.record = updated
+        current.saved = preservedDraft
+        setLastSavedAt(clinicalLastSavedAt(updated, preservedDraft))
+        current.safeKey = draftKey(preservedDraft.content)
+        current.draft = preservedDraft.content
+        setConsultation(updated)
+        setDraftState(preservedDraft.content)
+        onSavedRef.current('clinical-progress')
+        return true
+      }
       if (current.conflict || !completeClinicalDraft(snapshot)) {
-        if (needsDraft) onSavedRef.current(true)
+        if (needsDraft) onSavedRef.current('draft')
         return !current.conflict
       }
       if (!current.saved && (!status || status === record.status)) return true
@@ -186,11 +243,12 @@ export function useClinicalDraft(
       const savedSnapshot = reconcileItems(snapshot, snapshot, updated)
       current.record = updated
       current.saved = null
+      setLastSavedAt(clinicalLastSavedAt(updated, null))
       current.safeKey = draftKey(savedSnapshot)
       current.draft = latest
       setConsultation(updated)
       setDraftState(latest)
-      if (draftKey(latest) === draftKey(savedSnapshot)) onSavedRef.current(false)
+      if (draftKey(latest) === draftKey(savedSnapshot)) onSavedRef.current('record')
       return true
     }
     setBusy(true)
@@ -236,6 +294,7 @@ export function useClinicalDraft(
       }
       const content = toClinicalDraft(current.record!)
       current.saved = null; current.safeKey = draftKey(content); current.failed = false; current.conflict = false
+      setLastSavedAt(clinicalLastSavedAt(current.record!, null))
       setSafeKey(current.safeKey); setHasSavedDraft(false)
       setError(''); setConflict(false); setDraft(content)
       return true
@@ -260,6 +319,7 @@ export function useClinicalDraft(
       })
       await ensureSuccess(response)
       current.saved = await response.json() as SavedClinicalDraft
+      setLastSavedAt(clinicalLastSavedAt(record, current.saved))
       current.record = record; current.safeKey = draftKey(snapshot)
       setSafeKey(current.safeKey); setHasSavedDraft(true)
       current.failed = false; current.conflict = false
@@ -274,5 +334,5 @@ export function useClinicalDraft(
 
   const unsaved = !!draft && draftKey(draft) !== safeKey
   return { draft, setDraft, initialize, persist, discard, rebase, retry, busy, error, conflict, unsaved,
-    hasSavedDraft }
+    hasSavedDraft, lastSavedAt }
 }
