@@ -4,6 +4,23 @@ import i18n from '../src/i18n.ts'
 import { formatMoney } from '../src/format.ts'
 import { themes } from '../src/themes.ts'
 import { formattedAddress, phoneWithCountry } from '../src/contactDetails.ts'
+import { boardingNights } from '../src/forms.ts'
+
+test('boarding nights count calendar days across month, leap-year and daylight-saving boundaries', () => {
+  assert.equal(boardingNights('2026-03-07', '2026-03-10'), 3)
+  assert.equal(boardingNights('2026-10-31', '2026-11-02'), 2)
+  assert.equal(boardingNights('2028-02-28', '2028-03-01'), 2)
+  assert.equal(boardingNights('2026-12-31', '2027-01-02'), 2)
+  assert.equal(boardingNights('2026-12-22', '2026-12-22'), 0)
+})
+
+test('boarding nights stay empty for incomplete or invalid periods instead of showing an incorrect total', () => {
+  assert.equal(boardingNights('', ''), null)
+  assert.equal(boardingNights('2026-12-22', ''), null)
+  assert.equal(boardingNights('', '2026-12-22'), null)
+  assert.equal(boardingNights('2026-12-22', '2026-12-21'), null)
+  assert.equal(boardingNights('invalid', '2026-12-22'), null)
+})
 
 test('country codes are applied only after confirming the national phone, and structured addresses print together', () => {
   assert.equal(phoneWithCountry('525555010000', 'MX', false), '525555010000')

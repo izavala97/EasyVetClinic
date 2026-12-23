@@ -208,7 +208,7 @@ test('bilingual document defaults, clinic customization and confirmed generic re
       id: 'patient', name: 'Example patient', guardianName: 'Example Patient Guardian', guardianPhone: '5550100000',
       species: 'Canine', breed: 'Mixed', sex: 'Female', dateOfBirth: '2022-01-01', color: 'Brown', weight: '12 kg',
       guardianId: 'guardian', guardians: [{ id: 'guardian', address: '456 Example Avenue, Central neighborhood',
-        addressState: 'Jalisco', addressCountry: 'MX', phoneCountry: 'MX', phoneCountryConfirmed: true }],
+        addressState: 'Jalisco', addressCountry: 'MX', phoneCountry: 'MX', phoneCountryConfirmed: true, identityNumber: 'TEST-ID-001' }],
     } })
     if (path === '/api/clinicians' || path.endsWith('/vaccinations')) return route.fulfill({ json: [] })
     if (path === '/api/consultations/visit') return route.fulfill({ json: {
@@ -243,6 +243,45 @@ test('bilingual document defaults, clinic customization and confirmed generic re
         await page.getByRole('button', { name: language === 'en' ? 'Print document' : 'Imprimir documento', exact: true }).waitFor()
         assert.equal(await page.getByLabel(language === 'en' ? 'Place of issue' : 'Lugar de expedición', { exact: true }).count(), 0)
         assert.equal(await page.getByLabel(language === 'en' ? 'Date' : 'Fecha', { exact: true }).count(), 1)
+        assert.equal(await page.getByLabel(language === 'en' ? 'Date' : 'Fecha', { exact: true }).getAttribute('type'), 'date')
+        if (id === 'hospitalization' || id === 'discharge') {
+          const dateLabel = id === 'hospitalization' ? (language === 'en' ? 'Admission date' : 'Fecha de ingreso')
+            : (language === 'en' ? 'Discharge date' : 'Fecha de alta')
+          assert.equal(await page.getByLabel(dateLabel, { exact: true }).getAttribute('type'), 'date')
+        }
+        if (id === 'boarding-contract') {
+          for (const label of (language === 'en' ? ['Caregiver', 'Guarantor and contact', 'Other pets']
+            : ['Cuidador', 'Aval y contacto', 'Otras mascotas']))
+            assert.equal(await page.getByLabel(label, { exact: true }).count(), 0)
+          assert.equal(await page.getByLabel(language === 'en' ? 'Identity number' : 'Número de identificación', { exact: true }).inputValue(), 'TEST-ID-001')
+          await page.getByLabel(language === 'en' ? 'Second emergency contact (name)' : 'Segundo contacto de emergencia (nombre)', { exact: true }).fill('Alternate Guardian')
+          const phone = page.getByLabel(language === 'en' ? 'Second emergency contact (phone)' : 'Segundo contacto de emergencia (teléfono)', { exact: true })
+          assert.equal(await phone.getAttribute('type'), 'tel')
+          await phone.fill('+52 5550100002')
+          const admission = page.getByLabel(language === 'en' ? 'Admission date' : 'Fecha de ingreso', { exact: true })
+          const departure = page.getByLabel(language === 'en' ? 'Departure date' : 'Fecha de salida', { exact: true })
+          const nights = page.getByLabel(language === 'en' ? 'Nights' : 'Noches', { exact: true })
+          assert.equal(await admission.getAttribute('type'), 'date')
+          assert.equal(await departure.getAttribute('type'), 'date')
+          assert.equal(await nights.getAttribute('type'), 'number')
+          assert.equal(await nights.isEditable(), false)
+          assert.equal(await nights.inputValue(), '')
+          await admission.fill('2026-03-07')
+          await departure.fill('2026-03-06')
+          await page.getByRole('alert').getByText(language === 'en' ? 'Departure date must be on or after admission date.'
+            : 'La fecha de salida no puede ser anterior a la fecha de ingreso.', { exact: true }).waitFor()
+          assert.equal(await page.getByRole('button', { name: language === 'en' ? 'Print document' : 'Imprimir documento', exact: true }).isDisabled(), true)
+          assert.equal(await nights.inputValue(), '')
+          await departure.fill('2026-03-10')
+          assert.equal(await nights.inputValue(), '3')
+          assert.equal(await page.getByRole('alert').count(), 0)
+          await departure.fill('2026-03-11')
+          assert.equal(await nights.inputValue(), '4')
+          await admission.fill('')
+          assert.equal(await nights.inputValue(), '')
+          await admission.fill('2026-03-08')
+          assert.equal(await nights.inputValue(), '3')
+        }
         await page.emulateMedia({ media: 'print' })
         await page.evaluate(() => document.fonts.ready)
         assert.equal(await page.locator('.document-clauses').evaluate(element => getComputedStyle(element).display), 'block')
@@ -261,6 +300,15 @@ test('bilingual document defaults, clinic customization and confirmed generic re
           const pdf = await page.pdf({ format, margin: { top: '0.5in', right: '0.5in', bottom: '0.5in', left: '0.5in' } })
           const printed = await assertNumberedPages(pdf)
           assert.ok(printed.some(text => text.includes(expectedSigner)), 'The selected signer must appear in the final PDF')
+          if (id === 'boarding-contract') {
+            const text = printed.join(' ')
+            assert.ok(text.includes('Alternate Guardian') && text.includes('+52 5550100002'),
+              'The second emergency contact must appear in the printed contract')
+            assert.match(text, language === 'en' ? /Nights:\s+3\b/ : /Noches:\s+3\b/,
+              'The calculated night count must appear in the printed contract')
+            const expectedDate = new Intl.DateTimeFormat(language, { dateStyle: 'medium' }).format(new Date('2026-03-08T12:00:00'))
+            assert.ok(text.includes(expectedDate), 'Date controls must print localized dates rather than empty input controls')
+          }
           assert.ok(printed[0].includes('Example Municipality'), 'Document PDF must include the clinic locality')
           assert.ok(printed.every(text => !text.includes(language === 'en'
             ? 'Generic template' : 'Plantilla genérica')), 'Generic-template editor guidance must not appear in the printed PDF')
