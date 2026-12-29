@@ -594,12 +594,14 @@ try {
     $pdf = Join-Path $directory 'prescription.pdf'
     [IO.File]::WriteAllText($pdf, "%PDF-1.4`n%%EOF")
     $sendForm = @{ file = Get-Item $pdf; expectedVersion = $corrected.version }
-    $sent = Invoke-WebRequest "$staff/api/consultations/$($visit.id)/whatsapp-prescription" -Method Post -Form $sendForm -SkipHttpErrorCheck
+    $forbidden = Invoke-WebRequest "$staff/api/consultations/$($visit.id)/whatsapp-prescription" -Method Post -Form $sendForm -SkipHttpErrorCheck
+    Check ($forbidden.StatusCode -eq 403) 'Reception must not queue prescription PDFs.'
+    $sent = Invoke-WebRequest "$vet/api/consultations/$($visit.id)/whatsapp-prescription" -Method Post -Form $sendForm -SkipHttpErrorCheck
     $sentBody = if ($sent.Content -is [byte[]]) { [Text.Encoding]::UTF8.GetString($sent.Content) } else { $sent.Content }
     Check ($sent.StatusCode -eq 202) "A finalized prescription must be queued: $sentBody"
     $jobs = @(ConvertFrom-Json $sentBody)
     Check ($jobs.Count -eq 2) 'Three authorized guardians sharing two phone numbers must receive only two deliveries.'
-    $again = Invoke-WebRequest "$staff/api/consultations/$($visit.id)/whatsapp-prescription" -Method Post -Form $sendForm
+    $again = Invoke-WebRequest "$vet/api/consultations/$($visit.id)/whatsapp-prescription" -Method Post -Form $sendForm
     Check (((@(ConvertFrom-Json $again.Content).id | Sort-Object) -join ',') -eq (($jobs.id | Sort-Object) -join ',')) 'Repeated sends must reuse the persisted delivery IDs.'
     $deadline = [DateTime]::UtcNow.AddSeconds(25)
     do {

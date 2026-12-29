@@ -9,6 +9,8 @@ import { useTranslation } from '../useTranslation'
 import { ClinicalNotes } from '../components/ClinicalNotes'
 import { PrescriptionWhatsApp } from '../components/PrescriptionWhatsApp'
 import { formattedAddress, phoneWithCountry } from '../contactDetails'
+import { useAuthentication } from '../auth'
+import { canEditCompletedConsultation } from '../roles'
 
 export function PrescriptionPage() {
   const { consultationId } = useParams()
@@ -17,6 +19,7 @@ export function PrescriptionPage() {
 
 function Prescription({ id }: { id: string }) {
   const { t } = useTranslation()
+  const { currentUser } = useAuthentication()
   const [data, setData] = useState<{ visit: Consultation; clinic: ClinicProfile; patient: Patient }>()
   const [error, setError] = useState('')
   const [logoState, setLogoState] = useState<'loading' | 'ready' | 'failed'>('loading')
@@ -53,7 +56,8 @@ function Prescription({ id }: { id: string }) {
       <button className="primary-action" disabled={!!header.logo && logoState === 'loading'} onClick={() => window.print()}>
         <Printer size={18} />{t("Print prescription")}
       </button>
-      {visit.status === 'Completed' && <PrescriptionWhatsApp visit={visit} clinic={clinic} patient={patient} />}
+      {visit.status === 'Completed' && canEditCompletedConsultation(currentUser?.role) &&
+        <PrescriptionWhatsApp visit={visit} clinic={clinic} patient={patient} />}
       {clinic.logoUrl && (!header.logo || logoState === 'failed') &&
         <p role="status">{t("The clinic logo is unavailable. The prescription will print without it.")}</p>}
     </div>

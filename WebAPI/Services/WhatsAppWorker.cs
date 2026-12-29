@@ -57,12 +57,16 @@ public sealed class WhatsAppWorker(IServiceScopeFactory scopes, ILogger<WhatsApp
             var validAppointment = job.AppointmentId is null ||
                 appointment is { Status: "Scheduled" } && appointment.Version == job.SourceVersion &&
                 appointment.StartsAt > now && (job.Kind != "AppointmentReminder" || job.DueAtTicks >= now.AddMinutes(-5).UtcTicks);
+            var validPrescription = job.Kind != "Prescription" || job.ConsultationId is not null &&
+                await db.Consultations.AsNoTracking().AnyAsync(item => item.ClinicId == job.ClinicId &&
+                    item.Id == job.ConsultationId && item.PatientId == job.PatientId && item.Status == "Completed" &&
+                    item.Version == job.SourceVersion && item.Prescription != null && item.Prescription.IsFinalized, ct);
             var enabled = settings?.Enabled == true && (job.Kind == "Prescription" ||
                 job.Kind == "AppointmentReminder" && settings.AppointmentReminders ||
                 job.Kind == "AppointmentConfirmation" && settings.AppointmentConfirmations);
-            if (!enabled || clinic.IsSuspended || consent is null || patient is null || !validAppointment)
+            if (!enabled || clinic.IsSuspended || consent is null || patient is null || !validAppointment || !validPrescription)
             {
-                job.Status = "Skipped"; job.Error = "Permission, appointment or clinic settings no longer allow this message.";
+                job.Status = "Skipped"; job.Error = "Permission, source record or clinic settings no longer allow this message.";
             }
             else
             {

@@ -28,6 +28,7 @@ test('printed prescriptions stay compact without clipping longer medication list
     import { createRoot } from 'react-dom/client'
     import { BrowserRouter, Routes, Route } from 'react-router-dom'
     import { PrescriptionPage } from '/src/pages/PrescriptionPage.tsx'
+    import { AuthenticationContext } from '/src/auth.ts'
     import { SuccessBannerProvider } from '/src/components/SuccessBannerProvider.tsx'
     import { useSuccessBanner } from '/src/successBanner.ts'
     import { applyTheme } from '/src/themes.ts'
@@ -41,7 +42,8 @@ test('printed prescriptions stay compact without clipping longer medication list
       return React.createElement('button', { className: 'print-toolbar',
         onClick: () => show(i18n.t('All clinical changes saved.')) }, 'Show save notification')
     }
-    createRoot(document.getElementById('root')).render(React.createElement(SuccessBannerProvider, null,
+    createRoot(document.getElementById('root')).render(React.createElement(AuthenticationContext.Provider,
+      { value: { currentUser: { role: 'Veterinarian' } } }, React.createElement(SuccessBannerProvider, null,
       React.createElement(NoticeTrigger),
       React.createElement(BrowserRouter, null,
       React.createElement('main', { className: 'application-shell' },
@@ -49,7 +51,7 @@ test('printed prescriptions stay compact without clipping longer medication list
         React.createElement('section', { className: 'workspace' },
           React.createElement(Routes, null,
             React.createElement(Route, { path: '/consultations/:consultationId/prescription',
-              element: React.createElement(PrescriptionPage) })))))))
+              element: React.createElement(PrescriptionPage) }))))))))
   `
   const server = await createServer({
     configFile: false, envDir: false, plugins: [{

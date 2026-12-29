@@ -3,10 +3,13 @@ using System.Text;
 using System.Text.Json;
 using EasyVetClinic.Api.Data;
 using EasyVetClinic.Api.Services;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging.Abstractions;
 
 var checks = 0;
 void Check(bool valid, string message)
@@ -189,7 +192,79 @@ foreach (var failure in new[] { (HttpStatusCode.BadRequest, "{}", false), (HttpS
     }
     catch (WhatsAppSendException ex) { Check(ex.Uncertain == failure.Item3, "Distinguish known rejection from uncertain submission."); }
 }
+
+await using (var connection = new SqliteConnection("Data Source=:memory:"))
+{
+    await connection.OpenAsync();
+    var fakeGateway = new TestGateway();
+    await using var services = new ServiceCollection()
+        .AddDbContext<ClinicDbContext>(options => options.UseSqlite(connection))
+        .AddSingleton<IWhatsAppGateway>(fakeGateway)
+        .AddSingleton<IPatientFileStorage, TestStorage>()
+        .BuildServiceProvider();
+    var fileId = Guid.NewGuid();
+    using (var scope = services.CreateScope())
+    {
+        var seed = scope.ServiceProvider.GetRequiredService<ClinicDbContext>();
+        await seed.Database.EnsureCreatedAsync();
+        seed.Clinics.Add(new Clinic { Id = "dispatch", Name = "Test" });
+        seed.Guardians.Add(new Guardian { Id = "guardian", ClinicId = "dispatch", Name = "Test" });
+        seed.Patients.Add(new Patient { Id = "patient", ClinicId = "dispatch", GuardianId = "guardian", Name = "Test" });
+        seed.ClinicWhatsApps.Add(new ClinicWhatsApp { ClinicId = "dispatch", Enabled = true });
+        seed.GuardianWhatsApps.Add(new GuardianWhatsApp { ClinicId = "dispatch", GuardianId = "guardian",
+            Phone = "525555010000", Allowed = true });
+        seed.Consultations.Add(new Consultation { Id = "visit", ClinicId = "dispatch", PatientId = "patient",
+            Status = "Completed", Version = 2 });
+        seed.Prescriptions.Add(new Prescription { Id = "prescription", ClinicId = "dispatch", ConsultationId = "visit", IsFinalized = true });
+        seed.PatientFiles.Add(new PatientFile { Id = fileId, PatientId = "patient", FileName = "prescription.pdf",
+            ContentType = "application/pdf", UploadedBy = "vet" });
+        foreach (var (id, version) in new[] { ("stale", 1), ("current", 2) })
+            seed.WhatsAppDeliveries.Add(new WhatsAppDelivery { Id = id, ClinicId = "dispatch", PatientId = "patient",
+                GuardianId = "guardian", Phone = "525555010000", Kind = "Prescription", ConsultationId = "visit",
+                SourceVersion = version, FileId = fileId, DeduplicationKey = id, DueAtTicks = DateTimeOffset.UtcNow.UtcTicks });
+        await seed.SaveChangesAsync();
+    }
+
+    using var worker = new WhatsAppWorker(services.GetRequiredService<IServiceScopeFactory>(), NullLogger<WhatsAppWorker>.Instance);
+    await worker.StartAsync(CancellationToken.None);
+    try
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        Dictionary<string, string> states;
+        do
+        {
+            await Task.Delay(50);
+            using var scope = services.CreateScope();
+            states = await scope.ServiceProvider.GetRequiredService<ClinicDbContext>().WhatsAppDeliveries.AsNoTracking()
+                .ToDictionaryAsync(item => item.Id, item => item.Status);
+        } while (states.Values.Any(status => status is "Queued" or "Processing") && DateTime.UtcNow < deadline);
+        Check(states["stale"] == "Skipped", "A prescription from an older consultation version must not be dispatched.");
+        Check(states["current"] == "Simulated" && fakeGateway.Sends == 1,
+            "The current finalized prescription must still be dispatched exactly once.");
+    }
+    finally { await worker.StopAsync(CancellationToken.None); }
+}
 Console.WriteLine($"Communication verification passed: {checks} checks (in-memory database and fake Meta transport; no external messages).");
+
+sealed class TestGateway : IWhatsAppGateway
+{
+    public int Sends { get; private set; }
+    public bool Simulated => true;
+    public bool Configured(string clinicId) => true;
+    public Task<string> Send(ClinicWhatsApp settings, WhatsAppDelivery delivery, Clinic clinic, Patient patient,
+        Appointment? appointment, byte[]? pdf, CancellationToken ct)
+    {
+        Sends++;
+        return Task.FromResult("simulated");
+    }
+}
+
+sealed class TestStorage : IPatientFileStorage
+{
+    public Task Write(string key, byte[] content, CancellationToken ct) => throw new NotSupportedException();
+    public Task<Stream> Read(string key, CancellationToken ct) => Task.FromResult<Stream>(new MemoryStream("%PDF-test"u8.ToArray()));
+    public Task Delete(string key, CancellationToken ct) => throw new NotSupportedException();
+}
 
 sealed class StubHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send) : HttpMessageHandler
 {

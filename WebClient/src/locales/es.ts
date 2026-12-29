@@ -120,6 +120,7 @@ export const spanish: Record<string, string> = {
   "Provide an international WhatsApp number and evidence of consent or revocation.": "Indica un número internacional y evidencia de autorización o revocación.",
   "Consent changed. Reload it before saving.": "La autorización cambió. Recárgala antes de guardar.",
   "Permission, appointment or clinic settings no longer allow this message.": "La autorización, la cita o la configuración ya no permiten enviar este mensaje.",
+  "Permission, source record or clinic settings no longer allow this message.": "La autorización, el registro de origen o la configuración ya no permiten enviar este mensaje.",
   "The provider result is uncertain. Verify delivery before resending.": "El resultado del proveedor es incierto. Verifica la entrega antes de reenviar.",
   "Delivery was interrupted. Verify with the recipient before resending.": "El envío fue interrumpido. Verifica con el destinatario antes de reenviar.",
   "The prescription file could not be read from private storage.": "No se pudo leer la receta del almacenamiento privado.",

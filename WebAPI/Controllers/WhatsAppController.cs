@@ -48,6 +48,7 @@ public sealed class WhatsAppController(IClinicMessaging messaging, CurrentClinic
     }
 
     [HttpPost("consultations/{id}/whatsapp-prescription"), RequestSizeLimit(6 * 1024 * 1024)]
+    [RequireClinicRole(ClinicRoles.Veterinarian, ClinicRoles.ClinicAdmin)]
     [EndpointSummary("Queue a finalized prescription PDF for all authorized linked guardians")]
     public async Task<ActionResult<IReadOnlyList<WhatsAppDeliveryResponse>>> Prescription(string id, IFormFile file,
         [FromForm] int expectedVersion, CancellationToken ct)
