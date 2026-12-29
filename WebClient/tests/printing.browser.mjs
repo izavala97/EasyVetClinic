@@ -28,19 +28,28 @@ test('printed prescriptions stay compact without clipping longer medication list
     import { createRoot } from 'react-dom/client'
     import { BrowserRouter, Routes, Route } from 'react-router-dom'
     import { PrescriptionPage } from '/src/pages/PrescriptionPage.tsx'
+    import { SuccessBannerProvider } from '/src/components/SuccessBannerProvider.tsx'
+    import { useSuccessBanner } from '/src/successBanner.ts'
     import { applyTheme } from '/src/themes.ts'
     import i18n from '/src/i18n.ts'
     import '/src/index.css'
     import '/src/App.css'
     applyTheme()
     i18n.changeLanguage(new URLSearchParams(location.search).get('language') || 'en')
-    createRoot(document.getElementById('root')).render(React.createElement(BrowserRouter, null,
+    function NoticeTrigger() {
+      const show = useSuccessBanner()
+      return React.createElement('button', { className: 'print-toolbar',
+        onClick: () => show(i18n.t('All clinical changes saved.')) }, 'Show save notification')
+    }
+    createRoot(document.getElementById('root')).render(React.createElement(SuccessBannerProvider, null,
+      React.createElement(NoticeTrigger),
+      React.createElement(BrowserRouter, null,
       React.createElement('main', { className: 'application-shell' },
         React.createElement('aside', { className: 'sidebar' }, 'Navigation'),
         React.createElement('section', { className: 'workspace' },
           React.createElement(Routes, null,
             React.createElement(Route, { path: '/consultations/:consultationId/prescription',
-              element: React.createElement(PrescriptionPage) }))))))
+              element: React.createElement(PrescriptionPage) })))))))
   `
   const server = await createServer({
     configFile: false, envDir: false, plugins: [{
@@ -104,7 +113,10 @@ test('printed prescriptions stay compact without clipping longer medication list
       await page.goto(`${server.resolvedUrls.local[0]}consultations/visit/prescription?language=${language}`)
       await page.locator('.prescription-medications > li').last().waitFor()
       await page.locator('header img').evaluate(image => image.decode())
+      await page.getByRole('button', { name: 'Show save notification' }).click()
+      await page.locator('.success-banner').waitFor({ state: 'visible' })
       await page.emulateMedia({ media: 'print' })
+      assert.equal(await page.locator('.success-banner').isVisible(), false, 'Save notifications must not be printed')
       await page.evaluate(() => document.fonts.ready)
       const bounds = await page.locator('.veterinary-prescription').boundingBox()
       assert.ok(bounds)
@@ -115,17 +127,21 @@ test('printed prescriptions stay compact without clipping longer medication list
         assert.ok(fontSize >= 14, 'Medication directions must remain at least 10.5pt')
       }
       assert.equal(await page.locator('.prescription-medications > li').count(), count)
-      assert.equal(await page.locator('.print-toolbar').isVisible(), false)
+      assert.equal(await page.locator('.veterinary-prescription .print-toolbar').isVisible(), false)
       assert.equal(await page.locator('.sidebar').isVisible(), false)
       assert.ok(await page.locator('.prescription-signer').isVisible())
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth))
       for (const format of ['Letter', 'A4']) {
+        assert.equal(await page.locator('.success-banner').count(), 1, 'The notification must still be present when generating the PDF')
         const pdf = await page.pdf({ format, margin: { top: '0.5in', right: '0.5in', bottom: '0.5in', left: '0.5in' } })
         const printed = await assertNumberedPages(pdf)
         assert.ok(printed[0].includes('Example Municipality'), 'Prescription PDF must include the clinic locality')
+        assert.ok(printed.every(text => !text.includes(language === 'en'
+          ? 'All clinical changes saved.' : 'Todos los cambios clínicos se guardaron.')), 'PDF must not include the save notification')
         const pages = printed.length
         assert.ok(count === 24 ? pages > 1 : pages === 1, `${language}: ${count} medications on ${format}: ${pages} pages`)
       }
+      await page.emulateMedia({ media: 'screen' })
     }
   }
   assert.deepEqual(failures, [])

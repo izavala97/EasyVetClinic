@@ -642,6 +642,7 @@ nav { display: grid; gap: 5px; } nav a { color: var(--muted); text-decoration: n
   pointer-events: none;
 }
 @media print {
+  .success-banner { display: none; }
   .veterinary-prescription { font-size: 10.5pt; line-height: 1.25; overflow-wrap: anywhere; }
   .veterinary-prescription header { gap: 12px; padding-bottom: 8px; margin-bottom: 10px; font-size: 14pt; break-inside: avoid; }
   .veterinary-prescription header img { width: 48px; height: 48px; }
