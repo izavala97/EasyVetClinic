@@ -622,6 +622,44 @@ test('clinic lifecycle across four workspaces', { timeout: 180000 }, async t => 
     await button(viewer, 'Delete file').click()
     await viewer.waitFor({ state: 'hidden' })
     assert.equal(await admin.locator('button.attachment-row').filter({ hasText: 'Lab results.pdf' }).count(), 0)
+
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64')
+    const gallery = field(admin, 'Choose from gallery')
+    assert.notEqual(await gallery.getAttribute('multiple'), null)
+    await gallery.setInputFiles(['ultrasound-1.png', 'ultrasound-2.png', 'ultrasound-3.png']
+      .map(name => ({ name, mimeType: 'image/png', buffer: png })))
+    await admin.getByText('Files selected: 3').waitFor()
+    await button(admin, 'Save files').click()
+    await admin.getByText('Files saved in this selection: 3').waitFor()
+    const uploaded = await admin.evaluate(async id => (await (await fetch(`/api/patients/${id}/files`)).json()), patientId)
+    for (const name of ['ultrasound-1.png', 'ultrasound-2.png', 'ultrasound-3.png'])
+      assert.equal(uploaded.filter(file => file.fileName === name).length, 1)
+
+    await field(admin, 'Add file').setInputFiles([
+      { name: 'batch-1.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') },
+      { name: 'batch-2.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') },
+      { name: 'batch-3.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') },
+    ])
+    let uploads = 0
+    const failSecond = route => {
+      if (route.request().method() !== 'POST') return route.fallback()
+      uploads++
+      return uploads === 2 ? route.fulfill({ status: 503 }) : route.fallback()
+    }
+    await admin.route('**/api/patients/*/files', failSecond)
+    await button(admin, 'Save files').click()
+    await admin.getByText('Upload stopped at batch-2.pdf.', { exact: false }).waitFor()
+    assert.equal(uploads, 2, 'A failed upload must stop the batch')
+    assert.equal(await button(admin, 'Save files').isDisabled(), true)
+    await admin.getByText('Files saved in this selection: 1').waitFor()
+    await admin.unroute('**/api/patients/*/files', failSecond)
+    await button(admin, 'Cancel').click()
+    await admin.reload()
+    await button(admin, 'Files').click()
+    const afterFailure = await admin.evaluate(async id => (await (await fetch(`/api/patients/${id}/files`)).json()), patientId)
+    assert.equal(afterFailure.filter(file => file.fileName === 'batch-1.pdf').length, 1)
+    assert.equal(afterFailure.filter(file => file.fileName === 'batch-2.pdf' || file.fileName === 'batch-3.pdf').length, 0)
+
     const attachment = field(vet, 'Add file')
     assert.deepEqual((await attachment.getAttribute('accept')).split(',').sort(), ['application/pdf', 'image/jpeg', 'image/png'])
     await attachment.setInputFiles({ name: 'study.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') })
