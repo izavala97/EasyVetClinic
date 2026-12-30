@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using EasyVetClinic.Api.Data;
+using EasyVetClinic.Api.Models;
 using EasyVetClinic.Api.Services;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -18,12 +19,74 @@ void Check(bool valid, string message)
     checks++;
 }
 
+var measurement = new WeightRecord { Value = 0.125m, Unit = "kg", MeasuredOn = new DateOnly(2026, 12, 4) };
+Check(measurement.LatestWeight("", null) == "0.125 kg" &&
+    measurement.LatestWeight("0.1 kg", measurement.MeasuredOn) == "0.125 kg",
+    "A first or same-day measurement must retain all three decimals in the patient summary.");
+Check(measurement.LatestWeight("0.15 kg", measurement.MeasuredOn.AddDays(1)) == "0.15 kg",
+    "Entering a historical weight cannot replace a more recent measurement.");
+
+var bill = new BillingAccount { Status = "Open", Total = 100m };
+bill.Payments.Add(new AccountPayment { Kind = "Payment", Amount = 40m });
+Check(bill.PaymentState() == (40m, 60m, "PartiallyPaid"), "A partial payment must reduce the open balance.");
+bill.Status = "Voided";
+Check(bill.PaymentState() == (40m, 0m, "PartiallyPaid"), "Voiding must remove the debt without losing payments.");
+bill.Status = "Closed";
+bill.Payments.Add(new AccountPayment { Kind = "Payment", Amount = 60m });
+bill.Payments.Add(new AccountPayment { Kind = "Refund", Amount = 15.75m });
+Check(bill.PaymentState() == (84.25m, 0m, "PartiallyRefunded"), "A partial refund must not create new debt.");
+bill.Payments.Add(new AccountPayment { Kind = "Refund", Amount = 84.25m });
+Check(bill.PaymentState() == (0m, 0m, "Refunded") && new BillingAccount { Status = "Closed" }.PaymentState() == (0m, 0m, "NoCharge"),
+    "Fully refunded and complimentary accounts must have zero balance but distinct histories.");
+
+var unsigned = new ConsentContent("surgical-consent", 1, "en", "Reviewed terms", "Clinic", null, "", "forest",
+    null, "guardian", [], "", "Representative", false, null, null);
+int[][] guardianInk = [[10, 10, 40, 80, 120, 40]];
+int[][] clinicInk = [[30, 15, 52, 65, 105, 32]];
+var guardianOnly = unsigned with { Acknowledged = true, GuardianSignature = guardianInk };
+var signed = guardianOnly with { ClinicSignature = clinicInk };
+Check(unsigned.HasValidSignatures() && !(signed with { Acknowledged = false }).HasValidSignatures(),
+    "A paper copy cannot carry signatures without acknowledgment.");
+Check(signed.HasValidSignatures() && !guardianOnly.HasValidSignatures() && !(signed with { GuardianSignature = null }).HasValidSignatures(),
+    "Both signers are required for an electronic surgical consent.");
+Check((guardianOnly with { DocumentType = "privacy-policy" }).HasValidSignatures() &&
+    !(signed with { DocumentType = "privacy-policy" }).HasValidSignatures(),
+    "Privacy acknowledgment must contain only the guardian's signature.");
+Check(!(signed with { GuardianSignature = [[5, 5, 5, 5]] }).HasValidSignatures() &&
+    !(signed with { ClinicSignature = [[10, 20, 90]] }).HasValidSignatures() &&
+    !(signed with { GuardianSignature = [[10, 20, 601, 50]] }).HasValidSignatures(),
+    "Accidental taps, incomplete coordinates and out-of-bounds strokes must not count as a signature.");
+
+var dispatchTime = DateTimeOffset.Parse("2030-06-01T12:00:00Z");
+var bookedPatient = new Patient { ClinicId = "clinic", Id = "patient" };
+var booking = new Appointment { ClinicId = "clinic", Id = "visit", PatientId = "patient", StartsAt = dispatchTime.AddMinutes(30) };
+var reminder = new WhatsAppDelivery { ClinicId = "clinic", AppointmentId = booking.Id, PatientId = bookedPatient.Id,
+    Kind = "AppointmentReminder", SourceVersion = booking.Version, DueAtTicks = dispatchTime.UtcTicks };
+Check(reminder.MatchesScheduledVisit(bookedPatient, booking, dispatchTime.AddMinutes(5)) &&
+    !reminder.MatchesScheduledVisit(bookedPatient, booking, dispatchTime.AddMinutes(5).AddTicks(1)),
+    "The reminder grace period includes five minutes and not one tick more.");
+bookedPatient.IsActive = false;
+Check(!reminder.MatchesScheduledVisit(bookedPatient, booking, dispatchTime), "Patient deactivation invalidates an otherwise current reminder.");
+bookedPatient.IsActive = true;
+booking.PatientId = "replacement";
+Check(!reminder.MatchesScheduledVisit(bookedPatient, booking, dispatchTime), "A reassigned appointment must not notify the previous patient.");
+booking.PatientId = bookedPatient.Id;
+booking.Version++;
+Check(!reminder.MatchesScheduledVisit(bookedPatient, booking, dispatchTime), "A rescheduled appointment invalidates an earlier job.");
+
+Console.WriteLine($"Workflow unit checks passed: {checks}");
+checks = 0;
+
 await using (var documentsDb = new ClinicDbContext(new DbContextOptionsBuilder<ClinicDbContext>().UseSqlite("Data Source=:memory:").Options))
 {
     await documentsDb.Database.OpenConnectionAsync();
     await documentsDb.Database.EnsureCreatedAsync();
     documentsDb.Clinics.AddRange(new Clinic { Id = "templates-first" }, new Clinic { Id = "templates-second" });
     await documentsDb.SaveChangesAsync();
+    using var sealer = new ConsentSeal();
+    var (publicKey, signature) = sealer.Sign("Reviewed wording");
+    Check(ConsentSeal.Verify("Reviewed wording", publicKey, signature) &&
+        !ConsentSeal.Verify("Changed wording", publicKey, signature), "A document seal must bind the exact archived version.");
     var documents = new ClinicDocuments(documentsDb);
     var ct = CancellationToken.None;
     var initial = await documents.List("templates-first", ct);
@@ -33,7 +96,7 @@ await using (var documentsDb = new ClinicDbContext(new DbContextOptionsBuilder<C
         "Viewing templates must not persist defaults.");
 
     foreach (var type in new[] { "hospitalization", "surgical-consent", "grooming", "euthanasia",
-        "boarding-contract", "discharge", "health-certificate", "medical-report" })
+        "boarding-contract", "discharge", "privacy-policy", "health-certificate", "medical-report" })
     {
         Check(!await documents.Save("templates-first", type, new("Rejected creation", 1), "editor", ct),
             $"{type}: a stale creation must not overwrite an absent template.");
@@ -193,12 +256,13 @@ foreach (var failure in new[] { (HttpStatusCode.BadRequest, "{}", false), (HttpS
     catch (WhatsAppSendException ex) { Check(ex.Uncertain == failure.Item3, "Distinguish known rejection from uncertain submission."); }
 }
 
-await using (var connection = new SqliteConnection("Data Source=:memory:"))
+// Keep the in-memory database alive, but never share a connection between the worker and the observer.
+await using (var connection = new SqliteConnection($"Data Source=dispatch-{Guid.NewGuid():N};Mode=Memory;Cache=Shared;Pooling=False"))
 {
     await connection.OpenAsync();
     var fakeGateway = new TestGateway();
     await using var services = new ServiceCollection()
-        .AddDbContext<ClinicDbContext>(options => options.UseSqlite(connection))
+        .AddDbContext<ClinicDbContext>(options => options.UseSqlite(connection.ConnectionString))
         .AddSingleton<IWhatsAppGateway>(fakeGateway)
         .AddSingleton<IPatientFileStorage, TestStorage>()
         .BuildServiceProvider();
@@ -210,7 +274,12 @@ await using (var connection = new SqliteConnection("Data Source=:memory:"))
         seed.Clinics.Add(new Clinic { Id = "dispatch", Name = "Test" });
         seed.Guardians.Add(new Guardian { Id = "guardian", ClinicId = "dispatch", Name = "Test" });
         seed.Patients.Add(new Patient { Id = "patient", ClinicId = "dispatch", GuardianId = "guardian", Name = "Test" });
-        seed.ClinicWhatsApps.Add(new ClinicWhatsApp { ClinicId = "dispatch", Enabled = true });
+        seed.Patients.Add(new Patient { Id = "inactive", ClinicId = "dispatch", GuardianId = "guardian", IsActive = false });
+        seed.Appointments.Add(new Appointment { Id = "upcoming", ClinicId = "dispatch", PatientId = "inactive", StartsAt = DateTimeOffset.UtcNow.AddMinutes(30) });
+        seed.ClinicWhatsApps.Add(new ClinicWhatsApp { ClinicId = "dispatch", Enabled = true, AppointmentReminders = true });
+        seed.WhatsAppDeliveries.Add(new WhatsAppDelivery { Id = "inactive-reminder", ClinicId = "dispatch", PatientId = "inactive",
+            GuardianId = "guardian", Phone = "525555010000", Kind = "AppointmentReminder", AppointmentId = "upcoming",
+            SourceVersion = 1, DeduplicationKey = "inactive-reminder", DueAtTicks = DateTimeOffset.UtcNow.UtcTicks });
         seed.GuardianWhatsApps.Add(new GuardianWhatsApp { ClinicId = "dispatch", GuardianId = "guardian",
             Phone = "525555010000", Allowed = true });
         seed.Consultations.Add(new Consultation { Id = "visit", ClinicId = "dispatch", PatientId = "patient",
@@ -239,6 +308,7 @@ await using (var connection = new SqliteConnection("Data Source=:memory:"))
                 .ToDictionaryAsync(item => item.Id, item => item.Status);
         } while (states.Values.Any(status => status is "Queued" or "Processing") && DateTime.UtcNow < deadline);
         Check(states["stale"] == "Skipped", "A prescription from an older consultation version must not be dispatched.");
+        Check(states["inactive-reminder"] == "Skipped", "Inactive patients must not receive queued appointment reminders.");
         Check(states["current"] == "Simulated" && fakeGateway.Sends == 1,
             "The current finalized prescription must still be dispatched exactly once.");
     }

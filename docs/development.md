@@ -63,14 +63,14 @@ Run the API checks from the root (PowerShell 7; isolated temporary databases and
 .\scripts\test-commerce.ps1
 ```
 
-Run .NET builds and API scripts sequentially to avoid parallel output-file collisions. The clinical script also runs in-memory communication checks with fake Meta transport; no external messages are sent. These include document-template service tests for all eight types: persistence, clinic isolation, version conflicts and clearing saved wording. The commerce script runs a populated SQLite upgrade regression. These checks do not substitute for real Azure SQL/Blob Storage or Meta recipient verification. Both deployment workflows run [verification](../.github/workflows/verify.yml) before publishing.
+Run .NET builds and API scripts sequentially to avoid parallel output-file collisions. The clinical script also runs in-memory communication checks with fake Meta transport; no external messages are sent. It covers all nine template types, isolated consent history, idempotency, stale wording, ink validation and verification after a template change. The commerce script runs a populated SQLite upgrade regression. These checks do not substitute for real Azure SQL/Blob Storage or Meta recipient verification. Both deployment workflows run [verification](../.github/workflows/verify.yml) before publishing.
 
-For focused document-template checks, run these independently (from the repository root):
+For focused workflow checks, run these independently (from the repository root). `CommunicationCheck` runs pure .NET rules for weight summaries, balances, signature requirements and reminder eligibility before the in-memory tests. The client suite covers count corrections, checkout queues, SKU matching and consent editing.
 
 ```powershell
 dotnet run --project scripts\CommunicationCheck
 Set-Location WebClient
-node --experimental-strip-types --test tests\documentTemplates.test.mjs
+node --experimental-strip-types --test tests\commerce.test.mjs tests\documentTemplates.test.mjs
 npm run test:printing
 ```
 

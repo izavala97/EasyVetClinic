@@ -67,6 +67,7 @@ export function AppointmentsPage() {
       await ensureSuccess(response)
       const updated = await response.json() as ScheduleAppointment
       setSelected(updated); setAppointments(items => items.map(item => item.id === updated.id ? updated : item))
+      setMonth(date.slice(0, 7))
       showSuccess(t('Appointment updated.'))
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Appointment could not be saved.') }
     finally { setPending(false) }
@@ -104,6 +105,7 @@ export function AppointmentsPage() {
         {!appointments.length && <p>{t("No appointments this month.")}</p>}
       </section>
       {selected ? <section className="panel"><h2>{selected.patientName}</h2>
+        {selected.patientActive === false && <p className="notice">{t("Inactive patient")} · <Link to={`/patients/${selected.patientId}`}>{t("Clinical record")}</Link></p>}
         {selected.consultationId ? <Link className="secondary-action" to={`/consultations/${selected.consultationId}`}>{canStart && selected.status === 'InProgress' ? t("Resume consultation") : t("Open linked consultation")}</Link> :
           <form onSubmit={event => void save(event)}><fieldset disabled={pending}>
             <label>{t("Date")}<input type="date" value={date} required onChange={event => setDate(event.target.value)} /></label>
@@ -115,9 +117,9 @@ export function AppointmentsPage() {
               {appointmentReasons.map(value => <option value={value} key={value}>{t(value)}</option>)}</select></label>
             <label>{t("Status")}<select value={selected.status} onChange={event => setSelected({ ...selected, status: event.target.value })}>
               {['Scheduled', 'CheckedIn', 'Cancelled', 'NoShow'].map(value => <option value={value} key={value}>{t(value)}</option>)}</select></label>
-            <button className="primary-action" type="submit">{t("Save appointment")}</button>
+            <button className="primary-action" type="submit" disabled={selected.patientActive === false && !['Cancelled', 'NoShow'].includes(selected.status)}>{t("Save appointment")}</button>
           </fieldset></form>}
-        {canStart && !selected.consultationId && ['Scheduled', 'CheckedIn', 'InProgress'].includes(selected.status) &&
+        {canStart && selected.patientActive !== false && !selected.consultationId && ['Scheduled', 'CheckedIn', 'InProgress'].includes(selected.status) &&
           <button className="secondary-action" type="button" disabled={pending} onClick={() => void start()}>{t("Start consultation")}</button>}
       </section> : <p>{t("Select an appointment.")}</p>}
     </section>

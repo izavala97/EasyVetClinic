@@ -18,21 +18,28 @@ public sealed class BillingController(ClinicDbContext db, CurrentClinic clinic) 
     private string ClinicId => clinic.Id;
 
     [HttpGet]
-    public async Task<ActionResult<IReadOnlyList<BillingAccountSummary>>> GetAccounts([FromQuery] string? consultationId)
+    public async Task<ActionResult<IReadOnlyList<BillingAccountSummary>>> GetAccounts(
+        [FromQuery] string? consultationId, [FromQuery] bool includePending = false)
     {
         if (consultationId is not null && !await db.Consultations.AsNoTracking()
             .AnyAsync(item => item.ClinicId == ClinicId && item.Id == consultationId))
             return NotFound(new { error = "Consultation not found in this clinic." });
-        var accounts = await db.BillingAccounts.AsNoTracking()
-            .AsSplitQuery()
+        var query = db.BillingAccounts.AsNoTracking()
             .Where(account => account.ClinicId == ClinicId)
-            .Where(account => consultationId == null || account.ConsultationId == consultationId)
-            .Include(account => account.Lines)
-            .Include(account => account.Payments)
-            .OrderByDescending(account => account.CreatedAt.ToString())
-            .Take(200)
-            .ToListAsync();
-        var patients = await db.Patients.AsNoTracking().Where(patient => patient.ClinicId == ClinicId)
+            .Where(account => consultationId == null || account.ConsultationId == consultationId);
+        var ordered = db.Database.IsSqlite()
+            ? query.OrderByDescending(account => account.CreatedAt.ToString())
+            : query.OrderByDescending(account => account.CreatedAt);
+        var recent = ordered.ThenByDescending(account => account.Id).Take(200);
+        var results = includePending
+            ? ordered.Where(account => account.Status == "Draft" || account.Status == "Open" ||
+                account.Status == "Closed" && account.Lines.Any(line =>
+                    line.ItemType == "Product" && line.FulfilledQuantity < line.Quantity) ||
+                recent.Select(item => item.Id).Contains(account.Id))
+            : recent;
+        var accounts = await results.AsSplitQuery().Include(account => account.Lines).Include(account => account.Payments).ToListAsync();
+        var patientIds = accounts.Select(account => account.PatientId).OfType<string>().Distinct().ToArray();
+        var patients = await db.Patients.AsNoTracking().Where(patient => patient.ClinicId == ClinicId && patientIds.Contains(patient.Id))
             .ToDictionaryAsync(patient => patient.Id, patient => patient.Name);
         return Ok(accounts.Select(account => ToSummary(account, patients.GetValueOrDefault(account.PatientId ?? string.Empty))));
     }
@@ -207,11 +214,12 @@ public sealed class BillingController(ClinicDbContext db, CurrentClinic clinic) 
         var account = await LoadAccount(id);
         if (account is null) return NotFound();
         if (account.Version != request.ExpectedVersion) return VersionConflict(account);
-        if (account.Status != "Draft" || account.Lines.Count == 0)
+        if ((account.Status != "Draft" && !(account.Status == "Open" && account.Total == 0)) || account.Lines.Count == 0)
             return Conflict(new { error = "Only a non-empty draft account can be opened." });
         account.Total = RecalculateTotal(account);
-        account.Status = "Open";
-        account.OpenedAt = DateTimeOffset.UtcNow;
+        account.Status = account.Total == 0 ? "Closed" : "Open";
+        account.OpenedAt ??= DateTimeOffset.UtcNow;
+        if (account.Total == 0) account.ClosedAt = DateTimeOffset.UtcNow;
         account.Version++;
         account.UpdatedAt = DateTimeOffset.UtcNow;
         if (!await SaveAccount(account)) return VersionConflict(account);
@@ -244,7 +252,7 @@ public sealed class BillingController(ClinicDbContext db, CurrentClinic clinic) 
         }
         if (account.Version != request.ExpectedVersion) return VersionConflict(account);
         if (account.Status != "Open") return Conflict(new { error = "Payments can only be recorded on open accounts." });
-        var paid = NetPaid(account);
+        var paid = account.PaymentState().NetPaid;
         var amount = decimal.Round(request.Amount, 2);
         if (amount > account.Total - paid) return Conflict(new { error = "Payment exceeds the account balance." });
         account.Payments.Add(new AccountPayment
@@ -284,7 +292,7 @@ public sealed class BillingController(ClinicDbContext db, CurrentClinic clinic) 
         if (account.Status is not ("Closed" or "Voided"))
             return Conflict(new { error = "Refunds can only be recorded for closed or voided accounts." });
         var amount = decimal.Round(request.Amount, 2);
-        if (amount > NetPaid(account)) return Conflict(new { error = "Refund exceeds the unrefunded payment amount." });
+        if (amount > account.PaymentState().NetPaid) return Conflict(new { error = "Refund exceeds the unrefunded payment amount." });
         account.Payments.Add(new AccountPayment
         {
             Id = Guid.NewGuid().ToString(), ClinicId = ClinicId, Kind = "Refund",
@@ -389,8 +397,6 @@ public sealed class BillingController(ClinicDbContext db, CurrentClinic clinic) 
 
     private static bool CanEdit(BillingAccount account) => account.Status == "Draft";
     private static decimal RecalculateTotal(BillingAccount account) => decimal.Round(account.Lines.Sum(line => line.LineTotal), 2);
-    private static decimal NetPaid(BillingAccount account) =>
-        account.Payments.Sum(payment => payment.Kind == "Refund" ? -payment.Amount : payment.Amount);
     private static bool ValidMoney(decimal amount) => amount > 0 && amount <= 9999999999999999.99m && decimal.Round(amount, 2) == amount;
     private static bool ValidKey(string value) => !string.IsNullOrWhiteSpace(value) && value.Trim().Length <= 100;
     private static bool ValidMethod(string value) => value is "Cash" or "Card" or "Transfer";
@@ -405,12 +411,9 @@ public sealed class BillingController(ClinicDbContext db, CurrentClinic clinic) 
 
     private static BillingAccountSummary ToSummary(BillingAccount account, string? patientName = null)
     {
-        var netPaid = NetPaid(account);
-        var paymentStatus = netPaid <= 0 ? account.Payments.Any(payment => payment.Kind == "Refund") ? "Refunded" : "Unpaid"
-            : account.Payments.Any(payment => payment.Kind == "Refund") ? "PartiallyRefunded"
-            : netPaid < account.Total ? "PartiallyPaid" : "Paid";
+        var (netPaid, balanceDue, paymentStatus) = account.PaymentState();
         return new BillingAccountSummary(account.Id, account.PatientId, patientName, account.ConsultationId,
-            account.Currency, account.Status, paymentStatus, account.Total, netPaid, account.Total - netPaid,
+            account.Currency, account.Status, paymentStatus, account.Total, netPaid, balanceDue,
             account.Version, account.CreatedAt, account.UpdatedAt, account.OpenedAt, account.ClosedAt, account.VoidReason,
             account.Lines.OrderBy(line => line.Id).Select(line => new AccountLineSummary(line.Id, line.CatalogItemId,
                 line.ItemType, line.NameSnapshot, line.SkuSnapshot, line.UnitSnapshot, line.CatalogVersion,

@@ -54,9 +54,7 @@ public sealed class WhatsAppWorker(IServiceScopeFactory scopes, ILogger<WhatsApp
                     item.PatientGuardians.Any(link => link.GuardianId == job.GuardianId)), ct);
             var appointment = job.AppointmentId is null ? null : await db.Appointments.AsNoTracking()
                 .SingleOrDefaultAsync(item => item.ClinicId == job.ClinicId && item.Id == job.AppointmentId, ct);
-            var validAppointment = job.AppointmentId is null ||
-                appointment is { Status: "Scheduled" } && appointment.Version == job.SourceVersion &&
-                appointment.StartsAt > now && (job.Kind != "AppointmentReminder" || job.DueAtTicks >= now.AddMinutes(-5).UtcTicks);
+            var validAppointment = job.AppointmentId is null || job.MatchesScheduledVisit(patient, appointment, now);
             var validPrescription = job.Kind != "Prescription" || job.ConsultationId is not null &&
                 await db.Consultations.AsNoTracking().AnyAsync(item => item.ClinicId == job.ClinicId &&
                     item.Id == job.ConsultationId && item.PatientId == job.PatientId && item.Status == "Completed" &&

@@ -6,6 +6,11 @@ namespace EasyVetClinic.Api.Data;
 public sealed class SqlServerClinicDbContext(DbContextOptions<SqlServerClinicDbContext> options)
     : ClinicDbContext(options)
 {
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        base.OnModelCreating(modelBuilder);
+        modelBuilder.Entity<WeightRecord>().Property(record => record.Value).HasPrecision(19, 3);
+    }
 }
 
 public sealed class SqlServerClinicDbContextFactory : IDesignTimeDbContextFactory<SqlServerClinicDbContext>

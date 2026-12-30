@@ -153,7 +153,7 @@ test('bilingual document defaults, clinic customization and confirmed generic re
   const entry = `
     import React from 'react'
     import { createRoot } from 'react-dom/client'
-    import { BrowserRouter, Routes, Route } from 'react-router-dom'
+    import { createBrowserRouter, RouterProvider } from 'react-router-dom'
     import { ClinicDocumentSettings } from '/src/components/ClinicDocumentSettings.tsx'
     import { DocumentDraftPage } from '/src/pages/DocumentDraftPage.tsx'
     import { HealthCertificatePage } from '/src/pages/HealthCertificatePage.tsx'
@@ -167,11 +167,12 @@ test('bilingual document defaults, clinic customization and confirmed generic re
     createRoot(document.getElementById('root')).render(
       h(AuthenticationContext.Provider, { value: { currentUser: { objectId: 'vet', displayName: 'Example Representative', role: 'Veterinarian' } } },
         h(SuccessBannerContext.Provider, { value: () => {} },
-          h(BrowserRouter, null, h(Routes, null,
-            h(Route, { path: '/settings', element: h(ClinicDocumentSettings) }),
-            h(Route, { path: '/patients/:patientId/forms/:formId', element: h(DocumentDraftPage) }),
-            h(Route, { path: '/patients/:patientId/health-certificate', element: h(HealthCertificatePage) }),
-            h(Route, { path: '/consultations/:consultationId/report', element: h(DocumentDraftPage) }))))))
+          h(RouterProvider, { router: createBrowserRouter([
+            { path: '/settings', element: h(ClinicDocumentSettings) },
+            { path: '/patients/:patientId/forms/:formId', element: h(DocumentDraftPage) },
+            { path: '/patients/:patientId/health-certificate', element: h(HealthCertificatePage) },
+            { path: '/consultations/:consultationId/report', element: h(DocumentDraftPage) },
+          ]) }))))
   `
   const server = await createServer({
     configFile: false, envDir: false, plugins: [{
@@ -199,12 +200,23 @@ test('bilingual document defaults, clinic customization and confirmed generic re
   const { templateTypes, genericDocumentClauses } = await import('../src/documentTemplates.ts')
   const templates = templateTypes.map(({ id }) => ({ documentType: id, clauses: '', version: 0, updatedAt: null }))
   const saves = []
+  const issued = []
+  await page.addInitScript(() => { window.print = () => { window.printed = !!document.querySelector('.consent-stamp') } })
   await page.route('https://clinic.example.test/logo.svg', route => route.fulfill({
+    headers: { 'access-control-allow-origin': '*' },
     contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="84" height="84"><rect width="84" height="84" fill="teal"/></svg>',
   }))
   await page.route('**/api/**', route => {
     const request = route.request()
     const path = new URL(request.url()).pathname
+    if (path === '/api/patients/patient/consents' && request.method() === 'POST') {
+      const { id, content } = request.postDataJSON()
+      const template = templates.find(item => item.documentType === content.documentType)
+      const summary = { id, documentType: content.documentType, version: 1, guardianName: content.fields.Guardian,
+        recordedBy: 'Example Representative', isSigned: content.acknowledged, issuedAt: '2026-12-21T17:00:00Z' }
+      issued.push(content)
+      return route.fulfill({ status: 201, json: { summary, content, approvedClauses: !!template.clauses, fingerprint: 'f'.repeat(64) } })
+    }
     if (path === '/api/clinic/document-templates') return route.fulfill({ json: templates })
     if (path.startsWith('/api/clinic/document-templates/')) {
       const type = path.split('/').at(-1)
@@ -220,12 +232,12 @@ test('bilingual document defaults, clinic customization and confirmed generic re
       name: 'Example Veterinary Clinic', description: 'Companion animal medicine and surgery',
       address: '123 Example Street, City Center', addressState: 'Jalisco', addressCountry: 'MX',
       addressLocality: 'Example Municipality',
-      logoUrl: 'https://clinic.example.test/logo.svg', timeZoneId: 'UTC',
+      logoUrl: 'https://clinic.example.test/logo.svg', timeZoneId: 'UTC', theme: 'forest',
     } })
     if (path === '/api/patients/patient') return route.fulfill({ json: {
       id: 'patient', name: 'Example patient', guardianName: 'Example Patient Guardian', guardianPhone: '5550100000',
       species: 'Canine', breed: 'Mixed', sex: 'Female', dateOfBirth: '2022-01-01', color: 'Brown', weight: '12 kg',
-      guardianId: 'guardian', guardians: [{ id: 'guardian', address: '456 Example Avenue, Central neighborhood',
+      guardianId: 'guardian', guardians: [{ id: 'guardian', name: 'Example Patient Guardian', phone: '5550100000', address: '456 Example Avenue, Central neighborhood',
         addressState: 'Jalisco', addressCountry: 'MX', phoneCountry: 'MX', phoneCountryConfirmed: true, identityNumber: 'TEST-ID-001' }],
     } })
     if (path === '/api/clinicians' || path.endsWith('/vaccinations')) return route.fulfill({ json: [] })
@@ -300,6 +312,18 @@ test('bilingual document defaults, clinic customization and confirmed generic re
           await admission.fill('2026-03-08')
           assert.equal(await nights.inputValue(), '3')
         }
+        if (id !== 'medical-report') {
+          assert.equal(await page.locator('.empty-print-field').isVisible(), true)
+          await page.emulateMedia({ media: 'print' })
+          assert.equal(await page.locator('.consent-in-progress article').isVisible(), false, 'Unissued drafts must not masquerade as issued printouts')
+          await page.emulateMedia({ media: 'screen' })
+          await page.getByRole('button', { name: language === 'en' ? 'Print document' : 'Imprimir documento', exact: true }).click()
+          await page.waitForFunction(() => window.printed)
+          assert.equal(issued.at(-1).documentType, id)
+          assert.equal(issued.at(-1).language, language)
+          assert.ok(issued.at(-1).logo, 'The archived header must contain a snapshot, not a live URL')
+          assert.equal(issued.at(-1).acknowledged, false)
+        }
         await page.emulateMedia({ media: 'print' })
         await page.evaluate(() => document.fonts.ready)
         assert.equal(await page.locator('.document-clauses').evaluate(element => getComputedStyle(element).display), 'block')
@@ -337,7 +361,7 @@ test('bilingual document defaults, clinic customization and confirmed generic re
         }
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth))
         await page.emulateMedia({ media: 'screen' })
-        if (id !== 'medical-report') assert.equal(await page.locator('.empty-print-field').isVisible(), true)
+        if (id !== 'medical-report') assert.equal(await page.locator('.consent-sheet input').count(), 0)
       } else {
         await page.emulateMedia({ media: 'print' })
         assert.equal(await page.locator('.print-review-notice').isVisible(), false)
@@ -363,13 +387,17 @@ test('bilingual document defaults, clinic customization and confirmed generic re
   await page.goto(`${base}settings`)
   const editor = page.getByRole('textbox', { name: 'Approved clinic clauses', exact: true })
   await editor.getByText(surgical.clauses, { exact: true }).waitFor()
+  const templateSelector = page.getByRole('combobox', { name: /Document type/ })
+  await templateSelector.selectOption('privacy-policy')
+  await editor.fill('Unsaved privacy review.')
+  await templateSelector.selectOption('surgical-consent')
   await page.getByRole('combobox', { name: /Generic template language/ }).selectOption('es')
   page.once('dialog', dialog => dialog.dismiss())
   await page.getByRole('button', { name: 'Restore generic template', exact: true }).click()
   assert.equal(await editor.textContent(), surgical.clauses)
   page.once('dialog', dialog => dialog.accept())
   await page.getByRole('button', { name: 'Restore generic template', exact: true }).click()
-  await editor.getByText('Representación y antecedentes.', { exact: true }).waitFor()
+  await editor.getByText('Alcance.', { exact: true }).waitFor()
   assert.equal(saves.length, 0, 'Restoring in the editor must not persist until Save')
   await Promise.all([
     page.waitForResponse(response => response.url().endsWith('/api/clinic/document-templates') && response.request().method() === 'GET'),
@@ -378,11 +406,13 @@ test('bilingual document defaults, clinic customization and confirmed generic re
   assert.equal(saves.length, 1)
   assert.equal(saves[0].clauses, genericDocumentClauses('surgical-consent', 'es'))
   assert.equal(saves[0].expectedVersion, 3)
+  await templateSelector.selectOption('privacy-policy')
+  await editor.getByText('Unsaved privacy review.').waitFor()
   await page.getByRole('combobox', { name: /Document type/ }).selectOption('hospitalization')
-  await page.getByRole('textbox', { name: 'Approved clinic clauses', exact: true }).getByText('Authority and information.', { exact: true }).waitFor()
+  await page.getByRole('textbox', { name: 'Approved clinic clauses', exact: true }).getByText('Admission.', { exact: true }).waitFor()
   for (const language of ['en', 'es']) {
     await page.goto(`${base}patients/patient/forms/surgical-consent?language=${language}`)
-    await page.locator('.approved-clauses').getByText('Representación y antecedentes.', { exact: true }).waitFor()
+    await page.locator('.approved-clauses').getByText('Alcance.', { exact: true }).waitFor()
     assert.equal(await page.locator('.approved-clauses [contenteditable]').count(), 0)
   }
   const hospitalization = templates.find(item => item.documentType === 'hospitalization')
@@ -392,9 +422,10 @@ test('bilingual document defaults, clinic customization and confirmed generic re
   await page.locator('.approved-clauses').getByText('Detailed clause 40.', { exact: true }).waitFor()
   const additional = page.getByRole('textbox', { name: 'Additional information', exact: true })
   await additional.fill('Emergency contact and authorized spending limit recorded for this patient.')
+  await page.getByRole('button', { name: 'Print document', exact: true }).click()
+  await page.waitForFunction(() => window.printed)
   await page.emulateMedia({ media: 'print' })
-  assert.equal(await additional.isVisible(), true, 'Entered additional information must be printed')
-  assert.equal(await additional.textContent(), 'Emergency contact and authorized spending limit recorded for this patient.')
+  assert.equal(issued.at(-1).additionalInformation, 'Emergency contact and authorized spending limit recorded for this patient.')
   assert.equal(await page.locator('.approved-clauses ol li').count(), 40)
   for (const format of ['Letter', 'A4']) {
     const pdf = await page.pdf({ format, margin: { top: '0.5in', right: '0.5in', bottom: '0.5in', left: '0.5in' } })
@@ -404,5 +435,32 @@ test('bilingual document defaults, clinic customization and confirmed generic re
     assert.ok(printed[0].includes('Emergency contact and authorized spending limit recorded for this patient.'))
   }
   assert.ok(await page.locator('.compact-document').evaluate(element => element.scrollHeight <= element.clientHeight + 1))
+  await page.emulateMedia({ media: 'screen' })
+  for (const language of ['en', 'es']) {
+    const es = language === 'es'
+    await page.goto(`${base}patients/patient/forms/privacy-policy?language=${language}`)
+    await page.getByLabel(es ? 'Contacto para privacidad' : 'Privacy contact', { exact: true }).fill('Office 12')
+    await page.getByLabel(es ? 'Plazo o criterios de conservación' : 'Retention period or criteria').fill('Policy A')
+    await page.getByRole('button', { name: es ? 'Revisar y firmar' : 'Review and sign' }).click()
+    const pad = page.locator('.signature-pad svg')
+    await pad.scrollIntoViewIfNeeded()
+    const box = await pad.boundingBox()
+    await page.mouse.move(box.x + 10, box.y + 30)
+    await page.mouse.down()
+    await page.mouse.move(box.x + 110, box.y + 48, { steps: 10 })
+    await page.mouse.up()
+    await page.getByRole('checkbox').check()
+    await page.getByRole('button', { name: es ? 'Guardar e imprimir' : 'Save and print' }).click()
+    await page.waitForFunction(() => window.printed)
+    assert.equal(issued.at(-1).acknowledged, true)
+    assert.ok(issued.at(-1).guardianSignature[0].length >= 4)
+    await page.emulateMedia({ media: 'print' })
+    await page.locator('.document-signature-block svg polyline').waitFor()
+    const text = (await assertNumberedPages(await page.pdf({ format: 'Letter' }))).join(' ')
+    assert.ok(text.includes(es ? 'Firmado en pantalla' : 'Signed on screen'))
+    assert.ok(text.includes('Office 12') && text.includes('Policy A'))
+    assert.ok(!text.includes('TEST-ID-001') && !text.includes('456 Example Avenue'))
+    await page.emulateMedia({ media: 'screen' })
+  }
   assert.deepEqual(failures, [])
 })

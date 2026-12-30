@@ -285,6 +285,7 @@ try {
         amount = 5; method = 'Card'; idempotencyKey = 'refund-1'; expectedVersion = $version; note = 'Customer refund'
     } $clinicA.id 200
     Assert-Value ($account.status -eq 'Closed' -and $account.paymentStatus -eq 'PartiallyRefunded' -and $account.amountPaid -eq 39) 'Refund must be recorded separately from account status.'
+    Assert-Value ($account.balanceDue -eq 0) 'A refund cannot create new debt on a closed receipt.'
     $receipt = Invoke-Api $admin "billing/accounts/$($account.id)" 'GET' $null $clinicA.id
     Assert-Value ($receipt.lines.Count -eq 2 -and $receipt.payments.Count -eq 3 -and $receipt.currency -eq 'USD') 'Account detail must serve a stable receipt and payment history.'
     $cashPayment = $receipt.payments | Where-Object { $_.method -eq 'Cash' }
@@ -445,6 +446,28 @@ try {
     $dispenseMovements = @(Invoke-Api $vet "inventory/movements?productId=$($dispenseProduct.id)" 'GET' $null $clinicA.id)
     Assert-Value ($dispenseStock.stockOnHand -eq 2 -and $dispenseMovements.Count -eq 3) 'Later draft fulfillment must deduct only new lines and retries must not duplicate movements.'
 
+    $count = @{ productId = $dispenseProduct.id; movementType = 'Adjustment'; quantityChange = 1.001
+        expectedVersion = $dispenseStock.version; reason = 'Shelf count'; idempotencyKey = 'count-1' }
+    $null = Invoke-Api $admin 'inventory/adjustments' 'POST' $count $clinicA.id
+    $retryCount = Invoke-Api $admin 'inventory/adjustments' 'POST' $count $clinicA.id
+    $counts = @(Invoke-Api $admin "inventory/movements?productId=$($dispenseProduct.id)" 'GET' $null $clinicA.id |
+        Where-Object { $_.reason -eq 'Shelf count' })
+    Assert-Value ($retryCount.stockOnHand -eq 3.001 -and $counts.Count -eq 1 -and $counts[0].type -eq 'Adjustment') 'A positive count correction is not a supplier receipt and replays only once.'
+    $count.movementType = 'Receive'
+    $null = Invoke-Api $admin 'inventory/adjustments' 'POST' $count $clinicA.id 409
+    $count.idempotencyKey = 'stale-count'
+    $null = Invoke-Api $admin 'inventory/adjustments' 'POST' $count $clinicA.id 409
+
+    $free = Invoke-Api $admin 'billing/accounts' 'POST' @{ currency = 'MXN' } $clinicA.id 201
+    $free = Invoke-Api $admin "billing/accounts/$($free.id)/lines" 'POST' @{
+        catalogItemId = $dispenseProduct.id; itemType = 'Product'; quantity = 1; expectedVersion = $free.version
+    } $clinicA.id
+    $free = Invoke-Api $admin "billing/accounts/$($free.id)/lines/$($free.lines[0].id)" 'PUT' @{
+        quantity = 1; unitPrice = 0; priceOverrideReason = 'Sample'; expectedVersion = $free.version
+    } $clinicA.id
+    $free = Invoke-Api $admin "billing/accounts/$($free.id)/open" 'POST' @{ expectedVersion = $free.version } $clinicA.id
+    Assert-Value ($free.status -eq 'Closed' -and $free.paymentStatus -eq 'NoCharge' -and !$free.payments.Count -and !$free.lines[0].fulfilledQuantity) 'Free products close without a fake payment or stock deduction.'
+
     for ($index = 0; $index -lt 201; $index++) {
         $null = Invoke-Api $admin 'billing/accounts' 'POST' @{
             patientId = $null; consultationId = $null; currency = 'MXN'
@@ -452,6 +475,8 @@ try {
     }
     $recentAccounts = @(Invoke-Api $admin 'billing/accounts' 'GET' $null $clinicA.id)
     Assert-Value ($recentAccounts.Count -eq 200 -and -not ($recentAccounts | Where-Object { $_.id -eq $linkedAccount.id })) 'Unfiltered history must omit an older account beyond the latest 200.'
+    $queue = @(Invoke-Api $admin 'billing/accounts?includePending=true' 'GET' $null $clinicA.id)
+    Assert-Value ($queue.id -contains $linkedAccount.id -and $queue.id -contains $free.id -and $queue.id -notcontains $account.id) 'Checkout retains older open accounts and pending deliveries without loading all closed records.'
     $olderLinked = @(Invoke-Api $vet $lookupPath 'GET' $null $clinicA.id)
     Assert-Value ($olderLinked.Count -eq 1 -and $olderLinked[0].id -eq $linkedAccount.id) 'Exact consultation lookup must find an account beyond the latest 200.'
     $linkedAccount = Invoke-Api $vet "billing/accounts/$($linkedAccount.id)/void" 'POST' @{

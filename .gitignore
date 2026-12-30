@@ -27,6 +27,7 @@
 Thumbs.db
 
 # Logs and temporary files
+/.work/
 *.log
 *.tmp
 *.user

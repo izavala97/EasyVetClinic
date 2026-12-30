@@ -64,6 +64,7 @@ export function PatientsPage() {
             <Link className="patient-row" to={`/patients/${patient.id}`} key={patient.id}>
               <PetPortrait patient={patient} />
               <span><strong>{patient.name}</strong><small>{t(patient.species)} · {patient.guardianName}</small></span>
+              {!patient.isActive && <strong>{t("Inactive patient")}</strong>}
             </Link>
           ))}
         </div>

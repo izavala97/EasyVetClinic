@@ -147,6 +147,11 @@ public sealed class WeightRecord
     public DateOnly MeasuredOn { get; set; }
     public string RecordedBy { get; set; } = string.Empty;
     public Patient Patient { get; set; } = null!;
+
+    public string LatestWeight(string previous, DateOnly? latestMeasurement) =>
+        latestMeasurement is null || MeasuredOn >= latestMeasurement
+            ? FormattableString.Invariant($"{Value:0.###} {Unit}")
+            : previous;
 }
 
 public sealed class VaccinationRecord

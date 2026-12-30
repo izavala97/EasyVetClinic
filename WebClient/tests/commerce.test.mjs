@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { canFulfillAccount, confirmedPayment, createSingleFlight, outstandingProductQuantity, parsePendingAdjustment, parsePendingPayment, preserveAccountPatientContext, validCurrencyAmount } from '../src/commerceOperations.ts'
+import { canFulfillAccount, checkoutQueues, confirmedPayment, createSingleFlight, exactSku, matchesCatalog, outstandingProductQuantity, parsePendingAdjustment, parsePendingPayment, preserveAccountPatientContext, stockMovement, sumQuantities, validCurrencyAmount, validQuantity } from '../src/commerceOperations.ts'
 
 const operation = {
   amount: 50,
@@ -19,8 +19,67 @@ test('a restored payment preserves its original key, payload and version', () =>
 test('a restored stock adjustment preserves its key and signed quantity', () => {
   const adjustment = { productId: 'product', quantityChange: -2.5, reason: 'Correction', idempotencyKey: 'stock-key' }
   assert.deepEqual(parsePendingAdjustment(JSON.stringify(adjustment)), adjustment)
+  const count = { ...adjustment, quantityChange: 1.001, movementType: 'Adjustment', expectedVersion: 7 }
+  assert.deepEqual(parsePendingAdjustment(JSON.stringify(count)), count)
+  assert.throws(() => parsePendingAdjustment(JSON.stringify({ ...count, expectedVersion: 0 })))
+  assert.throws(() => parsePendingAdjustment(JSON.stringify({ ...adjustment, movementType: 'Receive' })))
 })
 
+test('fractional stock uses the same thousandths for counts, charges and delivery', () => {
+  assert.equal(validQuantity(1.001), true)
+  assert.equal(validQuantity(0.0001), false)
+  assert.equal(sumQuantities(1.001, -1), 0.001)
+  const lines = [0.1, 0.2].map(quantity => ({ itemType: 'Product', catalogItemId: 'bulk', id: String(quantity), quantity, fulfilledQuantity: 0 }))
+  assert.equal(outstandingProductQuantity(lines, 'bulk'), 0.3)
+})
+
+test('a shelf count of zero removes the balance; clearing the field never proposes that adjustment', () => {
+  const item = { stockOnHand: 2.005, version: 4 }
+  for (const quantity of ['', '  ', '0.0001', 'invalid']) assert.equal(stockMovement('count', quantity, item), null)
+  assert.deepEqual(stockMovement('count', '0', item), {
+    movementType: 'Adjustment', quantityChange: -2.005, expectedVersion: 4, balance: 0,
+  })
+})
+
+test('positive corrections and receipts can reach the same balance but must post different ledger entries', () => {
+  const item = { stockOnHand: 1.001, version: 8 }
+  const counted = stockMovement('count', '1.003', item)
+  assert.deepEqual(counted, { movementType: 'Adjustment', quantityChange: 0.002, expectedVersion: 8, balance: 1.003 })
+  assert.deepEqual(stockMovement('adjust', '0.002', item), counted)
+  assert.deepEqual(stockMovement('receive', '0.002', item), { ...counted, movementType: 'Receive' })
+})
+
+test('closing an account removes it from collection, not from handover until the last product is dispensed', () => {
+  const product = { itemType: 'Product', quantity: 1.5, fulfilledQuantity: 1 }
+  const open = { status: 'Open', lines: [product] }
+  const paid = { status: 'Closed', lines: [product], balanceDue: 0 }
+  const voided = { ...paid, status: 'Voided' }
+  const service = { status: 'Closed', lines: [{ ...product, itemType: 'Service' }] }
+  const queues = checkoutQueues([open, paid, voided, service])
+  assert.deepEqual(queues.pendingAccounts, [open])
+  assert.deepEqual(queues.awaitingDelivery, [paid])
+  assert.deepEqual(queues.historyAccounts, [paid, voided, service])
+  const handedOver = { ...paid, lines: [{ ...product, fulfilledQuantity: 1.5 }] }
+  assert.deepEqual(checkoutQueues([handedOver]), { pendingAccounts: [], awaitingDelivery: [], historyAccounts: [handedOver] })
+})
+
+test('search includes SKUs but quick-add requires a unique exact active product', () => {
+  const product = { type: 'Product', sku: 'AB-002', name: 'Gauze', description: '', category: 'Supplies' }
+  assert.ok(matchesCatalog(product, 'b-00'))
+  assert.equal(exactSku([product], '  ab-002 '), product)
+  assert.equal(exactSku([product], 'AB-00'), undefined)
+  assert.equal(exactSku([product, { ...product, name: 'Old pack' }], product.sku), undefined)
+  assert.equal(exactSku([{ ...product, isArchived: true }], product.sku), undefined)
+})
+
+test('replaying a refund cannot turn it into another payment, including cash', () => {
+  const refund = { ...operation, method: 'Cash', kind: 'Refund', note: 'Returned' }
+  const stored = parsePendingPayment(JSON.stringify(refund))
+  assert.deepEqual(stored, refund)
+  assert.equal(confirmedPayment([{ ...payment, ...refund }], stored).kind, 'Refund')
+  assert.throws(() => confirmedPayment([{ ...payment, ...refund, kind: 'Payment' }], stored))
+  assert.throws(() => parsePendingPayment(JSON.stringify({ ...refund, cashReceived: 50 })))
+})
 test('cash tender survives restoring the same payment operation', () => {
   const cash = { ...operation, method: 'Cash', cashReceived: 100 }
   assert.deepEqual(parsePendingPayment(JSON.stringify(cash)), cash)

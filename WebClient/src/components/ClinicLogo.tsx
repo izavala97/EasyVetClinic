@@ -11,8 +11,8 @@ export function ClinicHeading({ header }: { header: ReturnType<typeof documentHe
   </div>
 }
 
-export function ClinicLogo({ path, onStatus }: {
-  path: string; onStatus?: (state: 'ready' | 'failed') => void
+export function ClinicLogo({ path, onStatus, forArchive = false }: {
+  path: string; onStatus?: (state: 'ready' | 'failed') => void; forArchive?: boolean
 }) {
   const { t } = useTranslation()
   const [source, setSource] = useState<string | null>(null)
@@ -39,6 +39,6 @@ export function ClinicLogo({ path, onStatus }: {
 
   if (!url || source === '') return <span role="status">{t("Clinic logo unavailable")}</span>
   if (uploaded && !source) return <span role="status">{t("Loading...")}</span>
-  return <img src={source ?? url} alt={t("Clinic logo")} referrerPolicy="no-referrer"
+  return <img src={source ?? url} crossOrigin={forArchive && !uploaded ? 'anonymous' : undefined} alt={t("Clinic logo")} referrerPolicy="no-referrer"
     onLoad={() => onStatus?.('ready')} onError={() => { setSource(''); onStatus?.('failed') }} />
 }

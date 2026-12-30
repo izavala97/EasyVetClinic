@@ -5,6 +5,7 @@ import { Archive, Heart, PackagePlus, Pencil, Plus, Search, Wrench } from 'lucid
 import { canManageCommerce } from '../roles'
 import { useAuthentication } from '../auth'
 import { commerceApi, type CatalogItem, type CatalogItemInput, type CommerceKind } from '../commerce'
+import { matchesCatalog } from '../commerceOperations'
 import { useSuccessBanner } from '../successBanner'
 import '../commerce.css'
 
@@ -53,7 +54,7 @@ export function CatalogPage() {
   const visibleItems = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase()
     if (!normalized) return items
-    return items.filter(item => [item.name, item.description, item.category].some(value => value.toLocaleLowerCase().includes(normalized)))
+    return items.filter(item => matchesCatalog(item, normalized))
   }, [items, query])
 
   function startCreate() {
@@ -163,7 +164,7 @@ export function CatalogPage() {
           {visibleItems.map(item => <article className={`commerce-list-row${item.isArchived ? ' is-archived' : ''}`} key={item.id}>
             {canManageCatalog && <button className="favorite-button" type="button" disabled={busy || item.isArchived} aria-label={t(item.isFavorite ? 'Remove {{name}} from favorites' : 'Add {{name}} to favorites', { name: item.name })} onClick={() => void toggleFavorite(item)}><Heart size={17} fill={item.isFavorite ? 'currentColor' : 'none'} /></button>}
             <div className="commerce-item-info"><strong>{item.name}</strong><span>{item.category || t("Uncategorized")}{item.isArchived ? t(" · Archived") : ''}{item.sku ? ` · SKU ${item.sku}` : ''}</span>{item.description && <small>{item.description}</small>}</div>
-            <div className="commerce-item-price"><strong>{currency.format(item.unitPrice)}</strong>{kind === 'Product' && <small>{item.stockOnHand ?? 0} {t("in stock")}</small>}</div>
+            <div className="commerce-item-price"><strong>{currency.format(item.unitPrice)}</strong>{kind === 'Product' && <small>{item.trackStock ? `${item.stockOnHand} ${item.unit}` : t("Not tracked")}</small>}</div>
             {canManageCatalog && <div className="commerce-row-actions"><button className="icon-button" type="button" disabled={busy || item.isArchived} onClick={() => startEdit(item)} aria-label={t("Edit {{value0}}", { value0: item.name })}><Pencil size={16} /></button>{!item.isArchived && <button className="icon-button" type="button" disabled={busy} onClick={() => void archive(item)} aria-label={t("Archive {{value0}}", { value0: item.name })}><Archive size={16} /></button>}</div>}
           </article>)}
         </div>}
@@ -178,7 +179,7 @@ export function CatalogPage() {
         {kind === 'Service' && <label>{t("Description")}<textarea rows={3} maxLength={500} value={form.description} onChange={event => setForm(current => ({ ...current, description: event.target.value }))} /></label>}
         <label>{t("Price")}<input required type="number" min="0" step="0.01" value={form.unitPrice} onChange={event => setForm(current => ({ ...current, unitPrice: event.target.value }))} /></label>
         <label className="inline-check">{t("Favorite for quick-add")}<input type="checkbox" checked={form.isFavorite} onChange={event => setForm(current => ({ ...current, isFavorite: event.target.checked }))} /></label>
-        {kind === 'Product' && <><label>{t("Track stock")}<input type="checkbox" checked={form.trackStock} disabled={!!editing} onChange={event => setForm(current => ({ ...current, trackStock: event.target.checked }))} /></label>{form.trackStock && <>{!editing && <label>{t("Initial stock")}<input type="number" min="0" step="0.001" value={form.stockOnHand} onChange={event => setForm(current => ({ ...current, stockOnHand: event.target.value }))} /></label>}<label>{t("Low-stock alert threshold")}<input type="number" min="0" step="0.001" value={form.lowStockThreshold} onChange={event => setForm(current => ({ ...current, lowStockThreshold: event.target.value }))} /></label></>}</>}
+        {kind === 'Product' && <><label>{t("Track stock")}<input type="checkbox" checked={form.trackStock} disabled={editing?.trackStock} onChange={event => setForm(current => ({ ...current, trackStock: event.target.checked }))} /></label>{form.trackStock && <>{!editing && <label>{t("Initial stock")}<input type="number" min="0" step="0.001" value={form.stockOnHand} onChange={event => setForm(current => ({ ...current, stockOnHand: event.target.value }))} /></label>}<label>{t("Low-stock alert threshold")}<input type="number" min="0" step="0.001" value={form.lowStockThreshold} onChange={event => setForm(current => ({ ...current, lowStockThreshold: event.target.value }))} /></label>{editing && !editing.trackStock && <small>{t("After saving, receive the opening quantity in Inventory.")}</small>}</>}</>}
         <div className="form-actions"><button className="primary-action" type="submit" disabled={busy}>{editing ? t("Save changes") : t(kind === 'Product' ? 'Create product' : 'Create service')}</button>{editing && <button className="secondary-action" type="button" disabled={busy} onClick={startCreate}>{t("Cancel")}</button>}</div>
       </form>}
       {!canManageCatalog && <aside className="panel commerce-access-note"><h2>{t("Catalog maintenance")}</h2><p>{t("Only clinic administrators can create, edit, favorite, or archive catalog items. All active items remain available in checkout.")}</p></aside>}

@@ -30,6 +30,8 @@ The patient directory searches across the clinic by patient name, guardian name 
 
 Open a patient to review allergies, contact the primary guardian, resume a visit or go to checkout. **History** searches visits by patient ID context rather than matching a pet name across the clinic. **Care** records dated weights and vaccinations. Editing demographics cannot overwrite the weight summary. **Guardians** manages contact links.
 
+Inactive records remain available in the directory. New care and new bookings require reactivation. Review existing appointments separately: they can still be cancelled or marked as no-shows. The reminder worker checks patient activity again before sending appointment messages. Inactivity is not a diagnosis or a recorded death.
+
 Both patient registration and **Edit patient** include an **Age information** selector. Choose **Date of birth** when known, or **Estimated age** to enter years and months; leaving the estimate empty keeps age unknown. Only the selected option is saved. An estimate is recorded with its reference date and advances over time without inventing an exact birth date.
 
 Under **Files**, select one or several JPEG, PNG or PDF files (up to 10 MiB each), then select **Save file** or **Save files**. A single photo can be named before saving; batch photos use their original names. Files are uploaded individually. If a batch stops, already confirmed files remain saved; cancel and refresh to check whether the failed upload was saved before selecting any remaining files again. Veterinarians and clinic administrators can upload general attachments; reception cannot. Select a saved attachment to preview or download it. Veterinarians and clinic administrators can edit the name and description of photos and PDFs in the viewer, then select **Save changes**, or delete the attachment. Enter the name without its extension (up to 195 characters); the original extension, file contents and attachment links are preserved. Descriptions allow up to 1000 characters. A blank PDF name keeps its current name; a blank photo name uses its upload date. Closing the viewer with unsaved edits requires confirmation. Reception can read saved descriptions but cannot edit them. Only veterinarians can use **Use as profile photo**; all clinic members can upload profile portraits separately. In a clinical editor, **Insert photo** opens the patient's photos without leaving the text. Select an existing photo or choose **Save and insert photo** for a new one. Uploads persist independently of the consultation draft. Save the visit to keep the reference. Deleting a photo clears its matching portrait and leaves an unavailable-image marker in saved notes. Every request requires clinic access. New files use private local storage or Azure Blob Storage, with metadata in SQLite or SQL Server. Existing embedded attachments remain readable. Extension and signature checks are not malware scanning.
@@ -48,6 +50,16 @@ Incomplete medications are retained in a private server-side draft for that user
 
 Opening **Checkout** from a patient filters pending and past accounts to that patient. Review existing accounts before creating another. **Exact cash** fills the amount and cash received; **Full balance** fills the amount for other methods. Neither action submits payment. Confirm the amount and method before selecting **Record payment**.
 
+### Counter sales and handover
+
+1. In **Checkout**, select the patient or leave **Walk-in account** selected, then create or reopen the appropriate account. Search by patient or account ID. The list includes the latest 200 accounts plus older pending payments and deliveries.
+2. Choose a favorite or search the catalog. A unique active product SKU selects the item; press Enter to add it. Partial or ambiguous matches require selection. Check the quantity (up to three decimal places) and price. A successful add resets the quantity to one.
+3. Select **Open account** to lock charges before collection. A zero-total account uses **Close without payment**, not a fabricated payment. Neither action dispenses stock.
+4. Physically hand over the products and choose **Fulfill current products** exactly once. **Pending delivery** keeps closed accounts with unsupplied products visible. Review any refunds before handover.
+5. Administrators can expand **Record a refund** on a closed or voided account with net payments. Return the money separately, record the method, amount and reason, then confirm. A refund is not a bank transaction, new debt or automatic stock return. Reconcile ambiguous results with the original operation, not a new refund.
+
+**Sales summary** shows billed amounts, collections, refunds and net collections separately by currency. It defaults to today in the clinic time zone. Enter an inclusive period of up to 367 days for a different view. Billing follows the account opening date; payments and refunds follow their own transaction dates. This is not a fiscal report.
+
 ## Catalogs and historical prices
 
 Products and services are clinic-specific. Administrators create, edit, favorite, and archive items. Stock-tracked products support fractional quantities, unit labels, and low-stock thresholds. Quantities are expressed in the configured product unit; automatic bottle/tablet/milliliter conversions are not implemented.
@@ -57,6 +69,8 @@ Charge lines retain item descriptions, units, and prices. Repricing or archiving
 Administrator price overrides require a reason stored on the charge line. This is a reason snapshot, not a complete actor/timestamp override audit trail.
 
 Use inventory adjustments for subsequent stock receipts or corrections rather than editing stock through the catalog.
+
+In **Inventory**, filter tracked, low or out-of-stock products and search by name, category or SKU. **Receive** selects that product. Use **Physical count** to enter the actual quantity on the shelf, including zero, or **Adjust stock** for a signed change. Review the change and projected balance in the product's own units. Positive count corrections remain adjustments. If the product changed, refresh and recount. A movement linked to a sale opens its account. The history table shows the latest 250 movements.
 
 ## Independent lifecycles
 
@@ -69,7 +83,7 @@ Use inventory adjustments for subsequent stock receipts or corrections rather th
 
 Opening an account locks its current charges. Review the charge sheet before sending it to checkout. Closing clinical care does not automatically open or pay its account.
 
-Clinic administrators and veterinarians can select **Discard account** in checkout or an editable consultation's charges for a Draft or Open account. A reason and confirmation are required. The account moves to history as Voided without deleting charges, payments or its reason. Closed accounts cannot be discarded. Reception cannot discard accounts, and refunds remain administrator-only. Discarding does not cancel clinical care, refund payments or return stock.
+Clinic administrators and veterinarians can expand **Account cancellation** and select **Discard account** in checkout or an editable consultation's charges for a Draft or Open account. A reason and confirmation are required. The account moves to history as Voided without deleting charges, payments or its reason. Closed accounts cannot be discarded. Reception cannot discard accounts, and refunds remain administrator-only. Discarding does not cancel clinical care, refund payments or return stock.
 
 Payments record cash, card, or transfer; card entries are bookkeeping, not payment-processor transactions. A split payment is recorded as multiple payments on the same account. Receipts are operational receipts, not fiscal invoices.
 
@@ -117,21 +131,32 @@ Clinic settings and onboarding contain only clinic details, not a clinic-wide ve
 
 **Clinic profile** separates **General settings**, **Branding**, **Clinician credentials**, **Document templates**, and **WhatsApp Business**. Only administrators edit shared clauses and connection settings.
 
-Under **Document templates**, save clinic-approved wording separately for hospitalization, surgery/anesthesia, grooming, euthanasia, boarding, voluntary discharge, health certificates and medical reports. Empty or missing templates display generic wording in the clinic language (English or Spanish); they are marked as generic in patient drafts, not as clinic-approved clauses. Existing nonempty clinic wording remains unchanged, including when the clinic language changes. Generic wording requires veterinary and local legal review before use; it is not legal advice.
+Under **Document templates**, save clinic-approved wording separately for hospitalization, surgery/anesthesia, grooming, euthanasia, boarding, voluntary discharge, privacy, health certificates and medical reports. Empty or missing templates display generic wording in the clinic language (English or Spanish); they are marked as generic in patient drafts, not as clinic-approved clauses. Existing nonempty clinic wording remains unchanged, including when the clinic language changes. Generic wording requires veterinary and local legal review before use; it is not legal advice.
 
 Administrators can select **Generic template language** and **Restore generic template**, confirm replacement in the editor, review or edit the text, then select **Save approved clauses** to persist it. Restoration alone does not change the stored template. Use bold text and numbered or bulleted lists to format clauses. Saving uses version checks to prevent concurrent overwrites. Clearing a saved template makes future drafts use the generic wording again.
 
 After a patient is selected in **Documents**, veterinarians and reception receive the consent clauses read-only; patient-specific fields remain editable. Consent forms and medical reports use a compact print layout with three-column details, inline labels and reduced spacing; long documents continue onto further pages without truncation. The clinic address in the header is the place of issue, rather than a separate repeated field. The document retains one editable issue date. Empty **Additional information** is omitted from consent printouts but remains available in the editor; entered information is printed. Consent signatures appear side by side: the **guardian** represents the patient, while the **clinic representative** receives the consent on the clinic's behalf. Browser-generated dates, URLs and page headers/footers can be disabled in the browser print dialog; they are not document fields.
 
-Consent forms and contracts initialize **Clinic representative (name)** with the signed-in user's display name. It remains editable for the current printout; edits are not saved as the clinic's last representative and are not an electronic signature. Medical reports continue to use the treating clinician's name recorded on the consultation.
+### Signing and reprinting
 
-The boarding contract identifies the clinic as the care provider. It retains the guardian's identification number and provides separate **Second emergency contact (name)** and **Second emergency contact (phone)** fields, rather than caregiver, guarantor and other-pet fields. Admission and departure use date pickers; **Nights** is read-only and updates from their calendar-day difference (a same-day stay is zero nights). Leaving either date empty leaves nights empty. A departure before admission shows an error and disables **Print document**. Consent/report issue dates, hospitalization admission dates and voluntary-discharge dates also use date pickers; printed dates follow the clinic language. These patient-specific fields apply only to the printout, so no database migration is needed. Updated generic boarding wording does not overwrite saved clinic clauses; use **Restore generic template**, review and save if a clinic wants to replace its customized wording.
+1. Choose a patient under **Documents**, or open **Files > Clinical forms** in their record. Select a form and the linked guardian who will sign. Verify the identity and authority of the signer in person. The clinic representative defaults to the current user and can be changed for this version. Changing a name does not sign the form.
+2. Complete the starred fields and any case-specific instructions. **Review and sign** freezes the details for review. Returning to edit clears the marks and acknowledgment. The guardian signs with a finger, pen or mouse and confirms the acknowledgment. The clinic representative also signs consents and contracts. **Privacy policy** needs only the guardian's signature, privacy contact and retention terms. This receipt does not change WhatsApp permissions or authorize marketing, photos or clinical care.
+3. **Save signed version** archives without printing. **Save and print** archives the signed copy before opening the print dialog. For ink on paper, use **Print document** from the form: this saves an unsigned version, even if the print dialog is cancelled. Preserve the original and have an authorized member upload a scan in **Files**. A browser cannot confirm successful printing. Do not use Ctrl+P on a draft.
+4. Open **Saved consents and contracts** under the patient or **Documents**. **Reprint** uses the stored version without incrementing its number. **New version** starts a fresh form with current settings and no reused signatures. Corrections never overwrite earlier versions. If saving fails, do not treat the copy as issued. Retry the same submission or check the history before creating a new one.
 
-The generic-template review notice is visible on screen, but omitted from printouts. Complete and review the consent form or medical report, then select **Print document** for a copy ready for handwritten signatures, without a draft marker. No separate finalization step, electronic signature or archived issued document is created. Health certificates keep their separate clinical review: the veterinarian must confirm the examination and declaration before **Print certificate** removes the draft marker.
+The database keeps the fields, clauses, template revision, language, clinic header, logo snapshot when included, captured marks, recorded user and UTC issue time. External logos must allow browser access for archiving; otherwise explicitly omit the logo or upload one to the clinic profile. The archive stores a structured version, not a byte-for-byte PDF or a scan of later handwritten signatures. Printing recreates the layout from the snapshot.
+
+The API seals the snapshot using ECDSA P-256 and SHA-256, retains the public key with each version and checks it on retrieval. The displayed fingerprint identifies the recorded bytes. This detects changes to those bytes, not replacement of the whole record and verification key by a database administrator. The service key is generated in memory per process. There is no external certificate, independent identity verification or trusted timestamp. On-screen signatures are electronic acknowledgments, not a government-certified signature. Review applicable requirements, retention and access policies before collecting real signatures.
+
+The boarding contract records the guardian, emergency contact, stay, feeding, rate, advance and spending limit. **Nights** is read-only; a same-day stay is zero nights. Missing or reversed dates block signing and printing. For euthanasia, document the decision and aftercare before signing; the form does not close the consultation, change patient status or cancel bookings. Never present a later acknowledgment as prior authorization.
+
+The generic-template review notice is visible on screen but omitted from printouts. Medical reports and health certificates keep their separate print-only workflows. A veterinarian must confirm the examination and declaration before printing a final certificate.
 
 Prescriptions, consent forms, health certificates and medical reports print their own centered `current / total` page counter with a half-inch margin in current Edge and Chrome (131 or newer). This counter does not require the browser's **Headers and footers** option; turn that option off to avoid extra browser-generated dates, titles, URLs or duplicate page numbers. Keep the document's default print margins so the counter is not removed by a zero-margin override. The separately generated WhatsApp prescription PDF already includes its own page counter.
 
 Medical reports from completed consultations also display the shared report wording. Health certificate wording initializes the editable clinical declaration for clinicians, with blank examination findings rather than an assumed statement of health or travel fitness. Complete and verify the actual findings and destination requirements before signing. These are current-template print drafts, not archived issued documents or signed/versioned consent records. Template changes affect future drafts, not previously printed copies. Health certificates retain their separate examination and product layout.
+
+### Prescription and appointment messages
 
 WhatsApp is optional. Complete [Meta setup](whatsapp.md#meta-setup), then enable it per clinic. Under **Guardians**, select a contact and record their international WhatsApp number, permission, and evidence. Permissions are separate from contact phone numbers, start disabled, and can be revoked. Signed incoming phone-based STOP, BAJA, CANCELAR, or UNSUBSCRIBE messages revoke matching permissions in that clinic.
 
@@ -170,7 +195,7 @@ When the birth date is unknown, record an estimated age in years and months inst
 
 From **Schedule**, select **Register patient and guardian** to keep the visit slot and return with the new patient selected. Registering a guardian separately preselects that contact on the new patient form.
 
-Weight measurements and vaccinations have separate timelines. A backdated weight does not replace a more recent displayed measurement. Recording a vaccination does not automatically create a charge or consume vaccine stock.
+Weight measurements and vaccinations have separate timelines. Structured weights preserve up to three decimal places in kg or lb. A backdated weight does not replace a more recent displayed measurement. Recording a vaccination does not automatically create a charge or consume vaccine stock.
 
 Enter the vaccine name, optional brand and lot number. The timeline and health certificate show the brand when recorded. Select 1, 3 or 6 months or 1 year to calculate the next due date from the administration date. Shorter months use their last valid day. Change the suggested date manually or leave it blank. No interval is selected by default.
 
@@ -205,7 +230,7 @@ This is a first implementation, not the complete production-ready roadmap. Remai
 - Medication lots, expiry tracking, and supplier/purchasing workflows.
 - Custom uncatalogued charges and a complete tax/discount policy.
 - Autosave and fuller front-end end-to-end automation.
-- Versioned signed documents and attachment scanning.
+- Certified identity signatures, external timestamping and attachment scanning.
 - Fiscal invoicing / CFDI and online payment processing.
 - Automatic SaaS subscription collection.
 - Hospitalization, boarding operations, offline synchronization, and AI features.

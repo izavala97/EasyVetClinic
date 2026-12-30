@@ -43,12 +43,17 @@ export function PatientCareTimeline({ patientId, onWeightSaved }: { patientId: s
         lotNumber: fields.get('lotNumber'), veterinarianName: currentUser?.displayName }
     setPending(true); setError('')
     try {
-      await ensureSuccess(await apiFetch(`/api/patients/${patientId}/${kind}`, {
+      const response = await apiFetch(`/api/patients/${patientId}/${kind}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
-      }))
-      if (kind === 'weights') { setWeights(await getJson<WeightRecord[]>(`/api/patients/${patientId}/weights`)); onWeightSaved() }
-      else {
-        setVaccines(await getJson<VaccinationRecord[]>(`/api/patients/${patientId}/vaccinations`))
+      })
+      await ensureSuccess(response)
+      if (kind === 'weights') {
+        const saved: WeightRecord = await response.json()
+        setWeights(items => [saved, ...items].sort((a, b) => b.measuredOn.localeCompare(a.measuredOn)))
+        onWeightSaved()
+      } else {
+        const saved: VaccinationRecord = await response.json()
+        setVaccines(items => [saved, ...items].sort((a, b) => b.administeredOn.localeCompare(a.administeredOn)))
         setAdministeredOn(today)
         setIntervalMonths(null)
         setManualDue('')

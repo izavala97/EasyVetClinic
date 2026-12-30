@@ -35,7 +35,8 @@ public sealed record AccountVersionRequest(int ExpectedVersion);
 public sealed record PaymentRequest(decimal Amount, string Method, string IdempotencyKey, int ExpectedVersion, string? Note, decimal? CashReceived);
 public sealed record RefundRequest(decimal Amount, string Method, string IdempotencyKey, int ExpectedVersion, string? Note);
 public sealed record VoidAccountRequest(int ExpectedVersion, string Reason);
-public sealed record InventoryAdjustmentRequest(string ProductId, decimal QuantityChange, string Reason, string IdempotencyKey);
+public sealed record InventoryAdjustmentRequest(string ProductId, decimal QuantityChange, string Reason, string IdempotencyKey,
+    string? MovementType = null, int? ExpectedVersion = null);
 
 public sealed record AccountLineSummary(
     string Id,

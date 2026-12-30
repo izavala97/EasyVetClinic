@@ -1,4 +1,5 @@
 import { apiFetch, ensureSuccess, getJson } from './api'
+import type { ConsentContent, ConsentDetail } from './consents'
 
 export type DocumentTemplate = { documentType: string; clauses: string; version: number; updatedAt: string | null }
 export type WhatsAppSettings = {
@@ -17,3 +18,15 @@ export async function saveCommunication(path: string, value: object): Promise<Re
 }
 
 export function getDocumentTemplates() { return getJson<DocumentTemplate[]>('/api/clinic/document-templates') }
+
+export async function issueConsent(patientId: string, id: string, content: ConsentContent): Promise<ConsentDetail> {
+  const response = await apiFetch(`/api/patients/${patientId}/consents`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, content }),
+  })
+  await ensureSuccess(response)
+  return response.json()
+}
+
+export function getConsent(patientId: string, id: string) {
+  return getJson<ConsentDetail>(`/api/patients/${patientId}/consents/${id}`)
+}

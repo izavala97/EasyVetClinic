@@ -12,6 +12,7 @@ const resources: Record<Language, Record<string, string>> = {
     InProgress: 'In progress',
     NoShow: 'No-show',
     Scheduled: 'Scheduled',
+    PartiallyRefunded: 'Partially refunded',
     '{{count}} matching contacts._one': '{{count}} matching contact.',
     '{{count}} matching contacts._other': '{{count}} matching contacts.',
     '{{count}} lines_one': '{{count}} line',

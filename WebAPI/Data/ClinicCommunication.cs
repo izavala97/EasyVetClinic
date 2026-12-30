@@ -56,4 +56,10 @@ public sealed class WhatsAppDelivery
     public long DueAtTicks { get; set; }
     public long UpdatedAtTicks { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    public bool MatchesScheduledVisit(Patient? patient, Appointment? appointment, DateTimeOffset now) =>
+        patient is { IsActive: true } && patient.Id == PatientId && patient.ClinicId == ClinicId &&
+        appointment is { Status: "Scheduled" } && appointment.Id == AppointmentId && appointment.ClinicId == ClinicId &&
+        appointment.PatientId == PatientId && appointment.Version == SourceVersion && appointment.StartsAt > now &&
+        (Kind != "AppointmentReminder" || DueAtTicks >= now.AddMinutes(-5).UtcTicks);
 }

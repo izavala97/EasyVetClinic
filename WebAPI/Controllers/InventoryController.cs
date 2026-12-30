@@ -33,10 +33,12 @@ public sealed class InventoryController(ClinicDbContext db, CurrentClinic clinic
         [FromQuery] string? productId = null, [FromQuery] int take = 100)
     {
         take = Math.Clamp(take, 1, 500);
-        var movements = await db.InventoryMovements.AsNoTracking()
-            .Where(item => item.ClinicId == ClinicId && (productId == null || item.ProductId == productId))
-            .OrderByDescending(item => item.CreatedAt.ToString())
-            .Take(take)
+        var query = db.InventoryMovements.AsNoTracking()
+            .Where(item => item.ClinicId == ClinicId && (productId == null || item.ProductId == productId));
+        var ordered = db.Database.IsSqlite()
+            ? query.OrderByDescending(item => item.CreatedAt.ToString())
+            : query.OrderByDescending(item => item.CreatedAt);
+        var movements = await ordered.ThenByDescending(item => item.Id).Take(take)
             .Select(item => new InventoryMovementSummary(item.Id, item.ProductId, item.ProductNameSnapshot,
                 item.SkuSnapshot, item.Type, item.QuantityChange, item.BalanceAfter, item.Reason,
                 item.BillingAccountId, item.ChargeLineId, item.CreatedAt))
@@ -48,6 +50,9 @@ public sealed class InventoryController(ClinicDbContext db, CurrentClinic clinic
     [RequireClinicRole(ClinicRoles.ClinicAdmin)]
     public async Task<IActionResult> Adjust(InventoryAdjustmentRequest request)
     {
+        if (request.MovementType is not (null or "Receive" or "Adjustment") ||
+            request.MovementType == "Receive" && request.QuantityChange < 0 || request.ExpectedVersion is < 1)
+            return ValidationProblem("Choose a valid movement type, quantity and product version.");
         if (request.QuantityChange == 0 || decimal.Abs(request.QuantityChange) > 999999999999999.999m ||
             request.QuantityChange != decimal.Round(request.QuantityChange, 3) ||
             string.IsNullOrWhiteSpace(request.Reason) || request.Reason.Trim().Length > 500 ||
@@ -59,6 +64,9 @@ public sealed class InventoryController(ClinicDbContext db, CurrentClinic clinic
         if (prior is not null) return ReplayAdjustment(prior, request);
         var product = await db.Products.SingleOrDefaultAsync(item => item.ClinicId == ClinicId && item.Id == request.ProductId);
         if (product is null) return NotFound(new { error = "Product not found in this clinic." });
+        if (product.IsArchived) return Conflict(new { error = "This product has been archived." });
+        if (request.ExpectedVersion is int version && version != product.Version)
+            return Conflict(new { error = "Product stock changed; reload and retry." });
         if (!product.TrackStock) return Conflict(new { error = "Stock tracking is disabled for this product." });
         var balance = product.StockOnHand + request.QuantityChange;
         if (balance < 0) return Conflict(new { error = "Adjustment would result in negative stock." });
@@ -67,7 +75,7 @@ public sealed class InventoryController(ClinicDbContext db, CurrentClinic clinic
 
         await using var transaction = await db.Database.BeginTransactionAsync();
         var affected = await db.Products.Where(item => item.ClinicId == ClinicId && item.Id == product.Id &&
-                item.TrackStock && item.StockOnHand == product.StockOnHand)
+                !item.IsArchived && item.TrackStock && item.Version == product.Version && item.StockOnHand == product.StockOnHand)
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(item => item.StockOnHand, item => item.StockOnHand + request.QuantityChange)
                 .SetProperty(item => item.Version, item => item.Version + 1));
@@ -77,7 +85,7 @@ public sealed class InventoryController(ClinicDbContext db, CurrentClinic clinic
         {
             Id = Guid.NewGuid().ToString(), ClinicId = ClinicId, ProductId = product.Id,
             ProductNameSnapshot = product.Name, SkuSnapshot = product.Sku ?? string.Empty,
-            Type = request.QuantityChange > 0 ? "Receive" : "Adjustment",
+            Type = request.MovementType ?? (request.QuantityChange > 0 ? "Receive" : "Adjustment"),
             QuantityChange = request.QuantityChange, BalanceAfter = balance, Reason = request.Reason.Trim(),
             OperationKey = Guid.NewGuid().ToString(), IdempotencyKey = key, CreatedAt = DateTimeOffset.UtcNow
         });
@@ -97,6 +105,7 @@ public sealed class InventoryController(ClinicDbContext db, CurrentClinic clinic
     private IActionResult ReplayAdjustment(InventoryMovement prior, InventoryAdjustmentRequest request)
     {
         if (prior.ProductId != request.ProductId || prior.QuantityChange != request.QuantityChange ||
+            prior.Type != (request.MovementType ?? (request.QuantityChange > 0 ? "Receive" : "Adjustment")) ||
             prior.Reason != request.Reason.Trim())
             return Conflict(new { error = "Idempotency key was already used for a different inventory adjustment." });
         return Ok(new { productId = prior.ProductId, stockOnHand = prior.BalanceAfter });

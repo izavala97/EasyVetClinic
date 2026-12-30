@@ -73,7 +73,7 @@ public sealed class ClinicMessaging(ClinicDbContext db, IPatientFiles files, IWh
         if (item.Enabled && item.AppointmentReminders)
         {
             var appointments = await db.Appointments.AsNoTracking().Where(appointment => appointment.ClinicId == clinicId &&
-                appointment.Status == "Scheduled").ToListAsync(ct);
+                appointment.Status == "Scheduled" && appointment.Patient.IsActive).ToListAsync(ct);
             foreach (var appointment in appointments.Where(appointment => appointment.StartsAt > DateTimeOffset.UtcNow.AddMinutes(30)))
                 await Schedule(appointment, false, ct, false);
             await db.SaveChangesAsync(ct);

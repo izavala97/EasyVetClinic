@@ -51,8 +51,16 @@ export type InventoryTransaction = {
 export type InventoryAdjustment = {
   productId: string
   quantityChange: number
+  movementType?: 'Receive' | 'Adjustment'
+  expectedVersion?: number
   reason: string
   idempotencyKey: string
+}
+
+export type SalesSummary = {
+  from: string
+  to: string
+  totalsByCurrency: { currency: string; billedTotal: number; paymentsReceived: number; refundsRecorded: number; netPayments: number }[]
 }
 
 export type BillingLine = {
@@ -201,8 +209,14 @@ export const commerceApi = {
     })
   },
   listAccounts(consultationId?: string) {
-    const query = consultationId ? `?consultationId=${encodeURIComponent(consultationId)}` : ''
+    const query = consultationId ? `?consultationId=${encodeURIComponent(consultationId)}` : '?includePending=true'
     return request<BillingAccount[]>(`/api/billing/accounts${query}`)
+  },
+  salesSummary(from: string, to: string) {
+    const query = new URLSearchParams()
+    if (from) query.set('from', from)
+    if (to) query.set('to', to)
+    return request<SalesSummary>(`/api/operations/summary?${query}`)
   },
   getAccount(id: string) {
     return request<BillingAccount>(`/api/billing/accounts/${encodeURIComponent(id)}`)
@@ -248,6 +262,12 @@ export const commerceApi = {
     return request<BillingAccount>(`/api/billing/accounts/${encodeURIComponent(account.id)}/payments`, {
       method: 'POST',
       ...versionedBody({ amount: input.amount, method: input.method, idempotencyKey: input.idempotencyKey, note: input.note ?? null, cashReceived: input.cashReceived }, input.expectedVersion ?? account.version),
+    })
+  },
+  refundAccount(account: BillingAccount, input: { amount: number; method: PaymentMethod; idempotencyKey: string; note: string; expectedVersion: number }) {
+    const { amount, method, idempotencyKey, note, expectedVersion } = input
+    return request<BillingAccount>(`/api/billing/accounts/${encodeURIComponent(account.id)}/refunds`, {
+      method: 'POST', ...jsonBody({ amount, method, idempotencyKey, note, expectedVersion }),
     })
   },
   fulfillAccount(account: BillingAccount) {

@@ -221,6 +221,7 @@ function VisitWorkspace({ consultationId }: { consultationId?: string }) {
       }} />
     </div>}
     {patient && <div hidden={section !== 'Files' && !attachment}>
+      {!attachment && <Link className="secondary-action" to={`/patients/${patient.id}?tab=files`}>{t("Clinical forms and signed versions")}</Link>}
       <PatientFiles key={attachment?.mode ?? 'files'} patientId={patient.id} portrait={patient.photoUrl} canUpload={canManagePatientFiles(currentUser?.role)} canDelete={canManagePatientFiles(currentUser?.role)}
         picker={attachment ? {
           mode: attachment.mode,

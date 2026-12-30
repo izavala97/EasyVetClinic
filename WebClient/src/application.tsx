@@ -23,6 +23,7 @@ const router = createBrowserRouter(createRoutesFromElements(
           <Route path="patients/:patientId" lazy={async () => ({ Component: (await import('./pages/PatientDetailPage')).PatientDetailPage })} />
           <Route path="patients/:patientId/health-certificate" lazy={async () => ({ Component: (await import('./pages/HealthCertificatePage')).HealthCertificatePage })} />
           <Route path="patients/:patientId/forms/:formId" lazy={async () => ({ Component: (await import('./pages/DocumentDraftPage')).DocumentDraftPage })} />
+          <Route path="patients/:patientId/consents/:versionId" lazy={async () => ({ Component: (await import('./pages/ConsentVersionPage')).ConsentVersionPage })} />
           <Route path="consultations/:consultationId/report" lazy={async () => ({ Component: (await import('./pages/DocumentDraftPage')).DocumentDraftPage })} />
           <Route path="guardians" lazy={async () => ({ Component: (await import('./pages/GuardiansPage')).GuardiansPage })} />
           <Route path="guardians/new" element={<RegistrationPage key="guardian" mode="guardian" />} />

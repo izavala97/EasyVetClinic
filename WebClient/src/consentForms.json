@@ -1,0 +1,147 @@
+{
+  "hospitalization": {
+    "label": "Hospitalization authorization",
+    "fields": ["Reason", "Admission date", "Laboratory tests (yes/no)", "Estimated cost", "Emergency contact", "Authorized spending limit"],
+    "required": ["Reason", "Admission date", "Laboratory tests (yes/no)", "Emergency contact", "Authorized spending limit"],
+    "en": [
+      "1. **Admission.** As guardian or authorized representative, I request admission for the stated reason. I have shared relevant illnesses, allergies, medications, recent food intake and contact details.",
+      "2. **Informed decision.** The veterinarian has explained the proposed care, benefits, material risks, alternatives and prognosis, including possible deterioration or death. My questions have been answered. No outcome is guaranteed.",
+      "3. **Scope.** I authorize only the hospitalization, nursing and treatment recorded here. Record the care plan, accepted or declined tests and resuscitation preferences. Anesthesia, surgery or changes beyond this plan require separate consent.",
+      "4. **Emergencies.** The team will try to contact me before changing care. If unreachable, urgent measures are limited by my recorded decisions, spending limit and applicable professional and legal duties. This is not unlimited authorization.",
+      "5. **Charges and belongings.** The estimate is not a fixed price. Record deposits, included services, additional charges and belongings. Charges cover services actually provided, regardless of outcome. Discuss safe handling of contaminated items when possible.",
+      "6. **Follow-up.** I will remain reachable and follow discharge instructions. I may request a copy or discuss changes with the clinic. Signing does not waive rights or professional duties."
+    ],
+    "es": [
+      "1. **Ingreso.** Como tutor o representante autorizado, solicito el ingreso por el motivo indicado. He informado enfermedades, alergias, medicamentos, ingesta reciente y contactos relevantes.",
+      "2. **Decisión informada.** El médico veterinario ha explicado el plan, beneficios, riesgos relevantes, alternativas y pronóstico, incluido el posible deterioro o fallecimiento. Mis dudas han sido atendidas. No se garantiza un resultado.",
+      "3. **Alcance.** Autorizo solo la hospitalización, cuidados y tratamiento aquí registrados. Deben constar el plan, pruebas aceptadas o rechazadas y preferencias de reanimación. La anestesia, cirugía o cambios fuera del plan requieren consentimiento separado.",
+      "4. **Urgencias.** El equipo intentará contactarme antes de modificar la atención. Si no me localiza, las medidas urgentes se sujetan a mis decisiones registradas, al límite de gasto y a las obligaciones profesionales y legales aplicables. No es una autorización ilimitada.",
+      "5. **Cargos y pertenencias.** El presupuesto no es un precio fijo. Deben constar anticipos, servicios incluidos, cargos adicionales y pertenencias. Se cobran los servicios prestados, independientemente del resultado. Cuando sea posible se consultará el manejo de objetos contaminados.",
+      "6. **Seguimiento.** Estaré localizable y seguiré las indicaciones de alta. Puedo pedir copia o consultar cambios con la clínica. Firmar no implica renunciar a derechos ni exime deberes profesionales."
+    ]
+  },
+  "surgical-consent": {
+    "label": "Surgical consent",
+    "fields": ["Secondary guardian and contact", "Procedure", "Preoperative tests (yes/no)", "Estimated cost", "Patient-specific risks", "Authorized spending limit"],
+    "required": ["Procedure", "Preoperative tests (yes/no)", "Patient-specific risks", "Authorized spending limit"],
+    "en": [
+      "1. **Scope.** As guardian or authorized representative, I authorize only the procedure and anesthesia described here. I have disclosed relevant history, allergies, medicines and recent food and water intake.",
+      "2. **Risks and alternatives.** The veterinarian has explained the purpose, benefits, prognosis and alternatives, including delaying or declining care. Risks include pain, bleeding, infection, adverse reactions, anesthetic complications, additional treatment or death. No outcome is guaranteed.",
+      "3. **Preparation.** I will follow the written preparation instructions specific to this patient. Record recommended tests, my acceptance or refusal and the consequences of declining them.",
+      "4. **Unexpected findings.** Record permitted changes, emergency measures, contacts and spending limit. Material changes require further consent when feasible. If unreachable, urgent decisions must respect the documented authorization and applicable duties.",
+      "5. **Costs and recovery.** Explain the estimate, deposit, supplies, medication, hospital stay and follow-up included or excluded. Additional charges require communication within the agreed limits. I will follow recovery instructions and seek help for warning signs.",
+      "6. **Decision.** I have had time for questions and voluntarily accept the recorded plan. I may withdraw consent before the procedure begins. Signing does not waive rights or excuse failures in care."
+    ],
+    "es": [
+      "1. **Alcance.** Como tutor o representante autorizado, autorizo únicamente el procedimiento y la anestesia aquí descritos. He informado antecedentes, alergias, medicamentos e ingesta reciente de agua y alimentos.",
+      "2. **Riesgos y alternativas.** El médico veterinario ha explicado objetivo, beneficios, pronóstico y alternativas, incluido aplazar o rechazar la atención. Puede haber dolor, sangrado, infección, reacciones adversas, complicaciones anestésicas, tratamientos adicionales o fallecimiento. No se garantiza un resultado.",
+      "3. **Preparación.** Seguiré las instrucciones escritas específicas del paciente. Deben registrarse las pruebas recomendadas, mi aceptación o rechazo y las consecuencias de rechazarlas.",
+      "4. **Hallazgos imprevistos.** Deben constar los cambios permitidos, medidas de urgencia, contactos y límite de gasto. Los cambios sustanciales requieren nuevo consentimiento cuando sea posible. Si no me localizan, las decisiones urgentes respetarán la autorización y los deberes aplicables.",
+      "5. **Costos y recuperación.** Deben explicarse presupuesto, anticipo, insumos, medicación, estancia y revisiones incluidas o excluidas. Se comunicarán gastos adicionales dentro de los límites acordados. Seguiré las indicaciones de recuperación y pediré ayuda ante signos de alarma.",
+      "6. **Decisión.** He podido preguntar y acepto voluntariamente el plan registrado. Puedo retirar mi autorización antes de iniciar el procedimiento. Firmar no implica renunciar a derechos ni exime fallas en la atención."
+    ]
+  },
+  "grooming": {
+    "label": "Grooming consent",
+    "fields": ["Services", "Anxiety or aggression", "Health conditions", "Groomer observations", "Service time", "Collection time", "Price", "Emergency contact"],
+    "required": ["Services", "Collection time", "Price", "Emergency contact"],
+    "en": [
+      "1. **Services.** As guardian or authorized representative, I request only the services listed. I have disclosed relevant illnesses, skin problems, parasites, vaccination status, allergies, anxiety, bites or aggression.",
+      "2. **Risks.** Handling, bathing, drying, brushing, clipping and nail care can cause stress, irritation or accidental injury, especially with fragile skin, matting or illness. The team will explain relevant findings and safer alternatives.",
+      "3. **Welfare.** The groomer may pause or stop if distress, aggression or illness makes continuation unsafe and will contact me. This form does not authorize sedation, anesthesia, dentistry or medical care. These require veterinary assessment and separate consent.",
+      "4. **Changes.** Record the service, price, collection time and emergency contact. Extra work or price increases require my agreement. Urgencies are subject to separately authorized care and applicable duties.",
+      "5. **Collection and privacy.** I will collect the patient as agreed and review findings and home care. Delay does not transfer ownership. Promotional photographs require separate optional permission.",
+      "6. **Decision.** I have had an opportunity to ask questions and accept these services and limits. Signing does not waive rights or professional responsibilities."
+    ],
+    "es": [
+      "1. **Servicios.** Como tutor o representante autorizado, solicito únicamente los servicios indicados. He informado enfermedades, problemas de piel, parásitos, vacunación, alergias, ansiedad, mordidas o agresividad relevantes.",
+      "2. **Riesgos.** La manipulación, baño, secado, cepillado, corte de pelo y uñas pueden causar estrés, irritación o lesiones accidentales, sobre todo con piel frágil, nudos o enfermedad. El equipo explicará los hallazgos y alternativas más seguras.",
+      "3. **Bienestar.** El personal podrá detenerse por estrés, agresión o enfermedad si continuar no es seguro y se comunicará conmigo. No autorizo por este medio sedación, anestesia, odontología ni atención médica. Requieren valoración veterinaria y consentimiento separado.",
+      "4. **Cambios.** Deben constar servicio, precio, hora de entrega y contacto de emergencia. Los trabajos adicionales o aumentos de precio requieren mi aprobación. Las urgencias se sujetan a la atención autorizada por separado y a los deberes aplicables.",
+      "5. **Entrega y privacidad.** Recogeré al paciente según lo acordado y revisaré hallazgos y cuidados. Un retraso no transfiere la propiedad. El uso promocional de imágenes requiere permiso separado y opcional.",
+      "6. **Decisión.** He podido hacer preguntas y acepto los servicios y límites registrados. Firmar no implica renunciar a derechos ni exime responsabilidades profesionales."
+    ]
+  },
+  "euthanasia": {
+    "label": "Euthanasia consent",
+    "fields": ["Identity number", "Reason", "Aftercare arrangements", "Presence preferences", "Authorized charges"],
+    "required": ["Reason", "Aftercare arrangements"],
+    "en": [
+      "1. **Authority.** I confirm I am the guardian or legally authorized to decide for this patient. Any dispute about identity, ownership or authority must be resolved before proceeding.",
+      "2. **Informed decision.** The veterinarian has discussed the patient's condition, prognosis, suffering, quality of life and reasonable alternatives including treatment, palliative care or referral. Record the reason and relevant findings.",
+      "3. **Express authorization.** I voluntarily request and authorize euthanasia and understand it intentionally and irreversibly ends the patient's life. The veterinarian has explained what to expect, including possible reflex movements, breaths or elimination.",
+      "4. **Accompaniment.** My preferences about being present and any practical limits have been discussed. I have had time to ask questions. I may withdraw my consent before the procedure begins.",
+      "5. **Aftercare.** Record the lawful disposition of remains, provider, return arrangements, separately authorized services and charges before proceeding. No option is assumed.",
+      "6. **Acknowledgment.** I confirm my decision and these arrangements without coercion. I may ask for a copy. My signature does not waive legal rights or professional duties."
+    ],
+    "es": [
+      "1. **Representación.** Confirmo que soy el tutor o tengo facultades legales para decidir por este paciente. Toda controversia sobre identidad, propiedad o representación debe resolverse antes de proceder.",
+      "2. **Decisión informada.** El médico veterinario ha explicado el estado, pronóstico, sufrimiento, calidad de vida y alternativas razonables como tratamiento, cuidados paliativos o referencia. Deben constar motivo y hallazgos relevantes.",
+      "3. **Autorización expresa.** Solicito y autorizo voluntariamente la eutanasia y comprendo que pone fin de forma intencional e irreversible a la vida del paciente. El médico ha explicado qué esperar, incluidos posibles movimientos reflejos, respiraciones o eliminación.",
+      "4. **Acompañamiento.** Hemos hablado de mis preferencias de acompañamiento y de las limitaciones prácticas. He tenido tiempo de preguntar. Puedo retirar mi consentimiento antes de que inicie el procedimiento.",
+      "5. **Disposición.** Antes de proceder deben constar el destino legal de los restos, proveedor, condiciones de devolución y los servicios y cargos autorizados por separado. No se presupone ninguna opción.",
+      "6. **Constancia.** Confirmo mi decisión y los acuerdos sin coacción. Puedo solicitar una copia. Mi firma no implica renuncia de derechos ni exime deberes profesionales."
+    ]
+  },
+  "boarding-contract": {
+    "label": "Boarding contract",
+    "fields": ["Identity number", "Second emergency contact (name)", "Second emergency contact (phone)", "Food and portions", "Admission date", "Departure date", "Nights", "Nightly rate", "Advance payment", "Authorized spending limit"],
+    "required": ["Second emergency contact (name)", "Second emergency contact (phone)", "Food and portions", "Admission date", "Departure date", "Nightly rate", "Authorized spending limit"],
+    "en": [
+      "1. **Parties.** The guardian entrusts this patient to the named clinic for the recorded stay. Temporary care does not transfer ownership. The second contact helps in an emergency and does not replace the guardian's authority.",
+      "2. **Admission.** Disclose illnesses, allergies, medicines, behavior and handling risks. Provide current vaccination and parasite-control records. Explain admission requirements and any examination before acceptance.",
+      "3. **Care.** The clinic will provide suitable shelter, hygiene, water, food and welfare checks. Record portions, medication instructions, activity limits and belongings. Significant concerns will be reported promptly.",
+      "4. **Emergencies.** Record preferred veterinarian, contacts, authorized treatment and spending limit. The clinic will seek contact and veterinary assistance. Additional treatment requires consent when feasible, subject to applicable duties.",
+      "5. **Charges.** Record dates, nightly rate, deposit, included and additional services and collection arrangements. Agree extensions or changes in writing. Fees do not automatically permit withholding the patient.",
+      "6. **Collection.** If collection is delayed, the clinic will document contact attempts and follow applicable welfare and legal procedures. Delay or nonpayment does not authorize rehoming. Both parties accept these terms without waiving legal rights or duties."
+    ],
+    "es": [
+      "1. **Partes.** El tutor confía el paciente a la clínica indicada durante la estancia registrada. El cuidado temporal no transfiere la propiedad. El segundo contacto apoya en urgencias y no sustituye las facultades del tutor.",
+      "2. **Ingreso.** Informar enfermedades, alergias, medicamentos, comportamiento y riesgos de manejo. Aportar constancias vigentes de vacunación y control de parásitos. Explicar requisitos y cualquier valoración antes de aceptar el ingreso.",
+      "3. **Cuidados.** La clínica dará alojamiento adecuado, higiene, agua, alimento y vigilancia. Deben constar porciones, medicación, límites de actividad y pertenencias. Se comunicarán pronto las incidencias relevantes.",
+      "4. **Urgencias.** Registrar veterinario preferido, contactos, atención autorizada y límite de gasto. La clínica procurará contacto y asistencia veterinaria. La atención adicional requiere consentimiento cuando sea posible, conforme a los deberes aplicables.",
+      "5. **Cargos.** Registrar fechas, tarifa por noche, anticipo, servicios incluidos y adicionales y condiciones de entrega. Acordar cambios o extensiones por escrito. Un adeudo no autoriza automáticamente retener al paciente.",
+      "6. **Entrega.** Ante un retraso, la clínica documentará intentos de contacto y seguirá las normas de bienestar y legales aplicables. La demora o falta de pago no autoriza la reubicación. Las partes aceptan estos términos sin renunciar a derechos ni eximir deberes."
+    ]
+  },
+  "discharge": {
+    "label": "Voluntary discharge",
+    "fields": ["Diagnosis", "Recommendations", "Discharge date", "Discharge time", "Care declined", "Warning signs and emergency contact"],
+    "required": ["Diagnosis", "Recommendations", "Discharge date", "Discharge time", "Care declined", "Warning signs and emergency contact"],
+    "en": [
+      "1. **Recommendation.** The veterinarian has explained the working diagnosis, uncertainty, recommended treatment or hospital stay, benefits, alternatives and prognosis. Record the specific risks of declining care.",
+      "2. **Voluntary decision.** As guardian or authorized representative, I request discharge at the recorded date and time despite advice to continue care. I understand the explained risks may include worsening illness, delayed diagnosis, permanent injury or death.",
+      "3. **Scope.** Record the services accepted or declined, my reason if I choose to share it and any alternative or referral offered. This does not mean I refuse all future care.",
+      "4. **Home care.** Record instructions, activity limits, warning signs, emergency contact or referral location and recommended follow-up time. I understand when and where to seek urgent reassessment.",
+      "5. **Acknowledgment.** I have been able to ask questions and may return or seek another veterinary opinion. My signature documents informed refusal of the specified care, not a waiver of rights or professional duties."
+    ],
+    "es": [
+      "1. **Recomendación.** El médico veterinario ha explicado el diagnóstico presuntivo, incertidumbre, atención o estancia recomendada, beneficios, alternativas y pronóstico. Deben constar los riesgos particulares de rechazar la atención.",
+      "2. **Decisión voluntaria.** Como tutor o representante autorizado, solicito el alta en la fecha y hora indicadas pese a la recomendación de continuar la atención. Comprendo que puede haber agravamiento, retraso diagnóstico, lesión permanente o fallecimiento.",
+      "3. **Alcance.** Registrar los servicios aceptados o rechazados, mi motivo si deseo expresarlo y cualquier alternativa o referencia ofrecida. No implica rechazar toda atención futura.",
+      "4. **Cuidados en casa.** Registrar indicaciones, límites de actividad, signos de alarma, contacto o sitio de urgencias y fecha de revisión recomendada. Entiendo cuándo y dónde buscar una nueva valoración urgente.",
+      "5. **Constancia.** He podido hacer preguntas y puedo regresar o solicitar otra opinión veterinaria. Mi firma documenta el rechazo informado de la atención indicada; no implica renuncia de derechos ni exime deberes profesionales."
+    ]
+  },
+  "privacy-policy": {
+    "label": "Privacy policy",
+    "fields": ["Privacy contact", "Retention period or criteria"],
+    "required": ["Privacy contact", "Retention period or criteria"],
+    "en": [
+      "1. **Who handles your data.** The clinic identified above is responsible for the information it collects. Contact it through the privacy channel shown here to request a copy, ask questions or report a concern.",
+      "2. **Information and purposes.** We use the guardian's identification and contact details, patient records and images, appointment and billing information and, when provided, signatures to identify the parties, coordinate veterinary care, document decisions, manage payments and meet applicable obligations.",
+      "3. **Choices.** Information needed to identify the patient or authorize care may be necessary for the requested service. This acknowledgment does not authorize treatment, WhatsApp messages, advertising, public use of photos or sale of data. Optional permissions are separate and may be withdrawn.",
+      "4. **Access and sharing.** Authorized personnel and contracted providers supporting care, hosting and administration may process necessary information. Disclosures to other parties require applicable authorization or a legal basis. Ask the clinic about recipients, transfers and safeguards.",
+      "5. **Retention and rights.** We keep records under the criteria stated here and applicable duties, then securely dispose of or anonymize them. Contact us to request access, correction, cancellation, restriction or objection, or withdraw consent where applicable. We may verify your identity and explain any legal limits on deletion.",
+      "6. **Acknowledgment.** Changes will be available through the clinic. I have received and reviewed this notice and had the opportunity to ask questions. My signature acknowledges receipt only; it does not waive rights or grant additional permissions."
+    ],
+    "es": [
+      "1. **Responsable.** La clínica identificada en el encabezado es responsable de los datos que recaba. Usa el contacto de privacidad aquí indicado para pedir copia del aviso, hacer preguntas o comunicar una inquietud.",
+      "2. **Datos y finalidades.** Usamos datos de identificación y contacto del tutor, expediente e imágenes del paciente, información de citas y cobros y, cuando se proporcionen, firmas para identificar a las partes, coordinar la atención veterinaria, documentar decisiones, gestionar pagos y cumplir obligaciones aplicables.",
+      "3. **Decisiones.** Identificar al paciente y autorizar la atención puede requerir ciertos datos para prestar el servicio. Este acuse no autoriza tratamientos, mensajes de WhatsApp, publicidad, difusión de fotos ni venta de datos. Los permisos opcionales se solicitan por separado y pueden revocarse.",
+      "4. **Acceso y comunicación.** El personal autorizado y proveedores contratados para atención, alojamiento de datos y administración podrán tratar información necesaria. Comunicarla a terceros requiere autorización o fundamento legal aplicable. Consulta a la clínica sobre destinatarios, transferencias y medidas de protección.",
+      "5. **Conservación y derechos.** Conservamos los registros según los criterios indicados y obligaciones aplicables; después los eliminamos de forma segura o anonimizamos. Puedes solicitar acceso, rectificación, cancelación, oposición o limitación de uso, o revocar el consentimiento cuando corresponda. Podemos verificar tu identidad y explicar límites legales al borrado.",
+      "6. **Acuse.** Las actualizaciones estarán disponibles en la clínica. He recibido y revisado este aviso y he podido hacer preguntas. Mi firma acredita solo la recepción; no implica renuncia de derechos ni otorga permisos adicionales."
+    ]
+  }
+}

@@ -16,9 +16,10 @@ import { documentClauses } from '../documentTemplates'
 const RichField = lazy(() => import('../components/RichField'))
 
 export function Field({ label, initial = '', multiline = false, patientId, onEdit, omitEmptyInPrint = false,
-  type = 'text', value: controlledValue, onChange, readOnly = false, min }: {
+  type = 'text', value: controlledValue, onChange, readOnly = false, min, requiredForSigning = false }: {
   label: string; initial?: string; multiline?: boolean; patientId?: string; onEdit?: () => void; omitEmptyInPrint?: boolean
   type?: 'text' | 'date' | 'number' | 'tel'; value?: string; onChange?: (value: string) => void; readOnly?: boolean; min?: string | number
+  requiredForSigning?: boolean
 }) {
   const [localValue, setLocalValue] = useState(initial)
   const value = controlledValue ?? localValue
@@ -32,7 +33,7 @@ export function Field({ label, initial = '', multiline = false, patientId, onEdi
     return omitEmptyInPrint ? <div className={value.trim() ? undefined : 'empty-print-field'}>{editor}</div> : editor
   }
   return <label className="certificate-field"><strong>{label}</strong>
-    <input aria-label={label} type={type} value={value} readOnly={readOnly} min={min} onChange={event => changeValue(event.target.value)} />
+    <input aria-label={label} aria-required={requiredForSigning || undefined} type={type} value={value} readOnly={readOnly} min={min} onChange={event => changeValue(event.target.value)} />
     <span>{(type === 'date' && value ? formatDate(value) : value) || '________________'}</span>
   </label>
 }

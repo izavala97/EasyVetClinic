@@ -31,18 +31,22 @@
 .commerce-fields { display: grid; gap: 14px; margin: 0; padding: 0; border: 0; min-width: 0; }
 .commerce-fields > label { display: grid; gap: 6px; color: var(--muted); font-size: 12px; font-weight: 700; }
 .price-override-form { margin: 16px 0; padding: 14px; border: 1px solid var(--control-line); border-radius: 6px; background: var(--clinic-paper); }
-.price-override-form h3 { margin: 0; font-size: 14px; color: var(--clinic-primary); }
 .commerce-form h2 { margin-bottom: 3px; }
 .commerce-form > label, .commerce-field { display: grid; gap: 6px; color: var(--muted); font-size: 12px; font-weight: 700; }
 .commerce-form textarea { resize: vertical; line-height: 1.45; }
 .commerce-access-note { background: var(--clinic-paper); }
 .commerce-access-note p { margin: 10px 0 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
-.commerce-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.commerce-metrics article { min-height: 90px; }
-.commerce-metrics article span { font-size: 28px; }
-.commerce-metrics article strong { color: var(--muted); font-size: 12px; }
-.commerce-metrics article.metric-warning { border-color: var(--danger-line); background: var(--danger-soft); }
-.low-stock-panel { margin-bottom: 18px; }
+.stock-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+.stock-filters button { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; color: var(--clinic-primary); background: var(--surface); border: 1px solid var(--control-line); padding: 12px; border-radius: 10px; cursor: pointer; text-align: left; font-size: 13px; font-weight: 700; }
+.stock-filters button[aria-pressed=true] { background: var(--clinic-primary); color: white; }
+.stock-filters strong { font-size: 22px; }
+.stock-preview { display: flex; justify-content: space-between; gap: 6px; flex-wrap: wrap; padding: 12px; background: var(--clinic-soft); color: var(--clinic-primary); font-size: 13px; border-radius: 8px; }
+.stock-preview.error { color: var(--danger); background: var(--danger-soft); }
+.stock-list { margin-top: 12px; }
+.stock-list .commerce-list-row { grid-template-columns: minmax(0, 1fr) minmax(60px, auto) auto; }
+.stock-count b { color: var(--danger); font-size: 11px; }
+.stock-count { max-width: 110px; text-align: right; }
+.inventory-layout select, .add-charge-form select, .commerce-fields select { min-width: 0; width: 100%; }
 .inventory-layout { grid-template-columns: minmax(280px, .85fr) minmax(0, 1.15fr); }
 .stock-count { display: grid; justify-items: end; gap: 2px; color: var(--ink); }
 .stock-count strong { font-size: 17px; }
@@ -58,6 +62,19 @@
 .checkout-layout { grid-template-columns: minmax(260px, .75fr) minmax(0, 1.3fr); align-items: stretch; }
 .checkout-detail { min-height: 400px; }
 .checkout-detail, .consultation-charges { container-type: inline-size; }
+.sales-summary { margin-bottom: 16px; }
+.sales-summary summary, .refund-panel summary, .account-options summary { cursor: pointer; font-weight: 700; color: var(--clinic-primary); }
+.account-options { margin-top: 18px; border-top: 1px solid var(--line); font-size: 13px; }
+.account-options summary { padding: 14px 0; color: var(--muted); }
+.account-options p { margin: 0; line-height: 1.5; }
+.fulfillment-panel + .fulfillment-panel { margin-top: 12px; }
+.sales-summary .form-actions { align-items: end; margin-bottom: 16px; }
+.sales-summary .commerce-field { margin: 0; }
+.refund-panel { border-top: 1px solid var(--line); padding: 12px 0; }
+.sales-summary p, .awaiting-delivery p, .refund-panel p, .sku-help { color: var(--muted); line-height: 1.5; font-size: 13px; }
+.sku-help { grid-column: 1 / -1; }
+.account-list, .stock-list { max-height: min(56vh, 34rem); overflow-y: auto; }
+.commerce-item-price small { white-space: normal; overflow-wrap: anywhere; }
 .checkout-empty { display: grid; justify-items: center; align-content: center; min-height: 340px; text-align: center; color: var(--muted); }
 .checkout-empty h2 { margin: 14px 0 6px; }
 .checkout-empty p { max-width: 400px; margin: 0; font-size: 13px; line-height: 1.5; }
@@ -87,7 +104,7 @@
 .account-line { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 12px; padding: 13px 0; border-bottom: 1px solid var(--clinic-paper); font-size: 12px; }
 .account-line > strong { white-space: nowrap; }
 .quantity-stepper { display: flex; align-items: center; gap: 8px; }
-.quantity-stepper button { width: 28px; height: 28px; border: 1px solid var(--control-line); border-radius: 5px; background: var(--surface); color: var(--clinic-primary); font-size: 18px; cursor: pointer; }
+.quantity-stepper button { width: 36px; height: 36px; border: 1px solid var(--control-line); border-radius: 5px; background: var(--surface); color: var(--clinic-primary); font-size: 18px; cursor: pointer; }
 .account-totals { display: grid; gap: 8px; margin: 14px 0 18px; }
 .account-totals > div { display: flex; justify-content: space-between; gap: 12px; color: var(--muted); font-size: 13px; }
 .account-totals strong { color: var(--clinic-primary); }
@@ -118,16 +135,24 @@
 }
 @container (max-width: 620px) {
   .add-charge-form { grid-template-columns: minmax(0, 1fr) 86px; }
-  .add-charge-form .commerce-field:first-child, .add-charge-form .commerce-field:nth-child(2) { grid-column: 1 / -1; }
+  .add-charge-form .commerce-field:not(.quantity-field) { grid-column: 1 / -1; }
   .add-charge-form .primary-action { grid-column: 1 / -1; justify-content: center; }
   .fulfillment-panel, .commerce-receipt-ready { align-items: stretch; flex-direction: column; }
 }
+@container (max-width: 440px) {
+  .account-line { grid-template-columns: minmax(0, 1fr) auto; }
+  .account-line .commerce-item-info { grid-column: 1 / -1; }
+  .quantity-stepper { gap: 5px; flex-wrap: wrap; }
+}
 @media (max-width: 600px) {
+  .stock-filters button { padding: 9px; align-content: space-between; font-size: 12px; }
+  .stock-list .commerce-list-row { grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+  .stock-list .secondary-action { grid-column: 1 / -1; }
   .commerce-toolbar { align-items: stretch; flex-direction: column; }
   .commerce-list-row { grid-template-columns: auto minmax(0, 1fr) auto; }
   .commerce-row-actions { grid-column: 2 / -1; justify-content: end; }
   .add-charge-form { grid-template-columns: minmax(0, 1fr) 75px; }
-  .add-charge-form .commerce-field:first-child, .add-charge-form .commerce-field:nth-child(2) { grid-column: 1 / -1; }
+  .add-charge-form .commerce-field:not(.quantity-field) { grid-column: 1 / -1; }
   .add-charge-form .primary-action { grid-column: 1 / -1; justify-content: center; }
   .account-line { gap: 7px; }
   .payment-fields { grid-template-columns: 1fr; }

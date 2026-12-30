@@ -49,12 +49,12 @@ During development, Vite proxies `/api` and `/health` to `http://localhost:5120`
 - Open an attachment under **Files** to view it in a dialog. Photos have previous/next controls; veterinarians and clinic administrators can edit a photo's name and description or delete any attachment. Reception can view and download files but cannot modify or delete them. Deleting a linked file makes its clinical note links unavailable.
 - Enter home care instructions, medication directions, or both, then choose **Print prescription** to save and print without completing care. Alternatively, choose **Complete care and print prescription** and confirm finalization. Only diagnosis, medication and home care fields (including their photos) appear alongside the patient and provider details. Chief complaint and clinical notes are excluded. Payment is independent.
 - Open **Medical report** on a completed consultation to review the patient, clinical narrative, medications and clinician credentials. Review edits and print or save as PDF.
-- **Documents** and **Files > Clinical forms** offer editable hospitalization, surgery, grooming, euthanasia, boarding and voluntary discharge drafts. Supply approved clinic clauses before use. These are not finalized legal documents. Draft edits are not saved.
+- In **Documents** or **Files > Clinical forms**, select a consent, contract or privacy notice. Complete the fields, then choose **Review and sign** or **Print document** for a paper copy. Only issued versions are archived; a reprint does not create another version. Review the [signature workflow and legal limits](../docs/WORKFLOWS.md#signing-and-reprinting).
 - Open **Files > Clinical forms > Health certificate** on the patient or select a patient under **Documents**. Check the prefilled information, enter travel and preventive details, and review the declaration before printing. Only clinical users can confirm the declaration. Sign by hand. Changes are local to the draft and do not update records or create a saved certificate.
 - Daily patient lookup and an in-visit workspace for notes, previous visits, care, attachments and charges.
 - Clinic-specific product/service catalog administration and persistent consultation charge sheets.
-- Checkout with partial/split payments, explicit stock fulfillment, inventory movement history, and receipts.
-- Access to health certificate, surgical consent, and boarding contract drafts.
+- Checkout by catalog, favorites or exact SKU, with partial/split payments, outstanding deliveries, receipts and administrator refunds and sales summaries.
+- Inventory filters and physical counts with projected stock, version checks and direct links to related accounts.
 
 ## Conventions
 

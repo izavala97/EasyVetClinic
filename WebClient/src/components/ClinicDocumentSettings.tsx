@@ -36,7 +36,9 @@ export function ClinicDocumentSettings() {
     setBusy(true); setError('')
     try {
       await saveCommunication(`/api/clinic/document-templates/${current.documentType}`, { clauses: current.clauses, expectedVersion: current.version })
-      setTemplates(await loadTemplates())
+      const saved = (await loadTemplates()).find(item => item.documentType === current.documentType)
+      if (!saved) throw new Error('Document templates could not be loaded.')
+      setTemplates(items => items?.map(item => item.documentType === saved.documentType ? saved : item))
       showSuccess(t('Approved clauses saved.'))
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Document templates could not be saved.') }
     finally { setBusy(false) }

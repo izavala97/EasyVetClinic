@@ -27,12 +27,24 @@ public class ClinicDbContext(DbContextOptions options) : DbContext(options)
     public DbSet<Sale> Sales => Set<Sale>();
     public DbSet<SaleLine> SaleLines => Set<SaleLine>();
     public DbSet<ClinicDocumentTemplate> ClinicDocumentTemplates => Set<ClinicDocumentTemplate>();
+    public DbSet<ConsentVersion> ConsentVersions => Set<ConsentVersion>();
     public DbSet<ClinicWhatsApp> ClinicWhatsApps => Set<ClinicWhatsApp>();
     public DbSet<GuardianWhatsApp> GuardianWhatsApps => Set<GuardianWhatsApp>();
     public DbSet<WhatsAppDelivery> WhatsAppDeliveries => Set<WhatsAppDelivery>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<ConsentVersion>(entity =>
+        {
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).ValueGeneratedNever();
+            entity.Property(item => item.DocumentType).HasMaxLength(40);
+            entity.Property(item => item.GuardianName).HasMaxLength(200);
+            entity.HasIndex(item => new { item.PatientId, item.DocumentType, item.Version }).IsUnique();
+            entity.HasOne<Clinic>().WithMany().HasForeignKey(item => item.ClinicId).OnDelete(DeleteBehavior.NoAction);
+            entity.HasOne<Patient>().WithMany().HasForeignKey(item => item.PatientId).OnDelete(DeleteBehavior.NoAction);
+            entity.HasOne<Guardian>().WithMany().HasForeignKey(item => item.GuardianId).OnDelete(DeleteBehavior.NoAction);
+        });
         modelBuilder.Entity<ClinicDocumentTemplate>(entity =>
         {
             entity.Property(item => item.ClinicId).HasMaxLength(450);

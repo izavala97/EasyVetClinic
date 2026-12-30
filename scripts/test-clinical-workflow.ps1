@@ -378,8 +378,25 @@ try {
     $record = Request $staff "patients/$($patient.id)"
     Check ($record.weight -eq '4.25 kg') 'Backdated measurement must not replace the current weight.'
     $null = Request $staff "patients/$($patient.id)/weights" 'POST' @{ value = 4; unit = 'kg'; measuredOn = '2026-10-07'; recordedBy = 'staff' } 403
+    $null = Request $vet "patients/$($agePatient.id)/weights" 'POST' @{ value = 0.125; unit = 'kg'; measuredOn = '2026-10-07'; recordedBy = 'vet' } 201
+    Check ((Request $staff "patients/$($agePatient.id)").weight -eq '0.125 kg') 'A weight recorded in grams must not lose precision in the patient summary.'
+    $null = Request $vet "patients/$($agePatient.id)/weights" 'POST' @{ value = 0.1256; unit = 'kg'; measuredOn = '2026-10-07'; recordedBy = 'vet' } 400
     $appointmentRequest = @{ patientId = $patient.id; startsAt = '2026-10-08T09:00:00Z'; localStartsAt = '2026-10-08T09:00'; reason = 'General consultation'; clinicianName = ''; clinicianObjectId = 'vet'; durationMinutes = 45 }
     $appointment = Request $staff 'appointments' 'POST' $appointmentRequest 201
+    $inactiveSlot = $appointmentRequest.Clone()
+    $inactiveSlot.patientId = $agePatient.id
+    $inactiveSlot.localStartsAt = '2026-10-14T12:00'
+    $beforeDeactivation = Request $staff 'appointments' 'POST' $inactiveSlot 201
+    $ageUpdate.isActive = $false
+    $null = Request $staff "patients/$($agePatient.id)" 'PUT' $ageUpdate
+    $null = Request $vet "patients/$($agePatient.id)/consultations" 'POST' @{ clinicianObjectId = 'vet' } 409
+    $inactiveSlot.expectedVersion = $beforeDeactivation.version
+    $inactiveSlot.status = 'Cancelled'
+    $inactiveCancelled = Request $staff "appointments/$($beforeDeactivation.id)" 'PUT' $inactiveSlot
+    Check ($inactiveCancelled.status -eq 'Cancelled' -and !$inactiveCancelled.patientActive) 'Existing appointments of inactive patients can still be cancelled.'
+    $inactiveSlot.expectedVersion = $inactiveCancelled.version
+    $inactiveSlot.status = 'Scheduled'
+    $null = Request $staff "appointments/$($beforeDeactivation.id)" 'PUT' $inactiveSlot 404
     Check (([DateTimeOffset]$appointment.startsAt).UtcDateTime.Hour -eq 15) 'Clinic time zone must determine the scheduled instant.'
     $appointmentRequest.localStartsAt = '2026-10-08T09:30'
     $null = Request $staff 'appointments' 'POST' $appointmentRequest 409
@@ -544,7 +561,7 @@ try {
     Check (![string]::IsNullOrWhiteSpace($record.lastVisit)) 'Completed care must update last visit.'
 
     $templates = @(Request $staff 'clinic/document-templates')
-    Check ($templates.Count -eq 8 -and @($templates | Where-Object { $_.clauses }).Count -eq 0) 'Clinics must start with separate template overrides; generic wording is supplied by the client.'
+    Check ($templates.Count -eq 9 -and @($templates | Where-Object { $_.clauses }).Count -eq 0) 'Clinics must start with separate template overrides; generic wording must not imply clinic approval.'
     $clause = @{ clauses = 'Clinic-approved anesthesia clauses.'; expectedVersion = 0 }
     $null = Request $vet 'clinic/document-templates/surgical-consent' 'PUT' $clause 403
     $null = Request $staff 'clinic/document-templates/surgical-consent' 'PUT' $clause 403
@@ -562,6 +579,57 @@ try {
     }
     $otherTemplates = @(Request $owner 'clinic/document-templates' 'GET' $null 200 $other.id)
     Check (@($otherTemplates | Where-Object { $_.clauses }).Count -eq 0) 'Document clauses must never leak across clinics.'
+    $clinicDetails = Request $staff 'clinic'
+    $definitions = Get-Content (Join-Path $root 'WebClient\src\consentForms.json') -Raw | ConvertFrom-Json
+    $policy = $definitions.'privacy-policy'
+    $archive = "patients/$($patient.id)/consents"
+    $privacy = @{
+        id = [guid]::NewGuid()
+        content = @{
+            documentType = 'privacy-policy'; language = $clinicDetails.language; templateVersion = 0
+            clauses = $policy.($clinicDetails.language) -join "`n"
+            clinicName = $clinicDetails.name; clinicDescription = $clinicDetails.description
+            clinicAddress = $clinicDetails.address; theme = $clinicDetails.theme; logo = $null
+            guardianId = $record.guardianId; representative = 'Reception'
+            fields = @{ Patient = $record.name; Guardian = $record.guardianName; Phone = $record.guardianPhone
+                Date = '2026-10-08'; 'Privacy contact' = 'Office'; 'Retention period or criteria' = 'Clinic policy' }
+            additionalInformation = 'Synthetic notes'; acknowledged = $true
+            guardianSignature = @(, @(10, 12, 75, 55, 105, 30)); clinicSignature = $null
+        }
+    }
+    $signed = Request $staff $archive 'POST' $privacy 201
+    Check ($signed.summary.version -eq 1 -and $signed.summary.isSigned -and !$signed.approvedClauses -and
+        $signed.fingerprint.Length -eq 64) 'A guardian may sign the privacy notice without clinic ink or an implied template approval.'
+    $same = Request $staff $archive 'POST' $privacy
+    Check ($same.summary.id -eq $signed.summary.id -and $same.fingerprint -eq $signed.fingerprint) 'A lost response must be safe to retry.'
+    $privacy.content.additionalInformation = 'A later version'
+    $null = Request $staff $archive 'POST' $privacy 409
+    $privacy.id = [guid]::NewGuid()
+    $privacy.content.guardianSignature = @(, @(10, 10, 10, 10))
+    $null = Request $staff $archive 'POST' $privacy 400
+    $privacy.content.guardianSignature = $null
+    $privacy.content.acknowledged = $false
+    $paper = Request $vet $archive 'POST' $privacy 201
+    $history = @(Request $admin $archive)
+    Check (!$paper.summary.isSigned -and $paper.summary.version -eq 2 -and $history.Count -eq 2 -and
+        !$history[0].PSObject.Properties['content']) 'Paper copies must not count as signed or expose the body in the list.'
+    $null = Request $owner $archive 'GET' $null 404 $other.id
+    $null = Request $owner "$archive/$($signed.summary.id)" 'GET' $null 404 $other.id
+    $null = Request $vet "patients/$($agePatient.id)/consents/$($signed.summary.id)" 'GET' $null 404
+    $privacy.id = [guid]::NewGuid()
+    $privacy.content.guardianId = 'not-linked'
+    $null = Request $staff $archive 'POST' $privacy 404
+    $privacy.content.guardianId = $record.guardianId
+    $privacy.content.clauses = 'Not the reviewed wording'
+    $null = Request $staff $archive 'POST' $privacy 409
+    $null = Request $admin 'clinic/document-templates/privacy-policy' 'PUT' @{ expectedVersion = 0; clauses = 'New policy' } 204
+    $privacy.content.clauses = $signed.content.clauses
+    $null = Request $staff $archive 'POST' $privacy 409
+    $firstVersion = Request $vet "$archive/$($signed.summary.id)"
+    Check ($firstVersion.content.additionalInformation -eq 'Synthetic notes' -and $firstVersion.fingerprint -eq $signed.fingerprint -and
+        $firstVersion.content.guardianSignature[0][2] -eq 75 -and $firstVersion.content.clauses -eq $signed.content.clauses) 'Another API process can verify the original wording and signature after template changes.'
+    $null = Request $staff "$archive/$($signed.summary.id)" 'DELETE' $null 405
+    $null = Request $staff "$archive/$($signed.summary.id)" 'PUT' $privacy 405
     $settings = Request $admin 'clinic/whatsapp'
     Check (!$settings.enabled -and $settings.simulated) 'WhatsApp must be disabled until explicitly configured, with simulation clearly marked.'
     $messagingSettings = @{ phoneNumberId = '10001'; templateLanguage = 'en_US'; prescriptionTemplate = 'clinic_prescription'

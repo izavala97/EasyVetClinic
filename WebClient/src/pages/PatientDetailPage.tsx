@@ -2,11 +2,12 @@ import i18n from '../i18n'
 import { useTranslation } from '../useTranslation'
 import { useEffect, useState } from 'react'
 import { ArrowLeft, ClipboardPlus, FileText, Pencil, Phone, Receipt, Save, Trash2 } from 'lucide-react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { apiFetch, ensureSuccess, type ConsultationHistoryItem, type Guardian, type Patient, type Clinician, getJson } from '../api'
 import { useAuthentication } from '../auth'
 import { PatientCareTimeline } from '../components/PatientCareTimeline'
 import { PatientFiles } from '../components/PatientFiles'
+import { ConsentHistory } from '../components/ConsentHistory'
 import { PetPortrait } from '../components/PetPortrait'
 import { canManagePatientFiles, canRecordCare } from '../roles'
 import { documentTypes, formPath } from '../forms'
@@ -27,7 +28,8 @@ export function PatientDetailPage() {
   const navigate = useNavigate()
   const { currentUser } = useAuthentication()
   const clinicalAccess = canRecordCare(currentUser?.role)
-  const [section, setSection] = useState('Overview')
+  const [search] = useSearchParams()
+  const [section, setSection] = useState(search.get('tab') === 'files' ? 'Files' : 'Overview')
   const [historyQuery, setHistoryQuery] = useState('')
   const [clinicians, setClinicians] = useState<Clinician[]>([])
   const [clinicianId, setClinicianId] = useState('')
@@ -147,12 +149,13 @@ export function PatientDetailPage() {
             <p>{[t(patient.species), patient.breed, patient.weight || t("Not recorded")].filter(Boolean).join(' · ')}</p>
           </div>
         </div>
-        {clinicalAccess && <div className="workflow-controls clinician-start"><label>{t("Treating clinician")}<select value={clinicianId} onChange={event => setClinicianId(event.target.value)}>
+        {clinicalAccess && patient.isActive && <div className="workflow-controls clinician-start"><label>{t("Treating clinician")}<select value={clinicianId} onChange={event => setClinicianId(event.target.value)}>
           <option value="">{t("Select clinician")}</option>{clinicians.map(item => <option key={item.objectId} value={item.objectId}>{item.displayName}</option>)}
         </select></label><button className="primary-action" type="button" disabled={starting || !clinicianId} onClick={() => void startConsultation()}><ClipboardPlus size={18} />{t("Start consultation")}</button></div>}
       </header>
       {error && <div className="notice error" role="alert">{t(error)}</div>}
       {refreshError && <div className="notice error" role="alert">{t(refreshError)}</div>}
+      {!patient.isActive && <p className="notice">{t("Inactive patient. Appointment messages are paused. Review future appointments in Schedule.")} <Link to="/schedule">{t("Schedule")}</Link></p>}
       <div className="patient-summary">
         <strong>{t("Allergies:")} {formatAllergies(patient.allergies)}</strong>
         <a href={`tel:${guardianPhone.replaceAll(' ', '')}`}><Phone size={16} />{patient.guardianName} · {guardianPhone}</a>
@@ -222,11 +225,12 @@ export function PatientDetailPage() {
       <section className="panel patient-guardians"><div className="panel-heading"><div><p className="eyebrow">{t("Guardians")}</p><h2>{t("Linked contacts")}</h2></div><Link className="secondary-action" to={`/guardians/new?patientId=${patient.id}&returnTo=${encodeURIComponent(`/patients/${patient.id}`)}`}><Pencil size={16} />{t("Add new guardian")}</Link></div><div className="guardian-list">{patient.guardians.map((linkedGuardian) => <article key={linkedGuardian.id}><strong>{linkedGuardian.name}</strong><span>{phoneWithCountry(linkedGuardian.phone, linkedGuardian.phoneCountry, linkedGuardian.phoneCountryConfirmed)}{linkedGuardian.alternatePhone && ` · ${phoneWithCountry(linkedGuardian.alternatePhone, linkedGuardian.phoneCountry, linkedGuardian.phoneCountryConfirmed)}`}</span><small>{linkedGuardian.id === patient.guardianId ? t("Primary guardian") : t("Additional guardian")}</small>{linkedGuardian.id !== patient.guardianId && <button className="icon-button" type="button" aria-label={t("Remove {{value0}}", { value0: linkedGuardian.name })} onClick={() => void removeGuardian(linkedGuardian.id)}><Trash2 size={16} /></button>}</article>)}</div>{availableGuardians.some((candidate) => !patient.guardians.some((linkedGuardian) => linkedGuardian.id === candidate.id)) && <div className="existing-guardian"><label>{t("Link an existing guardian")}<select value={guardianIdToLink} onChange={(event) => setGuardianIdToLink(event.target.value)}><option value="">{t("Select guardian")}</option>{availableGuardians.filter((candidate) => !patient.guardians.some((linkedGuardian) => linkedGuardian.id === candidate.id)).map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.name} - {phoneWithCountry(candidate.phone, candidate.phoneCountry, candidate.phoneCountryConfirmed)}</option>)}</select></label><button className="secondary-action" type="button" disabled={!guardianIdToLink} onClick={() => void linkExistingGuardian()}>{t("Link guardian")}</button></div>}</section>
       </div>
       <div hidden={section !== 'Files'}>
-        <PatientFiles key={patient.id} patientId={patient.id} portrait={patient.photoUrl} canUpload={canManagePatientFiles(currentUser?.role)} canDelete={canManagePatientFiles(currentUser?.role)}
-          onPortrait={url => setPatient(current => current && { ...current, photoUrl: url })} />
         <section className="panel documents"><div className="panel-heading"><div><p className="eyebrow">{t("Linked documents")}</p><h2>{t("Clinical forms")}</h2></div><FileText size={22} /></div>
           <div className="document-actions">{documentTypes.map(document => <button key={document.id} type="button"
             onClick={() => navigate(formPath(patient.id, document.id))}><FileText size={18} />{t(document.label)}</button>)}</div></section>
+        {section === 'Files' && <ConsentHistory key={`history-${patient.id}`} patientId={patient.id} />}
+        <PatientFiles key={patient.id} patientId={patient.id} portrait={patient.photoUrl} canUpload={canManagePatientFiles(currentUser?.role)} canDelete={canManagePatientFiles(currentUser?.role)}
+          onPortrait={url => setPatient(current => current && { ...current, photoUrl: url })} />
       </div>
     </>
   )

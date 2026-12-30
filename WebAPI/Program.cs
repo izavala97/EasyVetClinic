@@ -45,6 +45,7 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<CurrentClinic>();
 builder.Services.AddScoped<IPatientFiles, PatientFiles>();
 builder.Services.AddScoped<IClinicDocuments, ClinicDocuments>();
+builder.Services.AddSingleton<ConsentSeal>();
 builder.Services.AddScoped<IClinicMessaging, ClinicMessaging>();
 builder.Services.AddScoped<IWhatsAppEvents, WhatsAppEvents>();
 builder.Services.AddHttpClient<IWhatsAppGateway, WhatsAppGateway>(client => client.Timeout = TimeSpan.FromSeconds(30));

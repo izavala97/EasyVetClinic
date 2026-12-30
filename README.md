@@ -5,8 +5,9 @@ EasyVetClinic is a multi-tenant web application for veterinary clinics. Each cli
 ## What it does
 
 - Patient and guardian intake, linked contacts, allergies, weight/vaccination history and private attachments.
-- Clinician-specific scheduling, editable consultations, printable prescriptions and clinical form drafts.
-- Product/service catalogs, billing accounts, partial or split payments, printable receipts and explicit stock fulfillment.
+- Clinician-specific scheduling, editable consultations and printable prescriptions.
+- Bilingual consent forms, boarding terms and privacy notices with on-screen signatures, version history and reprints.
+- Product/service catalogs, SKU checkout, partial or split payments, refund records, sales summaries, physical counts and explicit stock fulfillment.
 - Clinic administration, invitations, role-based access and optional WhatsApp Business messaging.
 
 The interface supports English and Spanish per clinic. Technical identifiers and repository documentation use English. See [workflows and limitations](docs/WORKFLOWS.md) for behavior and deferred features.

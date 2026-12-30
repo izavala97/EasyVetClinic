@@ -31,6 +31,16 @@ public sealed class BillingAccount
     public DateTimeOffset? ClosedAt { get; set; }
     public List<ChargeLine> Lines { get; } = [];
     public List<AccountPayment> Payments { get; } = [];
+
+    public (decimal NetPaid, decimal BalanceDue, string PaymentStatus) PaymentState()
+    {
+        var paid = Payments.Sum(payment => payment.Kind == "Refund" ? -payment.Amount : payment.Amount);
+        var refunded = Payments.Any(payment => payment.Kind == "Refund");
+        var paymentStatus = Status == "Closed" && Total == 0 ? "NoCharge"
+            : refunded ? (paid <= 0 ? "Refunded" : "PartiallyRefunded")
+            : paid <= 0 ? "Unpaid" : paid < Total ? "PartiallyPaid" : "Paid";
+        return (paid, Status is "Closed" or "Voided" ? 0 : Total - paid, paymentStatus);
+    }
 }
 
 public sealed class ChargeLine

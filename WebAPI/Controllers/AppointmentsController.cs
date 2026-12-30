@@ -92,10 +92,12 @@ public sealed class AppointmentsController(ClinicDbContext dbContext, CurrentCli
             return ValidationProblem("Start or complete clinical care through a consultation.");
         var clinician = await GetClinician(request.ClinicianObjectId);
         if (clinician is null) return ValidationProblem("Select an active clinician in this clinic.");
+        var closing = request.Status is "Cancelled" or "NoShow";
         var patient = await dbContext.Patients.SingleOrDefaultAsync(candidate =>
-            candidate.ClinicId == ClinicId && candidate.Id == request.PatientId && candidate.IsActive);
+            candidate.ClinicId == ClinicId && candidate.Id == request.PatientId &&
+            (candidate.IsActive || closing && candidate.Id == appointment.PatientId));
         if (patient is null) return NotFound();
-        if (request.Status is not ("Cancelled" or "NoShow") &&
+        if (!closing &&
             await HasOverlap(appointment.Id, request.ClinicianObjectId, clinician.DisplayName, startsAt.Value, request.DurationMinutes))
             return Conflict(new ProblemDetails { Title = "This clinician already has an overlapping appointment." });
         var rescheduled = appointment.StartsAt != startsAt.Value || appointment.PatientId != patient.Id ||
@@ -155,5 +157,5 @@ public sealed class AppointmentsController(ClinicDbContext dbContext, CurrentCli
     private static ScheduleAppointment MapAppointment(Appointment appointment) => new(
         appointment.Id, appointment.PatientId, appointment.Patient.Name, appointment.StartsAt, appointment.Reason,
         appointment.ClinicianName, appointment.DurationMinutes, appointment.Status, appointment.ConsultationId,
-        appointment.Version, appointment.ClinicianObjectId);
+        appointment.Version, appointment.ClinicianObjectId, appointment.Patient.IsActive);
 }

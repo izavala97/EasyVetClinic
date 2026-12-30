@@ -126,7 +126,8 @@ public sealed record ScheduleAppointment(
     string Status,
     string? ConsultationId,
     int Version,
-    string ClinicianObjectId);
+    string ClinicianObjectId,
+    bool PatientActive);
 
 public sealed record CreateAppointmentRequest(
     string PatientId,

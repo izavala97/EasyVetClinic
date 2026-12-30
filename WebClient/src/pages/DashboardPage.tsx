@@ -45,7 +45,7 @@ export function DashboardPage() {
         <article><CalendarDays size={20} /><span>{summary.dashboard.todayAppointments}</span><small>{t("Appointments today")}</small></article>
         <article><HeartPulse size={20} /><span>{summary.operations.activeConsultations}</span><small>{t("Care in progress")}</small></article>
         <article><Receipt size={20} /><span>{summary.operations.pendingAccounts}</span><small><Link to="/checkout">{t("Pending accounts")}</Link></small></article>
-        <article><Package size={20} /><span>{summary.operations.lowStockProducts}</span><small><Link to="/inventory">{t("Low-stock products")}</Link></small></article>
+        <article><Package size={20} /><span>{summary.operations.lowStockProducts}</span><small><Link to="/inventory?stock=low">{t("Low-stock products")}</Link></small></article>
       </section>
       <section className="content-grid">
         <section className="panel">

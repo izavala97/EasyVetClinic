@@ -72,6 +72,7 @@ dotnet ef migrations script --context SqlServerClinicDbContext --idempotent --ou
 | `POST` | `/api/clinic/invitations/{invitationId}/approve` | Approve a pending applicant by account ID; clinic administrator or owner. |
 | `GET` | `/api/dashboard` | Active clinic dashboard summary. |
 | `GET` | `/api/operations/today` | Active care, pending accounts, low stock, and balances grouped by currency. |
+| `GET` | `/api/operations/summary?from=&to=` | Clinic-local period totals by currency. Defaults to today. |
 | `GET` | `/api/patients?query=` | Search patients by pet, guardian, or phone number. |
 | `GET` | `/api/patients/{patientId}` | Retrieve a patient summary. |
 | `POST`, `PUT` | `/api/patients`, `/api/patients/{patientId}` | Register or update a patient. A known `dateOfBirth` and an `estimatedAgeMonths` value are mutually exclusive. On update, set `updateEstimatedAge` to `true` to replace or clear the estimate; omitting it preserves the estimate. The server records the clinic-local reference date. |
@@ -85,15 +86,15 @@ dotnet ef migrations script --context SqlServerClinicDbContext --idempotent --ou
 | `POST` | `/api/appointments` | Create a clinician-specific visit with duration and clinic-local time; overlapping intervals return `409 Conflict`. |
 | `PUT` | `/api/appointments/{appointmentId}` | Update appointment lifecycle and scheduling using its expected version. |
 | `GET`, `POST`, `PUT`, `DELETE` | `/api/catalog/products`, `/api/catalog/services` | Clinic-scoped catalogs; DELETE archives an item and preserves historical charges. |
-| `GET`, `POST` | `/api/billing/accounts` | Find or create walk-in / consultation-linked accounts. |
+| `GET`, `POST` | `/api/billing/accounts` | Find or create walk-in / consultation-linked accounts. `includePending=true` augments the latest 200 with older draft, open and closed-but-undispensed accounts. |
 | `POST`, `PUT`, `DELETE` | `/api/billing/accounts/{id}/lines` | Draft charge entries with server-side prices and expected versions; PUT/DELETE include the line ID. |
-| `POST` | `/api/billing/accounts/{id}/open` | Lock current charges and open collection. |
+| `POST` | `/api/billing/accounts/{id}/open` | Lock current charges and open collection. A nonempty zero-total account closes as `NoCharge` without a payment. |
 | `POST` | `/api/billing/accounts/{id}/payments` | Record partial/full payment independently of stock fulfillment. |
 | `POST` | `/api/billing/accounts/{id}/fulfill` | Explicitly record physical product fulfillment. |
 | `POST` | `/api/billing/accounts/{id}/refunds` | Administrator-only refunds without automatic restocking. |
 | `POST` | `/api/billing/accounts/{id}/void` | Clinic administrators and veterinarians can discard Draft/Open accounts with a required reason and expected version. History and payments are retained; no automatic refund or restocking. |
 | `GET` | `/api/inventory`, `/api/inventory/movements` | Stock balances and movement history. |
-| `POST` | `/api/inventory/adjustments` | Attributed stock adjustment with a reason. |
+| `POST` | `/api/inventory/adjustments` | `quantityChange`, `productId`, `reason`, `idempotencyKey`, optional `movementType` (`Receive` or `Adjustment`) and `expectedVersion`. Omitting type retains the legacy sign-based classification. A stale product version returns 409. |
 | `POST` | `/api/patients/{patientId}/consultations` | Create an in-progress consultation. |
 | `PUT` | `/api/consultations/{id}` | Save, complete or correct clinical care using an expected version. Clinic administrators can correct completed records. |
 | `GET`, `PUT`, `DELETE` | `/api/consultations/{id}/draft` | Retrieve, version-check, save, rebase or delete the current user's private consultation draft. Incomplete medication fields are allowed in drafts. Publishing with `expectedDraftVersion` atomically removes the matching draft. |
@@ -103,8 +104,10 @@ dotnet ef migrations script --context SqlServerClinicDbContext --idempotent --ou
 | `GET` | `/api/clinicians` | Active clinicians available for care and scheduling. |
 | `PUT` | `/api/clinicians/{objectId}/credentials` | A clinic administrator or the veterinarian themself updates `professionalTitles`, `licenseNumber`, `professionalName` (200 characters) and `professionalPhone` (50 characters), snapshotted when care starts. Omit name or phone to preserve it; send an empty string to clear it. |
 | `GET` | `/api/patients/{patientId}/documents/{documentType}` | Prepare a clinical document draft. |
-| `GET` | `/api/clinic/document-templates` | Read the six clinic-wide consent templates; all clinic members. |
+| `GET` | `/api/clinic/document-templates` | Read nine clinic-wide templates; all clinic members. |
 | `PUT` | `/api/clinic/document-templates/{documentType}` | Save approved clauses with `expectedVersion`; administrator only. |
+| `GET`, `POST` | `/api/patients/{patientId}/consents` | Clinic-scoped summary history or issue a new document (`201`). POST takes `{id, content}`; retry the same UUID and body for `200`, not a new version. |
+| `GET` | `/api/patients/{patientId}/consents/{id}` | Read the verified snapshot and SHA-256 fingerprint. An integrity mismatch blocks viewing with `409`. No edit or delete endpoint. |
 | `GET`, `PUT` | `/api/clinic/whatsapp` | Read connection status without credentials; only administrators can update settings. |
 | `GET`, `PUT` | `/api/guardians/{id}/whatsapp` | Read or record an international number, explicit permission, and supporting evidence. |
 | `GET` | `/api/patients/{id}/whatsapp-recipients` | Review all linked guardians, including excluded contacts. |
@@ -117,7 +120,9 @@ The consultation's `prescriptionLastUpdatedAt` is the last successful clinical s
 
 `documentType` supports `health-certificate`, `surgical-consent`, and `boarding-contract`.
 
-The separate clinic template endpoints support `hospitalization`, `surgical-consent`, `grooming`, `euthanasia`, `boarding-contract`, and `discharge`. These configure clauses for browser print drafts, not stored signed documents.
+The seven issuable forms (`hospitalization`, `surgical-consent`, `grooming`, `euthanasia`, `boarding-contract`, `discharge`, `privacy-policy`) use the same [field definitions and bilingual defaults](../WebClient/src/consentForms.json) embedded at API build time. The other two templates, `medical-report` and `health-certificate`, are not covered by this archive.
+
+Send the [consent content](Models/ConsentModels.cs) reviewed by the signer (maximum 1 MiB). The API checks the patient, linked guardian, form fields, dates, template revision and exact clinic or generic wording. Signatures contain ordered strokes of alternating integer x/y coordinates in a 600 by 180 area. An acknowledged privacy notice requires guardian ink only; other electronic consents require both marks. A paper issue has neither. Records store the authenticated actor separately from the displayed representative. See [signing and reprinting](../docs/WORKFLOWS.md#signing-and-reprinting) for limits.
 
 ## Optional WhatsApp delivery
 

@@ -124,7 +124,10 @@ export function SchedulePage() {
             <option value="">{t("Select patient")}</option>{schedulePatients(patients, registered).map(item => <option key={item.id} value={item.id}>{item.name} · {item.guardianName}</option>)}</select></label>
           <label>{t("Clinician")}<select value={clinicianId} required onChange={event => setClinicianId(event.target.value)}>
             <option value="">{t("Select clinician")}</option>{clinicians.map(item => <option key={item.objectId} value={item.objectId}>{item.displayName}</option>)}</select></label>
-          <label>{t("Date")}<input type="date" value={date} required onChange={event => setDate(event.target.value)} /></label>
+          <label>{t("Date")}<input type="date" value={date} required onChange={event => {
+            setDate(event.target.value)
+            if (event.target.value) setMonth(event.target.value.slice(0, 7))
+          }} /></label>
           <label>{t("Clinic-local time")}<input type="time" value={time} required onChange={event => setTime(event.target.value)} /></label>
           <label>{t("Duration (minutes)")}<input type="number" min={5} max={480} value={duration} required onChange={event => setDuration(Number(event.target.value))} /></label>
           <label>{t("Reason")}<select value={reason} onChange={event => setReason(event.target.value)}>{appointmentReasons.map(value => <option value={value} key={value}>{t(value)}</option>)}</select></label>

@@ -164,6 +164,7 @@ export type ScheduleAppointment = {
   id: string
   patientId: string
   patientName: string
+  patientActive: boolean
   startsAt: string
   reason: string
   clinicianName: string

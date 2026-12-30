@@ -1,6 +1,7 @@
 using EasyVetClinic.Api.Data;
 using EasyVetClinic.Api.Models;
 using Microsoft.EntityFrameworkCore;
+using System.Text.Json;
 
 namespace EasyVetClinic.Api.Services;
 
@@ -10,9 +11,20 @@ public interface IClinicDocuments
     Task<bool> Save(string clinicId, string type, UpdateDocumentTemplateRequest request, string actor, CancellationToken ct);
 }
 
+public sealed record ConsentForm(string Label, string[] Fields, string[] Required, string[] En, string[] Es);
+
 public sealed class ClinicDocuments(ClinicDbContext db) : IClinicDocuments
 {
-    public static readonly string[] Types = ["hospitalization", "surgical-consent", "grooming", "euthanasia", "boarding-contract", "discharge", "health-certificate", "medical-report"];
+    internal static readonly IReadOnlyDictionary<string, ConsentForm> Forms = LoadForms();
+    public static readonly string[] Types = [.. Forms.Keys, "health-certificate", "medical-report"];
+
+    private static Dictionary<string, ConsentForm> LoadForms()
+    {
+        using var stream = typeof(ClinicDocuments).Assembly.GetManifestResourceStream("ConsentForms.json")
+            ?? throw new InvalidOperationException("Missing consent form definitions.");
+        return JsonSerializer.Deserialize<Dictionary<string, ConsentForm>>(stream, JsonSerializerOptions.Web)
+            ?? throw new InvalidOperationException("Invalid consent form definitions.");
+    }
 
     public async Task<IReadOnlyList<DocumentTemplateResponse>> List(string clinicId, CancellationToken ct)
     {

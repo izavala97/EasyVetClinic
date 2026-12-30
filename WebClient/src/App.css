@@ -513,6 +513,44 @@ nav { display: grid; gap: 5px; } nav a { color: var(--muted); text-decoration: n
 .compact-document .document-signatures.single-signer { grid-template-columns: 1fr; }
 .document-signature-block { min-width: 0; }
 .compact-document .signature-line { display: block; width: 100%; margin-top: 32px; }
+.consent-guide, .consent-signing, .signature-pad { display: grid; gap: 10px; min-width: 0; }
+.consent-guide { flex: 1 0 100%; padding: 16px; border-radius: 10px; background: var(--clinic-soft); color: var(--clinic-primary); font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+.consent-guide small { font-size: 12px; }
+.consent-fields { min-width: 0; margin: 0; padding: 0; border: 0; }
+.consent-fields input:read-only:not([type=date]) { color: var(--ink); background: var(--clinic-paper); }
+.consent-signing { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
+.consent-signing h2, .consent-signing p { margin: 0; }
+.consent-signing .form-actions, .consent-sheet .form-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+.consent-ack { display: flex; align-items: flex-start; gap: 10px; line-height: 1.5; padding: 12px; background: var(--clinic-soft); color: var(--clinic-primary); border-radius: 8px; }
+.consent-ack input { width: 20px; height: 20px; flex: 0 0 20px; accent-color: var(--clinic-primary); }
+.signature-pads { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 18px; margin-block: 10px; }
+.signature-pad { grid-template-rows: auto 1fr auto auto; align-items: end; }
+.signature-pad svg { width: 100%; height: auto; aspect-ratio: 10 / 3; background: white; outline: 1px dashed var(--clinic-primary); border-radius: 8px; cursor: crosshair; touch-action: none; user-select: none; }
+.signature-pad button { justify-self: end; }
+.consent-sheet .certificate-field span { display: block; }
+.consent-sheet .document-signature-block svg { display: block; width: 100%; height: 74px; }
+.consent-sheet .document-signature-block svg + .signature-line { margin-top: 0; }
+.consent-stamp { grid-column: 1 / -1; font-size: 11px; color: var(--muted); }
+.consent-history { margin-block: 16px; max-height: 390px; overflow-y: auto; }
+.consent-history a { display: flex; gap: 10px; align-items: center; padding: 14px 6px; border-top: 1px solid var(--line); text-decoration: none; color: var(--clinic-primary); font-size: 14px; }
+.consent-history a:hover { background: var(--clinic-soft); }
+.consent-history a span { flex: 1; display: grid; gap: 5px; }
+.consent-history b { text-align: right; font-size: 12px; max-width: 32%; }
+.unissued-warning { display: none; }
+@media screen {
+  .consent-fields .certificate-field:has([aria-required=true]) strong::after { content: " *"; color: var(--danger); }
+  .consent-in-progress .certificate-field select { max-width: 100%; min-width: 0; }
+  .consent-in-progress .print-toolbar, .consent-sheet .print-toolbar { margin-top: 0; }
+  .consent-in-progress .compact-document, .consent-sheet { overflow-wrap: anywhere; }
+}
+@media print {
+  .consent-in-progress article { display: none; }
+  .unissued-warning { display: block; }
+  .consent-sheet .document-signature-block svg { height: 46px; }
+  .compact-document.consent-sheet .document-signatures { gap: 5px 20px; }
+  .compact-document.consent-sheet .certificate-field span { display: inline; }
+  .consent-stamp { font-size: 8pt; color: black; }
+}
 @media screen and (max-width: 850px) {
   .certificate-grid, .certificate-products { grid-template-columns: minmax(0, 1fr); }
   .compact-document .document-signatures { grid-template-columns: 1fr; }

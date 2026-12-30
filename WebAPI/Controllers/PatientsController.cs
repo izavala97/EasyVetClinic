@@ -265,6 +265,8 @@ public sealed class PatientsController(ClinicDbContext dbContext, CurrentClinic 
         {
             return ValidationProblem("A positive weight, kg or lb unit, and recorded-by value are required.");
         }
+        if (request.Value > 9999999999999999.999m || decimal.Round(request.Value, 3) != request.Value)
+            return ValidationProblem("Enter a supported weight with at most three decimal places.");
 
         var patient = await dbContext.Patients.SingleOrDefaultAsync(candidate => candidate.ClinicId == ClinicId && candidate.Id == patientId);
         if (patient is null)
@@ -284,8 +286,7 @@ public sealed class PatientsController(ClinicDbContext dbContext, CurrentClinic 
         };
         var latest = await dbContext.WeightRecords.Where(candidate => candidate.ClinicId == ClinicId && candidate.PatientId == patientId)
             .MaxAsync(candidate => (DateOnly?)candidate.MeasuredOn);
-        if (latest is null || record.MeasuredOn >= latest)
-            patient.Weight = $"{record.Value:0.##} {record.Unit}";
+        patient.Weight = record.LatestWeight(patient.Weight, latest);
         dbContext.WeightRecords.Add(record);
         await dbContext.SaveChangesAsync();
         return Created($"api/patients/{patient.Id}/weights/{record.Id}", new WeightRecordSummary(record.Id, record.Value, record.Unit, record.MeasuredOn, record.RecordedBy));

@@ -9,6 +9,7 @@ on:
       - main
     paths:
       - 'WebAPI/**'
+      - 'WebClient/src/consentForms.json'
       - '.github/workflows/main_easyvetclinic-api.yml'
   workflow_dispatch:
 

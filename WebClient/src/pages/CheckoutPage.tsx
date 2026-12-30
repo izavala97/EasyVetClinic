@@ -3,18 +3,18 @@ import { formatMoney } from '../format'
 import { useTranslation } from '../useTranslation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ArrowRight, Check, CircleDollarSign, Plus, Printer, ReceiptText, ShoppingBag, Stethoscope } from 'lucide-react'
+import { ArrowRight, Check, CircleDollarSign, Plus, Printer, ReceiptText, ShoppingBag, Stethoscope, Trash2 } from 'lucide-react'
 import { getJson, type Patient } from '../api'
 import { canManageCommerce } from '../roles'
 import { useAuthentication } from '../auth'
 import { CommerceError, commerceApi, type AccountReceipt, type BillingAccount, type BillingPayment, type CatalogItem, type PaymentMethod } from '../commerce'
-import { canFulfillAccount, confirmedPayment, consultationAccount, createSingleFlight, outstandingProductQuantity, parsePendingPayment, preserveAccountPatientContext, restorePending, validCurrencyAmount, type PendingPayment } from '../commerceOperations'
+import { canFulfillAccount, checkoutQueues, confirmedPayment, consultationAccount, createSingleFlight, exactSku, matchesCatalog, outstandingProductQuantity, parsePendingPayment, preserveAccountPatientContext, restorePending, sumQuantities, validCurrencyAmount, validQuantity, type PendingPayment } from '../commerceOperations'
+import { SalesSummary } from '../components/SalesSummary'
 import '../commerce.css'
 import i18n from '../i18n'
 import { printReceipt } from '../printing'
 import { useSuccessBanner } from '../successBanner'
 
-const currency = { format: formatMoney }
 const timeFormat = { format: formatDateTime }
 const paymentMethods: { value: PaymentMethod; label: string }[] = [
   { value: 'Cash', label: 'Cash' },
@@ -79,8 +79,10 @@ export function CheckoutPage() {
 
 function CheckoutWorkspace() {
   const { t } = useTranslation()
+  const { currentUser } = useAuthentication()
   const [searchParams] = useSearchParams()
   const consultationId = searchParams.get('consultationId')
+  const accountId = searchParams.get('accountId')
   const [patients, setPatients] = useState<Patient[]>([])
   const [accounts, setAccounts] = useState<BillingAccount[]>([])
   const [selectedAccount, setSelectedAccount] = useState<BillingAccount | null>(null)
@@ -88,14 +90,13 @@ function CheckoutWorkspace() {
   const [accountQuery, setAccountQuery] = useState('')
   const [showHistory, setShowHistory] = useState(false)
   const [error, setError] = useState('')
-  const [creationNeedsRefresh, setCreationNeedsRefresh] = useState(false)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const accountCreateLock = useRef(false)
 
   const load = useCallback(() => Promise.all([
     getJson<Patient[]>('/api/patients'), commerceApi.listAccounts(),
-    consultationId ? commerceApi.getConsultationAccount(consultationId) : null,
+    consultationId ? commerceApi.getConsultationAccount(consultationId) : accountId ? commerceApi.getAccount(accountId) : null,
   ]).then(([patientData, accountData, linkedAccount]) => {
     setPatients(patientData)
     setAccounts(accountData)
@@ -106,7 +107,7 @@ function CheckoutWorkspace() {
     } else {
       setSelectedAccount(current => current ? accountData.find(account => account.id === current.id) ?? null : null)
     }
-  }), [consultationId])
+  }), [consultationId, accountId])
 
   useEffect(() => {
     void load().catch((failure: unknown) => setError(failure instanceof Error ? failure.message : 'Checkout data could not be loaded.'))
@@ -114,9 +115,8 @@ function CheckoutWorkspace() {
   }, [load])
 
   const matches = accounts.filter(account => (!patientId || account.patientId === patientId) &&
-    accountPatientLabel(account).toLowerCase().includes(accountQuery.trim().toLowerCase()))
-  const pendingAccounts = matches.filter(account => account.status === 'Draft' || account.status === 'Open')
-  const historyAccounts = matches.filter(account => account.status === 'Closed' || account.status === 'Voided')
+    [accountPatientLabel(account), account.id].some(text => text.toLowerCase().includes(accountQuery.trim().toLowerCase())))
+  const { pendingAccounts, awaitingDelivery, historyAccounts } = checkoutQueues(matches)
   const selectedPatientMissing = !!patientId && !patients.some(patient => patient.id === patientId)
   const selectedId = selectedAccount?.id
   const detail = useRef<HTMLElement>(null)
@@ -133,10 +133,9 @@ function CheckoutWorkspace() {
       const created = await commerceApi.createAccount({ patientId: patientId || null })
       setAccounts(current => [created, ...current])
       setSelectedAccount(created)
-      setCreationNeedsRefresh(false)
+      setAccountQuery('')
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'A new checkout account could not be created.')
-      setCreationNeedsRefresh(true)
     } finally {
       accountCreateLock.current = false
       setBusy(false)
@@ -144,7 +143,7 @@ function CheckoutWorkspace() {
   }
 
   function updateAccount(updated: BillingAccount) {
-    setSelectedAccount(updated)
+    setSelectedAccount(current => current?.id === updated.id ? updated : current)
     setAccounts(current => [updated, ...current.filter(account => account.id !== updated.id)])
   }
 
@@ -152,7 +151,6 @@ function CheckoutWorkspace() {
     setLoading(true)
     try {
       await load()
-      setCreationNeedsRefresh(false)
       setError('')
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Accounts could not be refreshed.')
@@ -163,22 +161,27 @@ function CheckoutWorkspace() {
 
   return <>
     <header className="page-header"><div><p className="eyebrow">{t("Commercial")}</p><h1>{t("Checkout")}</h1><p className="commerce-subtitle">{t("Keep accounts open as needed, accept partial or split payments, and fulfill stock separately.")}</p></div><ShoppingBag size={26} /></header>
-    {error && <div className="notice error" role="alert">{t(error)}{creationNeedsRefresh && <button className="secondary-action refresh-commerce" type="button" disabled={busy || loading} onClick={() => void refreshAccounts()}>{t("Refresh accounts")}</button>}</div>}
+    {canManageCommerce(currentUser) && <SalesSummary key={`${accounts[0]?.id}:${accounts[0]?.version}`} />}
+    {error && <div className="notice error" role="alert">{t(error)}<button className="secondary-action refresh-commerce" type="button" disabled={busy || loading} onClick={() => void refreshAccounts()}>{t("Refresh accounts")}</button></div>}
     <section className="checkout-layout">
       <div className="checkout-account-list">
         <section className="panel">
           <div className="panel-heading"><div><p className="eyebrow">{t("Start checkout")}</p><h2>{t("New account")}</h2></div><ReceiptText size={22} /></div>
-          <label className="commerce-field">{t("Patient (optional)")}<select value={patientId} onChange={event => {
+          <label className="commerce-field">{t("Patient (optional)")}<select disabled={busy || loading} value={patientId} onChange={event => {
             setPatientId(event.target.value); setSelectedAccount(null); setAccountQuery('')
           }}><option value="">{t("Walk-in account")}</option>{selectedPatientMissing && <option value={patientId} disabled>{t("Select a patient")}</option>}{patients.map(patient => <option key={patient.id} value={patient.id}>{patient.name} · {patient.guardianName}</option>)}</select></label>
           {patientId && pendingAccounts.length > 0 && <p>{t("Review pending accounts below before creating another.")}</p>}
-          <button className="primary-action" type="button" disabled={busy || loading || creationNeedsRefresh || selectedPatientMissing} onClick={() => void startAccount()}><ReceiptText size={17} />{t("Create account")}</button>
+          <button className="primary-action" type="button" disabled={busy || loading || !!error || selectedPatientMissing} onClick={() => void startAccount()}><ReceiptText size={17} />{t("Create account")}</button>
         </section>
         <section className="panel">
           <div className="panel-heading"><div><p className="eyebrow">{t("Unsettled")}</p><h2>{t("Pending accounts")}</h2></div><CircleDollarSign size={22} /></div>
-          {!patientId && <label className="commerce-field">{t("Search accounts by patient")}<input type="search" value={accountQuery} onChange={event => setAccountQuery(event.target.value)} /></label>}
+          {!patientId && <label className="commerce-field">{t("Find by patient or account ID")}<input type="search" value={accountQuery} onChange={event => { setAccountQuery(event.target.value); setSelectedAccount(null) }} /></label>}
           {loading ? <p className="loading-state">{t("Loading accounts...")}</p> : pendingAccounts.length === 0 ? <p className="empty-state">{t("There are no pending accounts.")}</p> : <div className="account-list">{pendingAccounts.map(account => <AccountListItem key={account.id} account={account} selected={selectedAccount?.id === account.id} onSelect={() => setSelectedAccount(account)} />)}</div>}
         </section>
+        {awaitingDelivery.length > 0 && <section className="panel awaiting-delivery">
+          <h2>{t("Pending delivery")}</h2><p>{t("These accounts are closed but products have not been dispensed. Check refunds before handover.")}</p>
+          <div className="account-list">{awaitingDelivery.map(account => <AccountListItem key={account.id} account={account} selected={selectedAccount?.id === account.id} onSelect={() => setSelectedAccount(account)} />)}</div>
+        </section>}
         <section className="panel">
           <button className="history-toggle" type="button" aria-expanded={showHistory} onClick={() => setShowHistory(value => !value)}><span><p className="eyebrow">{t("Records")}</p><strong>{t("Checkout history (")}{historyAccounts.length})</strong></span><ArrowRight size={17} className={showHistory ? 'rotated' : ''} /></button>
           {showHistory && (historyAccounts.length ? <div className="account-list">{historyAccounts.map(account => <AccountListItem key={account.id} account={account} selected={selectedAccount?.id === account.id} onSelect={() => setSelectedAccount(account)} />)}</div> : <p className="empty-state">{t("No completed or cancelled accounts yet.")}</p>)}
@@ -196,8 +199,8 @@ function CheckoutWorkspace() {
 function AccountListItem({ account, selected, onSelect }: { account: BillingAccount; selected: boolean; onSelect: () => void }) {
   const { t } = useTranslation()
   return <button className={`account-list-item${selected ? ' selected' : ''}`} type="button" onClick={onSelect}>
-    <span><strong>{accountPatientLabel(account)}</strong><small>{timeFormat.format(new Date(account.updatedAt))} · {t('{{count}} lines', { count: account.lines.length })}</small></span>
-    <span className="account-list-balance"><strong>{currency.format(account.balanceDue)}</strong><small>{t(account.status)}</small></span>
+    <span><strong>{accountPatientLabel(account)}</strong><small>#{account.id.slice(0, 8)} · {timeFormat.format(new Date(account.updatedAt))} · {t('{{count}} lines', { count: account.lines.length })}</small></span>
+    <span className="account-list-balance"><strong>{formatMoney(account.status === 'Closed' || account.status === 'Voided' ? account.amountPaid : account.balanceDue, account.currency)}</strong><small>{t(account.status)}</small></span>
   </button>
 }
 
@@ -216,6 +219,8 @@ function AccountWorkspace({ account, setAccount, disabled = false, showPayments 
   const { currentUser } = useAuthentication()
   const canOverridePrice = canManageCommerce(currentUser)
   const canVoidAccount = canManageCommerce(currentUser) || currentUser?.role === 'Veterinarian'
+  const canRefund = canOverridePrice && showPayments && !disabled && (account.status === 'Closed' || account.status === 'Voided') && account.amountPaid > 0
+  const currency = { format: (value: number) => formatMoney(value, account.currency) }
   const [catalog, setCatalog] = useState<CatalogItem[]>([])
   const [catalogLoaded, setCatalogLoaded] = useState(false)
   const [catalogQuery, setCatalogQuery] = useState('')
@@ -232,7 +237,7 @@ function AccountWorkspace({ account, setAccount, disabled = false, showPayments 
   const [receipt, setReceipt] = useState<AccountReceipt | null>(null)
   const pendingStorageKey = `easyvet.payment.pending.${currentUser?.clinicId}.${account.id}`
   const [initial] = useState(() => restorePending(pendingStorageKey, parsePendingPayment,
-    'A payment is awaiting confirmation. Retry the same payment before recording another.'))
+    'A payment or refund is awaiting confirmation. Retry the same operation before recording another.'))
   const [error, setError] = useState(initial.error)
   const [needsRefresh, setNeedsRefresh] = useState(!!initial.error)
   const [busy, setBusy] = useState(false)
@@ -245,11 +250,11 @@ function AccountWorkspace({ account, setAccount, disabled = false, showPayments 
         setCatalog([...products, ...services].filter(item => !item.isArchived))
         setCatalogLoaded(true)
       })
-      .catch((failure: unknown) => setError(failure instanceof Error ? failure.message : 'The catalog could not be loaded.'))
+      .catch((failure: unknown) => { setError(failure instanceof Error ? failure.message : 'The catalog could not be loaded.'); setNeedsRefresh(true) })
   }, [])
 
-  const selectedItem = catalog.find(item => item.id === selectedItemId)
-  const matchingCatalog = catalog.filter(item => [item.name, item.category, item.sku ?? ''].some(value => value.toLocaleLowerCase().includes(catalogQuery.trim().toLocaleLowerCase())))
+  const matchingCatalog = catalog.filter(item => matchesCatalog(item, catalogQuery))
+  const selectedItem = matchingCatalog.find(item => item.id === selectedItemId)
 
   async function mutate(operation: () => Promise<BillingAccount>, receiptFor?: (updated: BillingAccount) => AccountReceipt) {
     if (mutationLock.current || needsRefresh || pendingPayment || disabled) return false
@@ -284,16 +289,19 @@ function AccountWorkspace({ account, setAccount, disabled = false, showPayments 
 
   async function addCatalogItem(item: CatalogItem) {
     const count = Number(quantity)
-    if (!Number.isFinite(count) || count < 0.001 || Math.abs(count * 1000 - Math.round(count * 1000)) > 0.000001) {
+    if (!validQuantity(count) || count < 0.001) {
       setError('Select a catalog item and enter a positive quantity with at most three decimal places.')
       return
     }
     const alreadyAdded = outstandingProductQuantity(account.lines, item.id)
-    if (item.type === 'Product' && item.trackStock && alreadyAdded + count > item.stockOnHand) {
+    if (item.type === 'Product' && item.trackStock && sumQuantities(alreadyAdded, count) > item.stockOnHand) {
       setError(t("Only {{value0}} {{value1}} available. No stock has been reserved yet.", { value0: item.stockOnHand, value1: item.name }))
       return
     }
-    if (await mutate(() => commerceApi.addAccountLine(account, item, count))) showSuccess(t('Charge added.'))
+    if (await mutate(() => commerceApi.addAccountLine(account, item, count))) {
+      setCatalogQuery(''); setSelectedItemId(''); setQuantity('1')
+      showSuccess(t('Charge added.'))
+    }
   }
 
   async function updateLine(lineId: string, count: number) {
@@ -309,7 +317,7 @@ function AccountWorkspace({ account, setAccount, disabled = false, showPayments 
     }
     const catalogItem = catalog.find(item => item.id === line.catalogItemId)
     const otherQuantity = outstandingProductQuantity(account.lines, line.catalogItemId, lineId)
-    if (line.itemType === 'Product' && catalogItem?.trackStock && otherQuantity + count > catalogItem.stockOnHand) {
+    if (line.itemType === 'Product' && catalogItem?.trackStock && sumQuantities(otherQuantity, count) > catalogItem.stockOnHand) {
       setError(t("Only {{value0}} {{value1}} available.", { value0: catalogItem.stockOnHand, value1: catalogItem.name }))
       return
     }
@@ -332,8 +340,24 @@ function AccountWorkspace({ account, setAccount, disabled = false, showPayments 
     await recordPayment({ amount, method, idempotencyKey: crypto.randomUUID(), expectedVersion: account.version, note: method === 'Cash' ? '' : reference.trim(), cashReceived: received })
   }
 
+  async function refund(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!canRefund || busy || needsRefresh || pendingPayment) return
+    const fields = new FormData(event.currentTarget)
+    const amount = Number(fields.get('amount'))
+    const method = paymentMethods.find(item => item.value === fields.get('method'))?.value
+    const note = String(fields.get('reason')).trim()
+    if (!method || !note || !validCurrencyAmount(amount) || amount <= 0 || amount > account.amountPaid) {
+      setError('Enter a reason and an amount no greater than the net paid.')
+      return
+    }
+    if (!window.confirm(t("Record a refund of {{amount}}? This does not transfer money or return stock.", { amount: currency.format(amount) }))) return
+    await recordPayment({ kind: 'Refund', amount, method, note, cashReceived: null, idempotencyKey: crypto.randomUUID(), expectedVersion: account.version })
+  }
+
   async function recordPayment(input: PendingPayment) {
-    if (mutationLock.current || disabled) return
+    const refunding = input.kind === 'Refund'
+    if (mutationLock.current || disabled || (refunding && !canOverridePrice)) return
     const replay = pendingPayment !== null
     mutationLock.current = true
     setPendingPayment(input)
@@ -342,7 +366,8 @@ function AccountWorkspace({ account, setAccount, disabled = false, showPayments 
     setReceipt(null)
     try {
       sessionStorage.setItem(pendingStorageKey, JSON.stringify(input))
-      const updated = preserveAccountPatientContext(account, await commerceApi.payAccount(account, input))
+      const result = refunding ? await commerceApi.refundAccount(account, input) : await commerceApi.payAccount(account, input)
+      const updated = preserveAccountPatientContext(account, result)
       setAccount(updated)
       const payment = confirmedPayment(updated.payments, input)
       sessionStorage.removeItem(pendingStorageKey)
@@ -352,7 +377,7 @@ function AccountWorkspace({ account, setAccount, disabled = false, showPayments 
       setPaymentAmount('')
       setCashReceived('')
       setReference('')
-      showSuccess(t('Payment recorded.'))
+      showSuccess(refunding ? t('Refund recorded.') : t('Payment recorded.'))
     } catch (failure) {
       const uncertain = replay || !(failure instanceof CommerceError) || failure.status >= 500 || failure.status === 408
       if (!uncertain) {
@@ -365,7 +390,7 @@ function AccountWorkspace({ account, setAccount, disabled = false, showPayments 
           return
         }
       }
-      setError(t("{{value0}}{{value1}}", { value0: t(failure instanceof Error ? failure.message : 'The payment could not be confirmed.'), value1: uncertain ? t(' Retry the same payment to safely confirm the result.') : '' }))
+      setError(t("{{value0}}{{value1}}", { value0: t(failure instanceof Error ? failure.message : 'The payment could not be confirmed.'), value1: uncertain ? t(' Retry the same operation to safely confirm the result.') : '' }))
       setNeedsRefresh(true)
     } finally {
       mutationLock.current = false
@@ -412,9 +437,11 @@ function AccountWorkspace({ account, setAccount, disabled = false, showPayments 
       const latest = preserveAccountPatientContext(account, response)
       setAccount(latest)
       setCatalog([...products, ...services].filter(item => !item.isArchived))
+      setCatalogLoaded(true)
+      setReceipt(null)
       const unresolved = sessionStorage.getItem(pendingStorageKey) !== null
       setNeedsRefresh(unresolved)
-      setError(unresolved ? 'A payment is awaiting confirmation. Retry the same payment before recording another.' : '')
+      setError(unresolved ? 'A payment or refund is awaiting confirmation. Retry the same operation before recording another.' : '')
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'The account could not be refreshed.')
     } finally {
@@ -446,13 +473,16 @@ function AccountWorkspace({ account, setAccount, disabled = false, showPayments 
   return <>
     <div className="account-heading"><div><p className="eyebrow">{account.consultationId ? t("Consultation account") : t("Checkout account")}</p><h2>{accountPatientLabel(account)}</h2><p>{account.consultationId ? t("Charges are linked to the consultation and its patient.") : account.patientId ? t("Linked to the selected patient.") : t("No patient linked.")}</p></div><span className={`account-status status-${account.status.toLowerCase()}`}>{t(account.status)}</span></div>
     {error && <div className="notice error" role="alert">{t(error)}{needsRefresh && <button className="secondary-action refresh-commerce" type="button" disabled={busy} onClick={() => void refreshAccount()}>{t("Refresh account")}</button>}</div>}
-    {pendingPayment && <div className="notice" role="status">{t("Unconfirmed payment:")} {t(pendingPayment.method)} · {currency.format(pendingPayment.amount)}<button className="secondary-action refresh-commerce" type="button" disabled={busy || disabled} onClick={() => void recordPayment(pendingPayment)}>{t("Retry the same payment")}</button></div>}
-    {receipt && <div className="notice commerce-receipt-ready" role="status"><span>{receipt.payment ? `Payment received: ${currency.format(receipt.payment.amount)}.` : t("Fulfillment recorded.")}</span><button className="secondary-action" type="button" onClick={() => printReceipt(receipt)}><Printer size={16} />{t("Print receipt")}</button></div>}
+    {pendingPayment && <div className="notice" role="status">{pendingPayment.kind === 'Refund' ? t("Unconfirmed refund:") : t("Unconfirmed payment:")} {t(pendingPayment.method)} · {currency.format(pendingPayment.amount)}<button className="secondary-action refresh-commerce" type="button" disabled={busy || disabled || (pendingPayment.kind === 'Refund' && !canOverridePrice)} onClick={() => void recordPayment(pendingPayment)}>{pendingPayment.kind === 'Refund' ? t("Retry the same refund") : t("Retry the same payment")}</button></div>}
+    {receipt && <div className="notice commerce-receipt-ready" role="status"><span>{receipt.payment ? `${t(receipt.payment.kind)}: ${currency.format(receipt.payment.amount)}` : t("Fulfillment recorded.")}</span><button className="secondary-action" type="button" onClick={() => printReceipt(receipt)}><Printer size={16} />{t("Print receipt")}</button></div>}
     {account.status === 'Draft' && !disabled && <form className="add-charge-form" onSubmit={event => void addLine(event)}>
-      <label className="commerce-field">{t("Search catalog")}<input type="search" value={catalogQuery} onChange={event => { setCatalogQuery(event.target.value); setSelectedItemId('') }} placeholder={t("Name, category, or SKU")} /></label>
-      <label className="commerce-field">{t("Add product or service")}<select value={selectedItemId} onChange={event => setSelectedItemId(event.target.value)}><option value="">{t("Choose from catalog")}</option>{matchingCatalog.map(item => <option key={item.id} value={item.id}>{item.isFavorite ? '★ ' : ''}{item.name} · {t(item.type)}{item.type === 'Product' && item.trackStock ? ` · ${item.stockOnHand} in stock` : ''} · {currency.format(item.unitPrice)}</option>)}</select></label>
+      <small className="sku-help">{t("Scan or type an exact SKU and press Enter to add it. Otherwise choose an item below.")}</small>
+      <label className="commerce-field">{t("Search catalog")}<input type="search" readOnly={busy} value={catalogQuery} onChange={event => {
+        setCatalogQuery(event.target.value); setSelectedItemId(exactSku(catalog, event.target.value)?.id ?? '')
+      }} placeholder={t("Name, category, or SKU")} /></label>
+      <label className="commerce-field">{t("Add product or service")}<select value={selectedItemId} disabled={busy} onChange={event => setSelectedItemId(event.target.value)}><option value="">{t("Choose from catalog")}</option>{matchingCatalog.map(item => <option key={item.id} value={item.id}>{item.isFavorite ? '★ ' : ''}{item.name} · {t(item.type)}{item.sku ? ` · ${item.sku}` : ''}{item.trackStock ? ` · ${item.stockOnHand} ${item.unit} ${t("in stock")}` : ''} · {currency.format(item.unitPrice)}</option>)}</select></label>
       <label className="commerce-field quantity-field">{t("Quantity")}<input type="number" min="0.001" step="0.001" value={quantity} onChange={event => setQuantity(event.target.value)} /></label>
-      <button className="primary-action" type="submit" disabled={busy || needsRefresh || !selectedItemId}><ShoppingBag size={16} />{t("Add line")}</button>
+      <button className="primary-action" type="submit" disabled={busy || needsRefresh || !selectedItem}><ShoppingBag size={16} />{t("Add line")}</button>
     </form>}
     {account.status === 'Draft' && !disabled && catalogLoaded && matchingCatalog.length === 0 && <div className="catalog-prerequisite" role="status">
       <p>{catalog.length === 0 ? t("No products or services are available in the catalog.") : t("No catalog items match this search.")}</p>
@@ -466,25 +496,47 @@ function AccountWorkspace({ account, setAccount, disabled = false, showPayments 
     </section>}
     <div className="account-lines">
       {account.lines.map(line => <div className="account-line" key={line.id}>
-        <div className="commerce-item-info"><strong>{line.name}</strong><small>{line.itemType} · {currency.format(line.unitPrice)} / {line.unit}{line.itemType === 'Product' && line.fulfilledQuantity > 0 ? ` · ${line.fulfilledQuantity} fulfilled` : ''}</small>{line.priceOverrideReason && <small>{t("Price override:")} {line.priceOverrideReason}</small>}</div>
-        {account.status === 'Draft' && !disabled && line.fulfilledQuantity === 0 ? <div className="quantity-stepper"><button type="button" aria-label={t("Remove one {{value0}}", { value0: line.name })} disabled={busy || needsRefresh} onClick={() => void updateLine(line.id, line.quantity - 1)}>−</button><strong>{line.quantity}</strong><button type="button" aria-label={t("Add one {{value0}}", { value0: line.name })} disabled={busy || needsRefresh} onClick={() => void updateLine(line.id, line.quantity + 1)}>+</button></div> : <span>{t("Qty")} {line.quantity}</span>}
+        <div className="commerce-item-info"><strong>{line.name}</strong><small>{t(line.itemType)} · {currency.format(line.unitPrice)} / {line.unit}</small>
+          {line.itemType === 'Product' && account.status !== 'Voided' && <small>{line.fulfilledQuantity === line.quantity ? t("Dispensed") : t("Pending delivery")}</small>}
+          {line.priceOverrideReason && <small>{t("Price override:")} {line.priceOverrideReason}</small>}</div>
+        {account.status === 'Draft' && !disabled && line.fulfilledQuantity === 0 ? <div className="quantity-stepper">
+          <button type="button" aria-label={t("Remove one {{value0}}", { value0: line.name })} disabled={busy || needsRefresh} onClick={() => void updateLine(line.id, sumQuantities(line.quantity, -1))}>−</button>
+          <strong>{line.quantity}</strong>
+          <button type="button" aria-label={t("Add one {{value0}}", { value0: line.name })} disabled={busy || needsRefresh} onClick={() => void updateLine(line.id, sumQuantities(line.quantity, 1))}>+</button>
+          {line.quantity > 1 && <button type="button" aria-label={t("Remove {{value0}}", { value0: line.name })} disabled={busy || needsRefresh} onClick={() => void updateLine(line.id, 0)}><Trash2 size={15} /></button>}
+        </div> : <span>{t("Qty")} {line.quantity}</span>}
         <strong>{currency.format(line.lineTotal)}</strong>
       </div>)}
       {!account.lines.length && <p className="empty-state">{disabled ? t("No charges were recorded for this consultation.") : t("Add a product or service to this account.")}</p>}
     </div>
-    {account.status === 'Draft' && !disabled && canOverridePrice && account.lines.some(line => line.fulfilledQuantity === 0) && <form className="commerce-form price-override-form" onSubmit={event => void overrideLinePrice(event)}>
-      <h3>{t("Administrator price override")}</h3>
+    {account.status === 'Draft' && !disabled && canOverridePrice && account.lines.some(line => line.fulfilledQuantity === 0) && <details className="account-options">
+      <summary>{t("Administrator price override")}</summary>
+      <form className="commerce-form price-override-form" onSubmit={event => void overrideLinePrice(event)}>
       <fieldset className="payment-fields commerce-fields" disabled={busy || needsRefresh || !!pendingPayment}>
         <label>{t("Charge line")}<select required value={overrideLineId} onChange={event => { const line = account.lines.find(item => item.id === event.target.value); setOverrideLineId(event.target.value); setOverridePrice(line ? String(line.unitPrice) : ''); setOverrideReason('') }}><option value="">{t("Select a line")}</option>{account.lines.filter(line => line.fulfilledQuantity === 0).map(line => <option key={line.id} value={line.id}>{line.name} · {currency.format(line.unitPrice)}</option>)}</select></label>
         <label>{t("Unit price")}<input type="number" min="0" step="0.01" required value={overridePrice} onChange={event => setOverridePrice(event.target.value)} /></label>
         <label>{t("Required reason")}<input required maxLength={500} value={overrideReason} onChange={event => setOverrideReason(event.target.value)} /></label>
       </fieldset>
       <button className="secondary-action" type="submit" disabled={busy || needsRefresh || !overrideLineId}>{t("Save price override")}</button>
-    </form>}
+      </form>
+    </details>}
     <div className="account-totals"><div><span>{t("Total")}</span><strong>{currency.format(account.total)}</strong></div><div><span>{t("Paid")}</span><strong>{currency.format(account.amountPaid)}</strong></div><div className="balance-total"><span>{t("Balance due")}</span><strong>{currency.format(account.balanceDue)}</strong></div></div>
-    {showPayments && account.payments.length > 0 && <section className="payment-history"><h3>{t("Payments")}</h3>{account.payments.map(payment => <PaymentRow key={payment.id} payment={payment} onPrint={() => printReceipt({ account, payment })} />)}</section>}
-    {showPayments && account.status === 'Draft' && !disabled && account.lines.length > 0 && <div className="fulfillment-panel"><div><strong>{t("Ready to accept payment?")}</strong><small>{t("Open this account to finalize its current line items. Changes to lines are locked afterward.")}</small></div><button className="secondary-action" type="button" disabled={busy || needsRefresh} onClick={() => void openAccount()}><Check size={16} />{t("Open account")}</button></div>}
-    {showPayments && account.status === 'Open' && !disabled && <>
+    {showPayments && account.payments.length > 0 && <section className="payment-history"><h3>{t("Payments")}</h3>{account.payments.map(payment => <PaymentRow key={payment.id} payment={payment} currencyCode={account.currency} onPrint={() => printReceipt({ account, payment })} />)}</section>}
+    {canRefund && <details className="refund-panel" key={account.version}>
+      <summary>{t("Record a refund")}</summary>
+      <form className="commerce-form" onSubmit={event => void refund(event)}>
+        <p>{t("Record money already returned. This does not restock products or reverse a bank transaction.")}</p>
+        <fieldset className="commerce-fields" disabled={busy || needsRefresh || !!pendingPayment}>
+          <label>{t("Refund amount")}<input type="number" name="amount" min="0.01" max={account.amountPaid} step="0.01" required /></label>
+          <label>{t("Method")}<select name="method">{paymentMethods.map(item => <option key={item.value} value={item.value}>{t(item.label)}</option>)}</select></label>
+          <label>{t("Reason")}<input name="reason" maxLength={120} required /></label>
+          <button className="secondary-action" type="submit">{t("Confirm refund")}</button>
+        </fieldset>
+      </form>
+    </details>}
+    {showPayments && !disabled && account.lines.length > 0 && (account.status === 'Draft' || (account.status === 'Open' && account.total === 0)) &&
+      <div className="fulfillment-panel"><div><strong>{account.total ? t("Ready to accept payment?") : t("No charge")}</strong><small>{account.total ? t("Open this account to finalize its current line items. Changes to lines are locked afterward.") : t("Closing locks these lines without recording a payment.")}</small></div><button className="secondary-action" type="button" disabled={busy || needsRefresh} onClick={() => void openAccount()}><Check size={16} />{account.total ? t("Open account") : t("Close without payment")}</button></div>}
+    {showPayments && account.status === 'Open' && account.balanceDue > 0 && !disabled && <>
       <form className="payment-form" onSubmit={event => void takePayment(event)}>
         <h3>{t("Record a payment")}</h3>
         <fieldset className="payment-fields commerce-fields" disabled={busy || needsRefresh || !!pendingPayment}>
@@ -502,23 +554,32 @@ function AccountWorkspace({ account, setAccount, disabled = false, showPayments 
       </form>
     </>}
     {canFulfillAccount(account) && !disabled && <div className="fulfillment-panel"><div><strong>{t("Administer or dispense products now.")}</strong><small>{t("Explicit fulfillment reduces stock independently of payment and locks fulfilled lines. Draft accounts stay open for additional charges; newly added products can be fulfilled later.")}</small></div><button className="secondary-action" type="button" disabled={busy || needsRefresh || !!pendingPayment} onClick={() => void fulfill()}><Check size={16} />{t("Fulfill current products")}</button></div>}
-    {account.status === 'Closed' && !canFulfillAccount(account) && <p className="notice">{t("Account paid and fulfilled.")}</p>}
-    {canVoidAccount && !disabled && (account.status === 'Draft' || account.status === 'Open') && <form className="commerce-form" onSubmit={event => void discardAccount(event)}>
-      <h3>{t("Discard account")}</h3>
+    {account.status === 'Closed' && <p className="notice">{account.paymentStatus === 'NoCharge' ? t("No charge") :
+      account.paymentStatus === 'Paid' ? (canFulfillAccount(account) ? t("Paid") : t("Account paid and fulfilled.")) : t(account.paymentStatus)}</p>}
+    {canVoidAccount && !disabled && (account.status === 'Draft' || account.status === 'Open') && <details className="account-options">
+      <summary>{t("Account cancellation")}</summary>
+      <form className="commerce-form" onSubmit={event => void discardAccount(event)}>
       <p>{t("The account stays in history. Existing payments and supplied products are retained; refunds and stock returns must be handled separately.")}</p>
       <fieldset className="commerce-fields" disabled={busy || needsRefresh || !!pendingPayment}>
         <label>{t("Required reason")}<input required maxLength={500} value={voidReason} onChange={event => setVoidReason(event.target.value)} /></label>
       </fieldset>
       <button className="secondary-action" type="submit" disabled={busy || needsRefresh || !!pendingPayment}>{t("Discard account")}</button>
-    </form>}
+      </form>
+    </details>}
     {account.status === 'Voided' && <p className="notice">{t("Account discarded.")}{account.voidReason && <> {account.voidReason}</>}</p>}
     {account.consultationId && <Link className="account-consultation-link" to={`/consultations/${account.consultationId}`}>{t("Return to consultation")}</Link>}
   </>
 }
 
-function PaymentRow({ payment, onPrint }: { payment: BillingPayment; onPrint: () => void }) {
+function PaymentRow({ payment, currencyCode, onPrint }: { payment: BillingPayment; currencyCode: string; onPrint: () => void }) {
   const { t } = useTranslation()
-  return <div className="payment-row"><span><strong>{t(payment.kind)} · {t(payment.method)}</strong><small>{timeFormat.format(new Date(payment.createdAt))}{payment.note ? ` · ${payment.note}` : ''}</small>{payment.cashReceived !== null && <small>{t("Cash received:")} {currency.format(payment.cashReceived)}{payment.changeGiven !== null ? ` · ${t('Change:')} ${currency.format(payment.changeGiven)}` : ''}</small>}</span><span className="payment-amount"><strong>{currency.format(payment.amount)}</strong><button className="icon-button" type="button" onClick={onPrint} aria-label={t("Print receipt for {{value0}} {{value1}} on {{value2}}", { value0: t(payment.method), value1: currency.format(payment.amount), value2: timeFormat.format(new Date(payment.createdAt)) })}><Printer size={16} /></button></span></div>
+  const money = (value: number) => formatMoney(value, currencyCode)
+  return <div className="payment-row"><span><strong>{t(payment.kind)} · {t(payment.method)}</strong>
+    <small>{timeFormat.format(new Date(payment.createdAt))}{payment.note ? ` · ${payment.note}` : ''}</small>
+    {payment.cashReceived !== null && <small>{t("Cash received:")} {money(payment.cashReceived)}{payment.changeGiven !== null ? ` · ${t('Change:')} ${money(payment.changeGiven)}` : ''}</small>}</span>
+    <span className="payment-amount"><strong>{money(payment.kind === 'Refund' ? -payment.amount : payment.amount)}</strong>
+      <button className="icon-button" type="button" onClick={onPrint} aria-label={t("Print receipt for {{value0}} {{value1}} on {{value2}}", { value0: t(payment.method), value1: money(payment.amount), value2: timeFormat.format(new Date(payment.createdAt)) })}><Printer size={16} /></button>
+    </span></div>
 }
 
 export { ConsultationCharges as ConsultationChargesComponent }

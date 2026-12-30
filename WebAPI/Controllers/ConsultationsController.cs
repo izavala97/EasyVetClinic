@@ -79,6 +79,8 @@ public sealed class ConsultationsController(ClinicDbContext dbContext, CurrentCl
             if (appointment.Status is "Cancelled" or "NoShow" or "Completed")
                 return Conflict(new ProblemDetails { Title = "This appointment cannot start a consultation." });
         }
+        if (!patient.IsActive)
+            return Conflict(new ProblemDetails { Detail = "Reactivate the patient before starting new care." });
 
         var actorId = User.FindFirstValue("oid")!;
         var clinicianId = request.ClinicianObjectId ?? appointment?.ClinicianObjectId ?? actorId;
